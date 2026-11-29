@@ -1,0 +1,18 @@
+# Dependencies and builds
+node_modules/
+target/
+dist/
+
+# Tests
+coverage/
+
+# Local files and secrets
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+.claude/settings.local.json
+
+# Logs
+*.log

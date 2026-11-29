@@ -1,0 +1,30 @@
+# Design source of truth
+
+These are the current design decisions. Requirements and IDs are in [SPEC.md](../SPEC.md).
+
+## Product and interaction principles
+
+Decided by the owner on 2026-11-29:
+
+- Use a sleek, modern, native-inspired minimal design with readable, dense file lists and restrained decoration (D-02).
+- Keep transitions short and smooth. They must not delay input and must respect Reduce Motion (D-02).
+- Dragging between panes copies by default, and a modifier key moves instead. Show the action and destination before drop (D-04).
+- Use English by default, with Czech as an option in settings (D-07).
+- Always make the active pane and keyboard focus clear (AC-01, NFR-09).
+
+## Visual system
+
+- The owner approved the [clickable prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC)'s overall direction on 2026-11-29, including light and dark themes. The link is private. This approval doesn't make every detail in it a requirement.
+- [Approved logo](../assets/logo.png)
+- [Original UI concept](../assets/ui-concept.png), kept as a reference
+
+## Key screens and flows
+
+The prototype shows both panes, tabs, saved pairs, settings, conflicts, transfers, errors and empty folders. It uses made-up files, so it doesn't prove native behavior or file safety.
+
+## Open design questions
+
+- **Proposal:** offer Skip, Keep both and Cancel for conflicts, with no Replace or folder merging.
+- **Proposal:** hold ⌘ while dragging to move, and use ← and → to switch panes when a file list is focused.
+- **Owner to decide:** should the MVP include sorting by name, size and modified date?
+- **Needs testing:** native scrolling, transitions, dragging and VoiceOver.

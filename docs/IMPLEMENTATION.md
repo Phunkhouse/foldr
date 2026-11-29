@@ -2,7 +2,7 @@
 
 **Scope** macOS ARM64 MVP. Windows 11 x64 and cloud sync are deferred (D-06).
 
-**Status** Proposed. Product discovery is approved. The [Mac technical review](TECHNICAL_REVIEW.md) is complete. It has the detailed evidence, safety rules and proof-of-concept plan. Approval is pending for the proof of concept and, separately, for implementation. The effort levels and design choices in this document are candidates for validation.
+**Status** Proposed. Product discovery is approved. The [Mac technical review](TECHNICAL_REVIEW.md) is complete. It has the detailed evidence, safety rules and proof-of-concept plan. The owner approved the proof of concept on 2026-11-29. Building the app needs separate approval after the results. The effort levels and design choices in this document are candidates for validation.
 
 ## Feasibility and framework
 
@@ -99,7 +99,7 @@ Time-box the initial read-only assessment to about 20 minutes. Bring the owner a
 3. The macOS part of the platform matrix, with evidence or a named plan for gathering it, plus known Windows constraints that affect the framework choice.
 4. A filesystem strategy with explicit failure behavior and a temporary-fixture test matrix.
 5. A short review showing that the design can support Windows and sync later. A sync design is not required.
-6. A verification plan mapped to AC-01–AC-11 and the NFRs that apply to the MVP in [Product discovery](DISCOVERY.md).
+6. A verification plan mapped to AC-01–AC-11 and the NFRs that apply to the MVP in [the specification](SPEC.md).
 7. A minimal proof-of-concept proposal with pass criteria, the staged delivery sequence and rough complexity.
 8. Open questions and recommendations for T-01 and T-05, plus the macOS shortcuts and drag modifier, and the developer and personal-install paths.
 

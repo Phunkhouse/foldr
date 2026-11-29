@@ -1,11 +1,16 @@
-# Foldr product discovery
+# Project specification
 
 **Product owner** David Křapka  
-**Discovery approved** 2026-11-29  
-**Scope revised by the owner** 2026-11-29. macOS first. Windows and cloud sync are deferred (D-06). Future sync uses each person's own cloud storage (D-08).  
-**Technical discovery** Mac review complete. The proof of concept needs owner approval. See [Mac technical review](TECHNICAL_REVIEW.md) and [implementation plan](IMPLEMENTATION.md).
+**Approved by the owner** 2026-11-29
 
-## Problem and outcome
+This file is the only source for Foldr's requirements. It replaces `docs/DISCOVERY.md`, which is still in Git history, and keeps the same IDs.
+
+- **Decided** (owner, 2026-11-29): D-01–D-08.
+- **Confirmed requirements** (owner, 2026-11-29): R1–R13, R16, AC-01–AC-12 and NFR-01–NFR-12. Text that says "evaluate" or "validate" describes work still to do, not a confirmed choice.
+- **Proposal or open question:** T-01–T-05 and everything in [the technical review](TECHNICAL_REVIEW.md) that the owner hasn't approved.
+- Other facts and assumptions, with their status, are in [the assumptions register](assumptions.md).
+
+## Purpose and users
 
 The owner has paid for ForkLift for about three years. The essential workflows are two independent file browsers side by side, quick restoration of favorite directory pairs, and routine file management between those directories. Foldr is a lightweight personal desktop file manager for those workflows. The owner knows React, TypeScript, modern CSS, SCSS and pnpm and expects AI-assisted development with Claude Code.
 
@@ -14,11 +19,15 @@ The owner has paid for ForkLift for about three years. The essential workflows a
 - **Primary success metric** The owner can uninstall ForkLift without losing functionality essential to the daily workflow.
 - **Validation** Restore a saved pair in one interaction. Compare routine operations with the same tasks in ForkLift. Verify local operation offline. Run a seven-day trial alongside ForkLift with zero critical workflow blockers or file safety incidents.
 
-## Discovery conclusion
+### Background
 
 The original feasibility assessment supports a small prototype after technical approval. Product uncertainty is low because the owner already uses the workflow. The main MVP engineering risks are file integrity and macOS behavior. Windows behavior and safe sync are risks for later releases. Effort estimates remain provisional until the technical proof of concept. Staying with ForkLift and trying Double Commander or DualCommander were considered. Exact workflow parity for saved directory pairs in those alternatives remained unverified. The owner later ruled out Double Commander because of its UI and wants a sleek, modern and minimalist app. The owner approved the Foldr MVP.
 
-## Approved decisions
+## Scope
+
+The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync come later.
+
+### Decisions
 
 | ID | Decision |
 | --- | --- |
@@ -31,9 +40,13 @@ The original feasibility assessment supports a small prototype after technical a
 | D-07 | Use English as the default UI language, with Czech as an option in settings. |
 | D-08 | When sync is added, each person uses their own cloud storage, such as iCloud Drive or Google Drive. Sync must not rely on infrastructure run by the owner, so Foldr could be shared with a friend later. This replaces the dedicated backend. It does not change the current personal-use scope in D-05. |
 
-The approved name is **Foldr**. The logo choice is [icon **#1**](assets/logo.png), the top-left design from the latest six-icon grid, with overlapping blue folders on a light tile. The [original UI screenshot](assets/ui-concept.png) is the original visual reference. The owner approved the direction of the [clickable UI prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC) and asked for smoother transitions and the language options in D-07. The prototype uses made-up files and is not evidence of native behavior or file safety. The approved criteria define feature scope.
+### Outside the MVP
 
-## Approved MVP and acceptance criteria
+Deferred to later releases: Windows 11 x64 and cloud settings sync. The items below have no planned release.
+
+FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, previews and built-in viewers, archive management, bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
+
+## Important workflows and requirements
 
 The MVP covers R3–R13 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
 
@@ -198,7 +211,7 @@ Acceptance criteria:
 - No file contents, directory listings or absolute local paths are included in sync data.
 - Sync does not depend on infrastructure run by the owner.
 
-## Non-functional requirements
+### Non-functional requirements
 
 - NFR-01: Zero mandatory recurring infrastructure costs.
 - NFR-02: Fully functional local filesystem operations offline.
@@ -213,8 +226,7 @@ Acceptance criteria:
 - NFR-11: Sync may access only cloud storage the user has chosen or authorized. Any direct cloud API requests must be authenticated and authorized. Applies when sync is added.
 - NFR-12: No remote content may obtain privileged filesystem access.
 
-
-## Data and privacy boundaries
+## Data and trust boundaries
 
 | State | Contents |
 | --- | --- |
@@ -225,7 +237,7 @@ Acceptance criteria:
 
 The MVP has no sync and makes no cloud API requests. When sync is added, only the shared configuration may be written to the user's cloud storage. Sync data never includes file contents, directory listings or local paths. These limits apply to Foldr's sync, not to files the user chooses to copy into a cloud folder. Synced settings may update portable preferences and workspace metadata. Require a local user action before opening a mapped workspace or invoking any privileged filesystem command.
 
-## Filesystem safety
+### Filesystem safety
 
 - Use non-destructive conflict defaults. Replace files or directories only after an explicit user choice. Report partial results accurately.
 - Use native Trash or Recycle Bin. If unavailable, report the error and leave the originals intact.
@@ -233,13 +245,23 @@ The MVP has no sync and makes no cloud API requests. When sync is added, only th
 - Cover recursion, destination conflicts, disk exhaustion, restricted or locked items, symbolic links, junctions and reparse points, directory cycles, moves into descendants, Unicode, case sensitivity, long paths, invalid names, relevant metadata and disconnected volumes.
 - Keep the UI responsive and make errors and progress easy to find. Test destructive operations exclusively against isolated temporary fixtures. Use real files only after the safety checks pass.
 
-## Scope exclusions
+## Technical approach
 
-Deferred to later releases: Windows 11 x64 and cloud settings sync. The items below have no planned release.
+Nothing here is final until the owner approves it after the proof of concept.
 
-FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, previews and built-in viewers, archive management, bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
+- [Implementation plan](IMPLEMENTATION.md): proposed architecture, checks and delivery stages.
+- [Mac technical review](TECHNICAL_REVIEW.md): evidence, safety rules and the proof-of-concept plan. The owner approved the proof of concept on 2026-11-29. This did not approve building the app.
+- There is no app code, package manager setup or project command yet. The proof of concept is throwaway code in a separate `foldr-poc` folder.
 
-## Technical decisions awaiting evidence
+## Known limitations and risks
+
+- File safety, native scrolling and dragging, and folder permissions after a rebuild need proof-of-concept results.
+- Some disks may not support safe renames that never replace an existing file.
+- No cloud provider or Windows behavior has been tested.
+
+## Planning and open questions
+
+### Technical questions
 
 | ID | Candidate or question |
 | --- | --- |
@@ -248,5 +270,23 @@ FTP, SFTP and remote filesystem clients, file-content synchronization, advanced 
 | T-03 | Deferred with sync. Validate folder access, provider setup, files that are not downloaded, offline use, disconnection and privacy. Direct cloud APIs need a new owner decision. |
 | T-04 | Deferred with sync. Validate separate files for each device, merging, conflicts, deletion records and recovery after delayed or concurrent edits. |
 | T-05 | Validate safe file operations on macOS: renaming without replacement, native Trash, cross-volume verification, metadata, conflict choices and recovery from failures. |
+
+### Product questions
+
+- **Sorting** (proposal): add sorting by name, size and modified date to the MVP? The owner has not decided.
+- **Finder copy/paste, Quick Look and network drives:** are any essential for replacing ForkLift? The owner has not decided. They are not in the MVP. Quick Look and network drives are covered by the current exclusions for previews and remote filesystems.
+- **Dragging** (confirmed by the owner, 2026-11-29): dragging is needed only between Foldr's panes.
+
+### Starter pack choices
+
+Decided by the owner on 2026-11-29:
+
+- MVP profile with Standard CI. CI and one `verify` command will be added with the first app code, before any merge.
+- Vikunja is the only backlog.
+- Next.js, Discovery, Claude PR review, legal planning, and scalability and cost planning are not used. Reconsider them if Foldr is shared, sold, or adds a server, accounts or paid services.
+
+## Design
+
+The approved name is **Foldr**. The logo choice is [icon **#1**](assets/logo.png), the top-left design from the latest six-icon grid, with overlapping blue folders on a light tile. The [original UI screenshot](assets/ui-concept.png) is the original visual reference. The owner approved the direction of the [clickable UI prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC) and asked for smoother transitions and the language options in D-07. The prototype uses made-up files and is not evidence of native behavior or file safety. The approved criteria define feature scope. See [the design source of truth](design/README.md).
 
 Source: [Posouzení osobní aplikace](chatgpt-conversation://6b0c25f0-eb98-83ed-bf03-ea1082cab4cc).

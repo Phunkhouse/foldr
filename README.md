@@ -2,7 +2,7 @@
 
 Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets macOS on Apple Silicon. Windows 11 x64 and cloud sync are planned for later releases. It is designed for quick navigation, saved directory pairs and safe everyday file operations. The product goal is to replace ForkLift in David Křapka’s daily workflow.
 
-**Status** Product discovery approved. Technical discovery and owner approval are required before implementation.
+**Status** Product discovery and the Mac technical review are complete. A throwaway proof of concept has been approved. The Foldr app needs separate approval.
 
 - Independent panes and tabs, named workspaces, and local session restoration.
 - Copy, move, rename, create folders, native Trash, and open in the default application.
@@ -10,12 +10,21 @@ Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets ma
 - Later: a Windows release and optional sync of workspace names, order and portable preferences through each person's own cloud storage.
 - Target of 0 CZK/year in mandatory recurring infrastructure costs. Sync will not rely on servers run by the owner.
 
-## Project documents
+## Getting started
 
-- [Product discovery](docs/DISCOVERY.md) covers approved decisions, scope, acceptance criteria and safety requirements.
-- [Technical discovery and implementation plan](docs/IMPLEMENTATION.md) covers the proposed architecture, evidence required for approval and delivery sequence.
-- [Mac technical review](docs/TECHNICAL_REVIEW.md) covers the evidence, recommendation and proof-of-concept plan.
-- [Claude Code handover](CLAUDE.md) defines the next assignment and its approval gate.
+There is no app to run yet. Setup and run commands will be added with the first app code. Start with the [current status](docs/STATUS.md).
+
+## Documentation
+
+- [Specification](docs/SPEC.md): requirements, decisions, scope and open questions
+- [Status](docs/STATUS.md): current progress and next step
+- [Assumptions](docs/assumptions.md): confirmed facts and assumptions still to check
+- [Design](docs/design/README.md): approved direction and open design questions
+- [Decision records](docs/decisions/README.md): reasons for important choices, including [personal cloud sync](docs/decisions/0001-use-personal-cloud-for-future-sync.md)
+- [Mac technical review](docs/TECHNICAL_REVIEW.md): evidence, recommendation and proof-of-concept plan
+- [Implementation plan](docs/IMPLEMENTATION.md): proposed architecture and delivery stages
+- [Runbook](docs/runbook.md): how to run and release Foldr once there is an app
+- [Project instructions](AGENTS.md): rules for coding agents, including the Vikunja task queue
 
 ## Visual references
 
