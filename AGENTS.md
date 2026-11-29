@@ -2,7 +2,7 @@
 
 ## Governance
 
-- Profile: `MVP`, from starter pack `69ea64b`, with recipes `ci-strategy` (Standard, to be set up with the first app code) and `vikunja-task-queue`. The profile section below sets how much process this project uses.
+- Profile: `MVP`, from starter pack `69ea64b`, with recipes `ci-strategy` (Budget-conscious) and `vikunja-task-queue`. The profile section below sets how much process this project uses.
 - Risk triggers that apply: none. The MVP is a local app for the owner's own use, with no server, accounts, payments or public access. Recheck this before sharing Foldr or adding sync. Overrides: none.
 - Only the owner changes the profile or an override.
 
@@ -30,7 +30,11 @@
 - Before finishing a code change, run the relevant checks. Record their results and any checks you could not run.
 - When adding or changing a script, update this section with its exact command and purpose.
 
-- There are no project commands yet because there is no app code. Add real commands, including one that runs all checks, with the first app code.
+- Rust commands need Cargo on the command path. If it isn't there, run `. "$HOME/.cargo/env"` first.
+- `pnpm install`: install the web packages. Versions released in the last seven days are not used.
+- `pnpm verify`: run every check without changing source files: Biome, TypeScript, the web build, UI tests, Rust formatting, Clippy and Rust tests. `pnpm verify:web` and `pnpm verify:rust` run each half. Rust needs `dist/`, so run `pnpm build` before `verify:rust` alone.
+- `pnpm format`: format the app code and apply safe lint fixes. Biome doesn't format the docs.
+- `pnpm app`: run Foldr for development. `pnpm app:build`: build `src-tauri/target/release/bundle/macos/Foldr.app`.
 
 ## Changes
 
@@ -54,7 +58,7 @@ These apply whatever the profile. Record the ones that apply under Governance.
 
 ## Git remote
 
-- Remote: none yet. Do not create a GitHub repository, add a remote or push without the owner's approval. The owner must provide the SSH host alias and repository. Then record the full remote here, and fetch and push only over SSH through that alias. Use the same alias for any clone or added remote.
+- Remote: `git@github-personal:Phunkhouse/foldr.git` (private). Fetch and push only over SSH through this host alias. Use the same alias for any clone or added remote. This project's Git email must be the owner's GitHub noreply address. Don't push `feat/stage-1-browsing` or `backup/main-before-noreply`, because their commits include a personal email. Don't make the repository public without the owner's approval.
 - If SSH fails (for example `Permission denied (publickey)`), stop and report it. Do not switch to HTTPS, a token or another account to get around it.
 
 ## MVP profile
@@ -65,14 +69,17 @@ These apply whatever the profile. Record the ones that apply under Governance.
 - **Decisions:** write a decision record when a choice constrains future work or is costly to reverse, such as the data model, platform, sign-in or an external service. Explain other meaningful choices in the PR description.
 - **Architecture:** keep business rules separate from route handlers and UI components, with validation and trust-boundary checks on the server, so the product can mature without a rewrite. Do not add layers, services or infrastructure for scale the product has not reached.
 - **Tests:** test by risk: business rules, trust boundaries and data integrity at the lowest useful level, real database integration tests for transactions, and a few end-to-end tests for the flows users depend on. Never add placeholder tests.
-- **Checks and CI:** there is no app code to check yet. With the first app code, and before any merge, add one command that runs the format, lint, type and build checks for both TypeScript and Rust without changing files. It must include tests once they exist. Record the exact command here and set up CI to run it. CI strategy: `Standard`, from the starter pack's CI strategy recipe. Independent CI on the current revision must pass before merge.
+- **Checks and CI:** `pnpm verify` runs the format, lint, type and build checks and all tests for TypeScript and Rust. It doesn't change source files. In CI, `web` runs `pnpm verify:web` on Linux. If it passes, `rust` runs `pnpm verify:rust` on a GitHub Mac. `check` passes only if both pass. The owner approved using GitHub's included $12 a month, but not spending money. Before asking to mark a PR ready, ask the owner to check what's left. If it's under $3, suggest waiting. Independent CI on the current revision must pass before merge.
+- CI strategy: Budget-conscious. Validation jobs are skipped on draft PRs until ready for review; every later commit to a ready PR still needs full cloud validation.
+- Create draft PRs and obtain explicit user permission before marking them ready. Permission to request review is not permission to merge. Do not bypass checks or change the strategy to avoid a failure.
+- A skipped draft check is not evidence of testing. Before any authorized merge, inspect the current revision's ready-state run and its actual suite results.
 - **Pull requests:** one focused PR at a time, reviewed by the owner. Merge: the agent may merge once CI passes and the owner has approved that pull request. When a PR needs owner actions, such as a migration, a secret or a step on another machine, put them in an `> [!IMPORTANT]` block at the top of the description and repeat them in chat.
 - **Deploy:** repeatable and written down in `docs/runbook.md`: how to deploy and roll back, and, once there is real data, how to back up and restore.
 - **Toward Production:** when paying users, personal data at scale, a second regular contributor or availability commitments arrive, tell the owner. A readiness review decides whether the project moves to Production.
 
 ## Foldr rules
 
-- **Approved scope:** on 2026-11-29, the owner approved building the Mac MVP (stages 1–4 in `docs/IMPLEMENTATION.md`) and the design changes in `docs/POC_RESULTS.md`. Each stage must pass its checks before the next one starts. Stage 1 must not change the user's files. Keep `foldr-poc` as throwaway code and write new app code. A safety failure stops the work until it is fixed and retested, or the approach changes. Windows, sync, paid services, Apple accounts, creating a GitHub repository and pushing code each need separate approval.
+- **Approved scope:** on 2026-11-29, the owner approved building the Mac MVP (stages 1–4 in `docs/IMPLEMENTATION.md`) and the design changes in `docs/POC_RESULTS.md`. Each stage must pass its checks before the next one starts. Stage 1 must not change the user's files. Clippy rejects common file-changing functions. Only code that saves Foldr's own settings, and test code, may be exempt. Before stage 2, replace this rule with a similar limit for the approved file operation code. Keep `foldr-poc` as throwaway code and write new app code. A safety failure stops the work until it is fixed and retested, or the approach changes. Windows, sync, paid services and Apple accounts each need separate approval.
 - **Requirements:** use `docs/SPEC.md` and keep its IDs. Reopen an approved product decision only with concrete evidence and the owner's agreement. The approved technical decisions are in `docs/decisions/`. Don't treat other proposals in `docs/IMPLEMENTATION.md` and `docs/TECHNICAL_REVIEW.md` as requirements.
 - **Evidence:** cite primary technical documentation for important claims. Keep documented behavior, local observations, assumptions, proposals and blockers separate.
 - **Offline and private:** file management must work offline without a cloud account, service or admin access. Sync data may contain only portable settings and the metadata needed to merge them. It must never contain files, file listings, local paths, device mappings or session state. Use only storage the user has chosen or authorized, with no owner-run infrastructure. Direct cloud APIs need a new owner decision. Store any credentials in the OS secure store.

@@ -2,7 +2,7 @@
 
 Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets macOS on Apple Silicon. Windows 11 x64 and cloud sync are planned for later releases. It is designed for quick navigation, saved directory pairs and safe everyday file operations. The product goal is to replace ForkLift in David Křapka’s daily workflow.
 
-**Status** Product discovery and the Mac technical review are complete. The Mac proof of concept is complete, with some known gaps. The owner approved building the Mac MVP with Tauri. Stage 1, the browsing-only version, comes first.
+**Status** Product discovery and the Mac technical review are complete. The Mac proof of concept is complete, with some known gaps. The owner approved building the Mac MVP with Tauri. Stage 1, the browsing-only version, is being added in small pull requests. The first one adds the project setup and a basic window.
 
 - Independent panes and tabs, named workspaces, and local session restoration.
 - Copy, move, rename, create folders, native Trash, and open in the default application.
@@ -12,7 +12,16 @@ Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets ma
 
 ## Getting started
 
-There is no app to run yet. Setup and run commands will be added with the first app code. Start with the [current status](docs/STATUS.md).
+You need macOS on Apple Silicon, Xcode or its Command Line Tools, Node 24, pnpm and [Rust](https://rustup.rs). `rust-toolchain.toml` sets the Rust version.
+
+```sh
+. "$HOME/.cargo/env"
+pnpm install
+pnpm verify
+pnpm app
+```
+
+`pnpm verify` runs every check. `pnpm app` opens Foldr for development. For progress, see the [current status](docs/STATUS.md).
 
 ## Documentation
 

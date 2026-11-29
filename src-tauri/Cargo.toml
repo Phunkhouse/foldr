@@ -1,0 +1,17 @@
+[package]
+name = "foldr"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "foldr_lib"
+
+[build-dependencies]
+tauri-build = { version = "=2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.7", features = [] }
+
+[lints.clippy]
+disallowed_methods = "deny"

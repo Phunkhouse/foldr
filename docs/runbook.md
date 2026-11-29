@@ -1,10 +1,10 @@
 # Runbook
 
-Foldr has no app to run or deploy yet. Add only commands that have been tested, and mark anything untested as unverified.
+Foldr has a basic app window, but no release to install yet. Add only commands that have been tested, and mark anything untested as unverified.
 
 ## Environments
 
-The MVP will run only on the owner's Apple Silicon Mac. There is no app to run yet. The throwaway proof of concept in `foldr-poc` is not a Foldr release.
+The MVP will run only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). The throwaway proof of concept in `foldr-poc` is not a Foldr release.
 
 ## Deploy
 

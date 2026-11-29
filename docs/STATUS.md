@@ -6,30 +6,40 @@ Updated: 2026-11-29 by Claude Code
 
 ## Goal
 
-Build stage 1 of the approved Mac MVP: browsing, without changing the user's files. This covers AC-01–AC-03, AC-07 and the non-tab parts of AC-08 in [SPEC.md](SPEC.md).
+Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't change their files. Use small PRs that are easy to review. Stage 1 covers AC-01–AC-03, AC-07 and the non-tab parts of AC-08 in [SPEC.md](SPEC.md).
 
 ## State
 
-- The Mac proof of concept is complete, with some known gaps. The owner approved stages 1–4 with Tauri ([decision 0002](decisions/0002-build-the-mac-app-with-tauri.md)). See [the results](POC_RESULTS.md).
-- The owner said the native test app felt good. Real copy drag, ⌘-move, invalid drop and Esc worked. VoiceOver wasn't checked.
-- macOS asked for Downloads access on the first run, and again after a code change.
-- The owner accepted the exFAT limits (D-10). Sorting and copy and paste with Finder are now in the MVP, and Quick Look and network drives are not (D-09, AC-13).
-- The starter pack setup is committed. Vikunja project `FLD` is the only backlog. No tasks were created or changed there.
-- Stage 1 has been approved. No app code has been written yet.
+- The private GitHub repository is `Phunkhouse/foldr`. PR 1 (`feat/app-setup`) adds the project setup, Budget-conscious CI, the rule that limits which pages the app can load, and a basic window.
+- A complete stage 1 version is on the local branch `feat/stage-1-browsing`. **Never push it**, because its commits include a personal email. Use it only as a source for the smaller PRs. The owner tried the version installed in Applications.
+- On that branch, Full Disk Access setup works. Whether access stays on after an update is untested. Its `docs/STATUS.md` and `docs/assumptions.md` list the other open checks.
+- `backup/main-before-noreply` is a local backup of `main` from before its commits were changed to the GitHub noreply email. **Never push it.**
+- No Vikunja tasks were created or changed.
+
+## Planned PRs
+
+Open one at a time. Group changes that make sense to review together. Size is only a guide.
+
+1. Project setup, Budget-conscious CI and a basic window
+2. Claude PR review, using the starter pack
+3. Read-only browsing in Rust
+4. Saved settings, session and window position
+5. Two panes, navigation and sorting
+6. Saved pairs, settings and session restore in the UI
+7. Full Disk Access setup, local signing and the installer
 
 ## Next step
 
-On the `feat/stage-1-browsing` branch, set up the app, its `verify` command and the CI workflow.
+The owner reviews draft PR 1. Ask the owner to check GitHub's remaining included usage before marking it ready. After CI passes, the owner approves it and it is merged, start PR 2.
 
 ## Blockers and open questions
 
-- **Owner decision before stage 3:** should moving items between Foldr and Finder with the clipboard stay out of the MVP? This is a proposal. AC-13 covers copying only.
-- **Pending owner actions:** create the GitHub repository and provide its SSH alias. After the first app code and `verify` command exist, approve the first push, confirm the first hosted CI run, and set up branch protection. Without hosted CI, no pull request can be merged. Local stage 1 work can start without a remote.
+- **First CI run:** measure the Mac job. Check that the draft skips all three jobs, and that the ready PR runs them. Failures and delayed draft events haven't been tested.
+- **PR 2:** before adding Claude PR review, check what it costs and which account or secret it needs. It must not cost any money.
+- **Branch protection:** GitHub's plans page lists it for private repositories on Pro, but not on Free. The owner's plan hasn't been checked. Follow the merge rule even if GitHub doesn't enforce it.
+- **Before stage 2:** merge all stage 1 PRs, finish the stage 1 checks, and replace the file-changing lint rule with a similar limit for the approved file operation code.
+- **Before stage 3:** should moving items between Foldr and Finder with the clipboard stay out of the MVP? This is a proposal. AC-13 covers copying only.
 
 ## Last verified
 
-- Command: none. The repository has no app code or `verify` command. Proof-of-concept checks are separate and are listed in [the results](POC_RESULTS.md).
-- Revision: not applicable until there is app code
-- Working tree: not applicable
-- Result: local links and requirement IDs checked. App checks not run.
-- Not run: app checks, because there is no app code. Hosted CI has not run because there is no remote or workflow.
+The exact commit and results are in the PR 1 description. Run `pnpm verify` again after any later change except one that only updates this file.
