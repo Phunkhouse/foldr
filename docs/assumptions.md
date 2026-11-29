@@ -9,24 +9,28 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | Id | Fact or decision | Source and date | Depends on it |
 | --- | --- | --- | --- |
 | C-01 | The owner wants a sleek, modern and minimalist app and has ruled out Double Commander because of its UI. | Owner, 2026-11-29 | D-02 |
-| C-02 | The prototype's UI direction feels right to the owner. | Owner, 2026-11-29 | D-02, D-07, [design](design/README.md) |
+| C-02 | The browser prototype's UI direction feels right to the owner. | Owner, 2026-11-29 | D-02, D-07, [design](design/README.md) |
 | C-03 | Dragging files is needed only between Foldr's panes. | Owner, 2026-11-29 | R11, AC-09 |
 | C-04 | If Foldr is shared later, sync must not rely on infrastructure run by the owner. | Owner, 2026-11-29 | D-08, AC-12 |
 | C-05 | macOS supports no-replace renames only on compatible filesystems. | Local macOS 27.2 manual and SDK, 2026-11-29 | T-05, AC-04, AC-05 |
+| C-06 | No-replace renames work on this Mac's main APFS disk, and on regular and case-sensitive APFS disk images. | [Proof of concept](POC_RESULTS.md), 2026-11-29 | T-05, AC-04, AC-05 |
+| C-07 | With ad-hoc signing, rebuilding the same code kept the app's signature identity. Changing the code changed it. | [Proof of concept](POC_RESULTS.md), 2026-11-29 | NFR-07, personal installation |
+| C-08 | macOS asked for Downloads access on the first run of the original build, and again after a code change and rebuild. Running the same build again didn't cause another prompt. Other folders weren't tested. | Owner and saved timings, 2026-11-29 | NFR-07, personal installation |
+| C-09 | The native test app feels good. Real copy drag, ⌘-move, invalid drop and Esc worked. The owner accepted fewer than 20 real tries for each. VoiceOver wasn't checked. | Owner, 2026-11-29 | AC-09, NFR-05, T-01 |
 
 ## Open
 
 | Id | Working assumption | Depends on it | How it gets confirmed |
 | --- | --- | --- | --- |
-| O-01 | Tauri can meet the file, performance, dragging and security needs on macOS. | T-01, AC-01, AC-09, NFR-05, NFR-12 | Proof of concept |
-| O-02 | No-replace renames work on this Mac's APFS disks and on exFAT. | T-05, AC-04, AC-05 | Proof of concept with disposable disks |
-| O-03 | Direct native Trash calls allow recovery in Finder and never permanently delete an item after a failure. | T-05, AC-06 | Proof of concept with generated files |
-| O-04 | Rebuilding an ad-hoc signed app may make macOS ask for folder access again. | NFR-07, personal installation | Proof of concept, with the owner's approval for protected-folder prompts |
+| O-01 | Tauri can meet the file, performance, dragging and security needs on macOS. The checks run so far passed, but VoiceOver and the gaps in the results remain. | T-01, AC-01, AC-09, NFR-05, NFR-09, NFR-12 | VoiceOver and performance checks in the real app, then the seven-day trial |
+| O-03 | Direct native Trash calls allow recovery in Finder and never permanently delete an item after a failure. Three real failures kept the originals, and code restored the APFS test items. Finder recovery wasn't tested. | T-05, AC-06 | Restore a generated file in Finder, and keep testing Trash failures |
 | O-05 | Reading a cloud file that isn't downloaded may start a download. | AC-04, NFR-05 | Later test in a disposable cloud folder, after separate owner approval |
 | O-06 | A cloud-synced folder the user chooses can provide reliable sync. | D-08, T-02–T-04, AC-12 | Test each provider on two devices when sync is scheduled |
-| O-07 | Foldr can replace ForkLift without Finder copy/paste, Quick Look or network drives. | Product success measure, AC-04 | Owner to decide, then check in the seven-day trial |
-| O-08 | Sorting by name, size and modified date is needed in the MVP. | AC-02 | Owner to decide |
+| O-07 | Foldr can replace ForkLift without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |
+| O-09 | Foldr and Finder can copy and paste files with each other through the macOS clipboard. Rust can read and validate paths copied from Finder only when the user pastes. | D-09, AC-13 | Small test with generated files before building this feature |
 
 ## Disproved
 
-None yet.
+| Id | Assumption | What showed it wrong, and when | What changed |
+| --- | --- | --- | --- |
+| O-02 | No-replace renames work on APFS and exFAT. | [Proof of concept](POC_RESULTS.md), 2026-11-29: they worked on APFS, but exFAT doesn't support them. | APFS support moved to C-06. The owner accepted the exFAT limits in D-10. The test code refuses exFAT renames and moves before making changes. |

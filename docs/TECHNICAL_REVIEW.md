@@ -2,7 +2,8 @@
 
 **Date** 2026-11-29  
 **Scope** macOS ARM64 MVP, readiness for Windows, and later personal cloud sync  
-**Method** Read-only. Nothing was installed or built, and no file operations were tested.
+**Method** Read-only. Nothing was installed or built, and no file operations were tested.  
+**Later update** The owner approved the proof of concept on 2026-11-29 and confirmed that dragging is needed only between Foldr's panes. This page records the review before testing, and some of its open questions have since been answered. For current requirements and decisions, see [SPEC.md](SPEC.md). For newer evidence and design changes, see the [proof-of-concept results](POC_RESULTS.md).
 
 ## 1. Recommendation
 

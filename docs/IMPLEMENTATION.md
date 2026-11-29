@@ -2,7 +2,7 @@
 
 **Scope** macOS ARM64 MVP. Windows 11 x64 and cloud sync are deferred (D-06).
 
-**Status** Proposed. Product discovery is approved. The [Mac technical review](TECHNICAL_REVIEW.md) is complete. It has the detailed evidence, safety rules and proof-of-concept plan. The owner approved the proof of concept on 2026-11-29. Building the app needs separate approval after the results. The effort levels and design choices in this document are candidates for validation.
+**Status** On 2026-11-29, the owner approved stages 1–4 and the design changes in the [proof-of-concept results](POC_RESULTS.md#changes-to-the-proposed-design). Other proposals here still need approval. Product discovery is approved. The [Mac technical review](TECHNICAL_REVIEW.md) is complete. It has the detailed evidence, safety rules and proof-of-concept plan. The owner approved the proof of concept on 2026-11-29. The [results](POC_RESULTS.md) include proposed design changes and checks that are still open. The effort levels and design choices in this document are candidates for validation.
 
 ## Feasibility and framework
 
@@ -32,6 +32,12 @@ Proposed for the MVP. Prepare for later releases without building Windows featur
 - **Shortcuts and labels:** Define shortcuts and platform terms, such as Trash, in one place.
 - **Local data:** Give each workspace a stable unique ID. Store portable settings, device paths and session state separately, with a schema version for each. Add device IDs, edit versions and deletion records through a migration when sync is designed.
 - **Windows checks:** Once there is code and a repository, consider a Windows compile check in CI if it stays free. It catches build problems but does not prove Windows behavior.
+
+## Personal installation and updates
+
+**Confirmed with the proof-of-concept app (2026-11-29).** Each app version built from different code had a new ad-hoc signature identity. macOS asked for Downloads access for the first build and again after the code change. Running the same build again didn't cause another prompt. Other protected folders weren't tested.
+
+**Proposal.** Accept these prompts for personal use. If they become annoying, separately approve a test of an Apple development signing identity. It would need an Apple account, and whether it prevents repeat prompts is untested. Don't ask for Full Disk Access to avoid prompts.
 
 ## Platform validation matrix
 
@@ -99,7 +105,7 @@ Time-box the initial read-only assessment to about 20 minutes. Bring the owner a
 3. The macOS part of the platform matrix, with evidence or a named plan for gathering it, plus known Windows constraints that affect the framework choice.
 4. A filesystem strategy with explicit failure behavior and a temporary-fixture test matrix.
 5. A short review showing that the design can support Windows and sync later. A sync design is not required.
-6. A verification plan mapped to AC-01–AC-11 and the NFRs that apply to the MVP in [the specification](SPEC.md).
+6. A verification plan mapped to AC-01–AC-11, AC-13 and the NFRs that apply to the MVP in [the specification](SPEC.md).
 7. A minimal proof-of-concept proposal with pass criteria, the staged delivery sequence and rough complexity.
 8. Open questions and recommendations for T-01 and T-05, plus the macOS shortcuts and drag modifier, and the developer and personal-install paths.
 
@@ -110,9 +116,9 @@ The proposed proof of concept runs on macOS and uses only temporary directories 
 | Iteration | Scope | Evidence and exit conditions | Relative effort |
 | --- | --- | --- | --- |
 | 0. Technical proof of concept | The macOS proof of concept described above. | Pass on macOS with temporary fixtures and disposable volumes. Record integration gaps and resolve any architecture blockers. Reuse authorized technical discovery evidence. | Medium |
-| 1. Core experience | R3, R4, R5, R9, R10. Deliver local navigation, saved pairs, opening and persistence. | Verify AC-01–AC-03, AC-07 and AC-08 as applicable. Complete multi-tab restoration with iteration 3. Keep filesystem browsing read-only. | Medium |
-| 2. Safe file operations | R6, R7, R8. | Verify AC-04–AC-06 on macOS. Pass destructive-operation fixture tests before using real files. | High |
-| 3. Productivity | R11, R12, R13. | Verify AC-09–AC-11 and all of AC-08. Check macOS conventions, accessible focus, drag intent and shared file operations. | Medium |
+| 1. Core experience | R3, R4, R5, R9, R10. Deliver local navigation, sorting, saved pairs, opening and persistence. | Verify AC-01–AC-03, AC-07 and AC-08 as applicable. Complete multi-tab restoration with iteration 3. Keep filesystem browsing read-only. Test browsing exFAT, and check each feature with VoiceOver. | Medium |
+| 2. Safe file operations | R6, R7, R8. | Verify AC-04–AC-06 and D-10 on macOS. Test copying from exFAT and explain refused actions. Pass destructive-operation fixture tests before using real files. | High |
+| 3. Productivity | R11, R12, R13, R17. | Verify AC-09–AC-11, AC-13 and all of AC-08. First run a small clipboard test with generated files. Rust, not the UI, must read and validate paths copied from Finder, and only when the user pastes. Check macOS conventions, accessible focus, drag intent and shared file operations. | Medium |
 | 4. Personal acceptance | All MVP R, AC and NFR items. | Check the personal macOS build, run a seven-day trial alongside ForkLift, clear critical workflow or safety blockers and verify the 0 CZK/year target. | Medium plus trial |
 | Later: Windows | Windows 11 x64 release. | Verify the Windows column of the platform matrix and the applicable AC and NFR items on a real Windows 11 PC. Repeat the destructive-operation tests with fixtures. | Estimate when scheduled |
 | Later: Personal cloud sync | R16. | Validate the supported providers. Verify AC-12, NFR-11, offline and concurrent edits, delayed files, conflict copies, deletion, local mappings and recovery across two devices. Apply NFR-10 if Foldr handles credentials. | Medium, re-estimate when scheduled |

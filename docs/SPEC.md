@@ -5,9 +5,10 @@
 
 This file is the only source for Foldr's requirements. It replaces `docs/DISCOVERY.md`, which is still in Git history, and keeps the same IDs.
 
-- **Decided** (owner, 2026-11-29): D-01–D-08.
-- **Confirmed requirements** (owner, 2026-11-29): R1–R13, R16, AC-01–AC-12 and NFR-01–NFR-12. Text that says "evaluate" or "validate" describes work still to do, not a confirmed choice.
-- **Proposal or open question:** T-01–T-05 and everything in [the technical review](TECHNICAL_REVIEW.md) that the owner hasn't approved.
+- **Decided** (owner, 2026-11-29): D-01–D-10.
+- **Confirmed requirements** (owner, 2026-11-29): R1–R13, R16–R17, AC-01–AC-13 and NFR-01–NFR-12. Text that says "evaluate" or "validate" describes work still to do, not a confirmed choice.
+- **Technical decisions** (owner, 2026-11-29): T-01 and the Mac approach for T-05 are covered by [decision 0002](decisions/0002-build-the-mac-app-with-tauri.md). T-05 still needs testing in the app.
+- **Proposal or open question:** T-02–T-04, and everything else in [the technical review](TECHNICAL_REVIEW.md) that the owner hasn't approved.
 - Other facts and assumptions, with their status, are in [the assumptions register](assumptions.md).
 
 ## Purpose and users
@@ -39,6 +40,8 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-06 | Release on macOS first. Defer Windows 11 x64 and cloud sync, but keep the design ready to add them. The order of those later releases is undecided. |
 | D-07 | Use English as the default UI language, with Czech as an option in settings. |
 | D-08 | When sync is added, each person uses their own cloud storage, such as iCloud Drive or Google Drive. Sync must not rely on infrastructure run by the owner, so Foldr could be shared with a friend later. This replaces the dedicated backend. It does not change the current personal-use scope in D-05. |
+| D-09 | Add sorting by name, size and modified date (AC-02), and copy and paste with Finder (AC-13), to the MVP. Keep Quick Look and network drives out. |
+| D-10 | Accept the exFAT limits for the MVP because exFAT doesn't support the safe rename Foldr uses. Foldr must refuse to rename items on exFAT, move items to or from it, or copy items onto it. It must explain why before changing anything. Copying from exFAT and browsing it must be tested before they are supported. |
 
 ### Outside the MVP
 
@@ -48,7 +51,7 @@ FTP, SFTP and remote filesystem clients, file-content synchronization, advanced 
 
 ## Important workflows and requirements
 
-The MVP covers R3–R13 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
+The MVP covers R3–R13 and R17 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
 
 ### R3 / AC-01 — Independent dual panes
 
@@ -66,6 +69,7 @@ The MVP covers R3–R13 on macOS. Windows-specific criteria apply to the later W
 - Enter an absolute filesystem path.
 - Access available local volumes.
 - Toggle hidden files.
+- Sort by name, size and modified date.
 - Display understandable errors when a directory is unavailable or inaccessible.
 - Refresh directory contents after relevant filesystem changes.
 
@@ -84,6 +88,8 @@ Saving a workspace must not include inactive tabs.
 
 ### R6 / AC-04 — Copy and move
 
+The exFAT limits in D-10 apply.
+
 - Copy and move individual files, multiple selected files and directories.
 - Support transfers between panes and between local volumes.
 - Support recursive directory operations.
@@ -98,6 +104,8 @@ Never silently overwrite existing files.
 Never delete the source of a cross-volume move before successful destination verification.
 
 ### R7 / AC-05 — Rename and create directory
+
+The exFAT rename limit in D-10 applies.
 
 - Create a directory within the active location.
 - Rename selected files and directories.
@@ -179,6 +187,12 @@ Evaluate appropriate macOS and Windows conventions.
 
 Custom shortcut remapping is not mandatory for MVP.
 
+### R17 / AC-13 — Copy and paste with Finder
+
+- Copy selected items in Foldr and paste them in Finder.
+- Copy items in Finder and paste them in Foldr.
+- Pasting in Foldr uses the same validated file operations and conflict rules as other copies.
+
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 
 Not part of the MVP. These requirements apply when sync is added.
@@ -247,16 +261,18 @@ The MVP has no sync and makes no cloud API requests. When sync is added, only th
 
 ## Technical approach
 
-Nothing here is final until the owner approves it after the proof of concept.
+On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed design changes. See [decision 0002](decisions/0002-build-the-mac-app-with-tauri.md).
 
-- [Implementation plan](IMPLEMENTATION.md): proposed architecture, checks and delivery stages.
-- [Mac technical review](TECHNICAL_REVIEW.md): evidence, safety rules and the proof-of-concept plan. The owner approved the proof of concept on 2026-11-29. This did not approve building the app.
+- [Implementation plan](IMPLEMENTATION.md): approved delivery stages, plus architecture and checks.
+- [Mac technical review](TECHNICAL_REVIEW.md): evidence, safety rules and the proof-of-concept plan. The owner approved the proof of concept on 2026-11-29, then separately approved building the app after seeing the results.
+- [Proof-of-concept results](POC_RESULTS.md): test results, gaps, recommendation and the remaining owner checks.
 - There is no app code, package manager setup or project command yet. The proof of concept is throwaway code in a separate `foldr-poc` folder.
 
 ## Known limitations and risks
 
-- File safety, native scrolling and dragging, and folder permissions after a rebuild need proof-of-concept results.
-- Some disks may not support safe renames that never replace an existing file.
+- Proof-of-concept file-safety tests passed on APFS. VoiceOver and the other gaps in the [results](POC_RESULTS.md#known-gaps) remain untested.
+- exFAT has the limits in D-10.
+- With ad-hoc signing, changing the code made macOS ask for Downloads access again. This may also happen with other protected folders. Copy and paste with Finder wasn't part of the proof of concept.
 - No cloud provider or Windows behavior has been tested.
 
 ## Planning and open questions
@@ -273,8 +289,7 @@ Nothing here is final until the owner approves it after the proof of concept.
 
 ### Product questions
 
-- **Sorting** (proposal): add sorting by name, size and modified date to the MVP? The owner has not decided.
-- **Finder copy/paste, Quick Look and network drives:** are any essential for replacing ForkLift? The owner has not decided. They are not in the MVP. Quick Look and network drives are covered by the current exclusions for previews and remote filesystems.
+- **Moving with the clipboard** (proposal): leave moving items between Foldr and Finder with the clipboard out of the MVP. AC-13 covers copying only. The owner has not decided.
 - **Dragging** (confirmed by the owner, 2026-11-29): dragging is needed only between Foldr's panes.
 
 ### Starter pack choices
