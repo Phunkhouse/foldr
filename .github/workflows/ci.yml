@@ -1,27 +1,29 @@
 name: CI
 
-# Budget-conscious CI, based on the starter pack's CI strategy recipe. Draft PRs skip every job.
-# GitHub can show a skipped job as passing. Before merging, check that all three jobs ran and passed
-# on the latest commit while the PR was ready.
+# Standard CI, from the starter pack's CI strategy recipe. Every PR update runs every check, drafts
+# included. Standard GitHub-hosted runners are free for public repositories. Unlike the recipe,
+# marking a draft ready doesn't run CI again: the code hasn't changed, so the draft's run still counts.
 #
 # The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
 # anyone can open a pull request.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened]
+  # Checking `main` after a merge also saves the Rust cache where every PR can read it. GitHub
+  # shares a PR's caches only with later runs of that PR.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  # Delayed draft events must not cancel or replace required validation.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft' || 'validate' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   web:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -37,11 +39,12 @@ jobs:
       - run: pnpm verify:web
 
   rust:
-    # The Mac job is the slowest, so it runs only if the web checks pass.
-    needs: web
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # Runs alongside `web`, because the Mac job takes longest.
     runs-on: macos-latest
     timeout-minutes: 15
+    env:
+      # Incremental build files only help on one machine and would make the cache larger.
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,15 +55,27 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: rustup toolchain install
+      # Saves compiled dependencies. Cargo still rebuilds Foldr's own code and anything whose
+      # version changed. A new Rust version starts with an empty cache. A new Cargo.lock starts from
+      # the previous cache and saves a new one.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
       - run: pnpm install --frozen-lockfile
       # Tauri includes the web files in the app, so Rust needs them to compile.
       - run: pnpm build
       - run: pnpm verify:rust
 
   check:
-    # On a ready PR, this fails if a required job fails, is canceled or is skipped.
+    # Fails if a required job fails, is canceled or is skipped.
     needs: [web, rust]
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
