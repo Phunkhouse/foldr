@@ -296,7 +296,8 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 
 Decided by the owner on 2026-11-29:
 
-- MVP profile with Budget-conscious CI and one `pnpm verify` command. The private repository may use GitHub's included $12 a month, but must not cost any money.
+- MVP profile with Budget-conscious CI and one `pnpm verify` command. CI must not cost any money.
+- **Decided** by the owner on 2026-12-10: the repository is public under the PolyForm Strict License 1.0.0. It allows noncommercial use, but not changes or sharing. It is not an open-source license. Standard GitHub-hosted runners are free for public repositories. While it was private, CI could use GitHub's included $12 a month.
 - Claude PR review will be added in PR 2, using the starter pack. This replaces the earlier decision to leave it out.
 - Vikunja is the only backlog.
 - Next.js, Discovery, legal planning, and scalability and cost planning are not used. Reconsider them if Foldr is shared, sold, or adds a server, accounts or paid services.

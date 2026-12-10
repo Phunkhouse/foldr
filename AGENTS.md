@@ -3,7 +3,7 @@
 ## Governance
 
 - Profile: `MVP`, from starter pack `69ea64b`, with recipes `ci-strategy` (Budget-conscious) and `vikunja-task-queue`. The profile section below sets how much process this project uses.
-- Risk triggers that apply: none. The MVP is a local app for the owner's own use, with no server, accounts, payments or public access. Recheck this before sharing Foldr or adding sync. Overrides: none.
+- Risk triggers that apply: none. The MVP is a local app for the owner's own use, with no server, accounts, payments or public access. The repository's source code is public under PolyForm Strict, and nothing about the app is reachable from outside. Recheck this before sharing Foldr or adding sync. Overrides: none.
 - Only the owner changes the profile or an override.
 
 ## Sources of truth
@@ -58,7 +58,7 @@ These apply whatever the profile. Record the ones that apply under Governance.
 
 ## Git remote
 
-- Remote: `git@github-personal:Phunkhouse/foldr.git` (private). Fetch and push only over SSH through this host alias. Use the same alias for any clone or added remote. This project's Git email must be the owner's GitHub noreply address. Don't push `feat/stage-1-browsing` or `backup/main-before-noreply`, because their commits include a personal email. Don't make the repository public without the owner's approval.
+- Remote: `git@github-personal:Phunkhouse/foldr.git`. On 2026-12-10 the owner decided to make it public under the PolyForm Strict License 1.0.0 (`LICENSE.md`): noncommercial use only, no changes or sharing. Everything pushed is public, including commits, PRs and CI logs. Fetch and push only over SSH through this host alias. Use the same alias for any clone or added remote. This project's Git email must be the owner's GitHub noreply address. Don't push `feat/stage-1-browsing` or `backup/main-before-noreply`, because their commits include a personal email. Don't change the license or visibility, or add or add a self-hosted runner without the owner's approval.
 - If SSH fails (for example `Permission denied (publickey)`), stop and report it. Do not switch to HTTPS, a token or another account to get around it.
 
 ## MVP profile
@@ -69,7 +69,7 @@ These apply whatever the profile. Record the ones that apply under Governance.
 - **Decisions:** write a decision record when a choice constrains future work or is costly to reverse, such as the data model, platform, sign-in or an external service. Explain other meaningful choices in the PR description.
 - **Architecture:** keep business rules separate from route handlers and UI components, with validation and trust-boundary checks on the server, so the product can mature without a rewrite. Do not add layers, services or infrastructure for scale the product has not reached.
 - **Tests:** test by risk: business rules, trust boundaries and data integrity at the lowest useful level, real database integration tests for transactions, and a few end-to-end tests for the flows users depend on. Never add placeholder tests.
-- **Checks and CI:** `pnpm verify` runs the format, lint, type and build checks and all tests for TypeScript and Rust. It doesn't change source files. In CI, `web` runs `pnpm verify:web` on Linux. If it passes, `rust` runs `pnpm verify:rust` on a GitHub Mac. `check` passes only if both pass. The owner approved using GitHub's included $12 a month, but not spending money. Before asking to mark a PR ready, ask the owner to check what's left. If it's under $3, suggest waiting. Independent CI on the current revision must pass before merge.
+- **Checks and CI:** `pnpm verify` runs the format, lint, type and build checks and all tests for TypeScript and Rust. It doesn't change source files. In CI, `web` runs `pnpm verify:web` on Linux. If it passes, `rust` runs `pnpm verify:rust` on a GitHub Mac. `check` passes only if both pass. Standard GitHub-hosted runners are free for public repositories; larger runners are billed, so use only standard ones. If the repository is private, CI uses GitHub's included $12 a month: before asking to mark a PR ready, ask the owner to check what's left, and suggest waiting if it's under $3. Independent CI on the current revision must pass before merge.
 - CI strategy: Budget-conscious. Validation jobs are skipped on draft PRs until ready for review; every later commit to a ready PR still needs full cloud validation.
 - Create draft PRs and obtain explicit user permission before marking them ready. Permission to request review is not permission to merge. Do not bypass checks or change the strategy to avoid a failure.
 - A skipped draft check is not evidence of testing. Before any authorized merge, inspect the current revision's ready-state run and its actual suite results.

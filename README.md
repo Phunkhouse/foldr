@@ -36,6 +36,10 @@ pnpm app
 - [Runbook](docs/runbook.md): how to run and release Foldr once there is an app
 - [Project instructions](AGENTS.md): rules for coding agents, including the Vikunja task queue
 
+## License
+
+Foldr is source-available under the [PolyForm Strict License 1.0.0](LICENSE.md). You may use it for noncommercial purposes, but not change it or share it. It is not open source.
+
 ## Visual references
 
 - [Minimalist Foldr logo](docs/assets/logo.png)

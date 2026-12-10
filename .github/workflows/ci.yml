@@ -3,6 +3,9 @@ name: CI
 # Budget-conscious CI, based on the starter pack's CI strategy recipe. Draft PRs skip every job.
 # GitHub can show a skipped job as passing. Before merging, check that all three jobs ran and passed
 # on the latest commit while the PR was ready.
+#
+# The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
+# anyone can open a pull request.
 
 on:
   pull_request:
@@ -19,8 +22,7 @@ concurrency:
 jobs:
   web:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    # CI_RUNNER can move the Linux jobs to the Oracle VM. Add the starter pack's runner safeguards first.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +37,7 @@ jobs:
       - run: pnpm verify:web
 
   rust:
-    # Mac minutes cost about ten times as much as Linux, so this job runs only if the web checks pass.
+    # The Mac job is the slowest, so it runs only if the web checks pass.
     needs: web
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
@@ -59,7 +61,7 @@ jobs:
     # On a ready PR, this fails if a required job fails, is canceled or is skipped.
     needs: [web, rust]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every job to pass
