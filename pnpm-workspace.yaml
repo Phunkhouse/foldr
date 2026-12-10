@@ -1,0 +1,2 @@
+# Don't install package versions released in the last seven days.
+minimumReleaseAge: 10080

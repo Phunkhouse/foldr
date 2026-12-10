@@ -1,0 +1,73 @@
+name: CI
+
+# Budget-conscious CI, based on the starter pack's CI strategy recipe. Draft PRs skip every job.
+# GitHub can show a skipped job as passing. Before merging, check that all three jobs ran and passed
+# on the latest commit while the PR was ready.
+#
+# The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
+# anyone can open a pull request.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Delayed draft events must not cancel or replace required validation.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'draft' || 'validate' }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify:web
+
+  rust:
+    # The Mac job is the slowest, so it runs only if the web checks pass.
+    needs: web
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      # Tauri includes the web files in the app, so Rust needs them to compile.
+      - run: pnpm build
+      - run: pnpm verify:rust
+
+  check:
+    # On a ready PR, this fails if a required job fails, is canceled or is skipped.
+    needs: [web, rust]
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          WEB: ${{ needs.web.result }}
+          RUST: ${{ needs.rust.result }}
+        run: |
+          echo "web: $WEB, rust: $RUST"
+          [ "$WEB" = success ] && [ "$RUST" = success ]

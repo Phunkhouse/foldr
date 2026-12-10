@@ -266,7 +266,7 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 - [Implementation plan](IMPLEMENTATION.md): approved delivery stages, plus architecture and checks.
 - [Mac technical review](TECHNICAL_REVIEW.md): evidence, safety rules and the proof-of-concept plan. The owner approved the proof of concept on 2026-11-29, then separately approved building the app after seeing the results.
 - [Proof-of-concept results](POC_RESULTS.md): test results, gaps, recommendation and the remaining owner checks.
-- There is no app code, package manager setup or project command yet. The proof of concept is throwaway code in a separate `foldr-poc` folder.
+- The app uses Tauri 2, Rust, React, TypeScript, Vite and pnpm. The commands are in [AGENTS.md](../AGENTS.md). The proof of concept is throwaway code in a separate `foldr-poc` folder.
 
 ## Known limitations and risks
 
@@ -296,9 +296,11 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 
 Decided by the owner on 2026-11-29:
 
-- MVP profile with Standard CI. CI and one `verify` command will be added with the first app code, before any merge.
+- MVP profile with Budget-conscious CI and one `pnpm verify` command. CI must not cost any money.
+- **Decided** by the owner on 2026-12-10: the repository is public under the PolyForm Strict License 1.0.0. It allows noncommercial use, but not changes or sharing. It is not an open-source license. Standard GitHub-hosted runners are free for public repositories. While it was private, CI could use GitHub's included $12 a month.
+- Claude PR review will be added in PR 2, using the starter pack. This replaces the earlier decision to leave it out.
 - Vikunja is the only backlog.
-- Next.js, Discovery, Claude PR review, legal planning, and scalability and cost planning are not used. Reconsider them if Foldr is shared, sold, or adds a server, accounts or paid services.
+- Next.js, Discovery, legal planning, and scalability and cost planning are not used. Reconsider them if Foldr is shared, sold, or adds a server, accounts or paid services.
 
 ## Design
 

@@ -1,0 +1,160 @@
+/* One Mac window: saved pairs in the title bar, two equal panes, quiet blue details. */
+:root {
+  --win: #fcfdff;
+  --chrome: #f2f5fc;
+  --ink: #192136;
+  --muted: #596580;
+  --line: #dce2ef;
+  --accent: #2463eb;
+  --accent-hover: #1b50c4;
+  --on-accent: #ffffff;
+  --sel: #d8e5ff;
+  --sel-ink: #12367f;
+  --sel-off: #e8ecf5;
+  --hover: #f0f4fc;
+  --danger: #b92743;
+  --ok: #18794e;
+  --folder-back: #5ca2f8;
+  --folder-front: #a3cdfc;
+  --paper: #ffffff;
+  --paper-line: #aab5ca;
+  --shadow: 0 12px 34px rgb(25 40 85 / 0.2);
+  --fast: 130ms;
+  --mid: 220ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: light;
+  font:
+    13px / 1.4 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --win: #161a25;
+    --chrome: #1d2230;
+    --ink: #e8ecf7;
+    --muted: #9ba7c1;
+    --line: #2c3446;
+    --accent: #78a4ff;
+    --accent-hover: #9bbcff;
+    --on-accent: #0b1b3d;
+    --sel: #244584;
+    --sel-ink: #f2f6ff;
+    --sel-off: #2a3142;
+    --hover: #1f2534;
+    --danger: #ff8396;
+    --ok: #63cf9b;
+    --folder-back: #4d8dec;
+    --folder-front: #83b7f7;
+    --paper: #2b3242;
+    --paper-line: #76839f;
+    --shadow: 0 12px 34px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --win: #161a25;
+  --chrome: #1d2230;
+  --ink: #e8ecf7;
+  --muted: #9ba7c1;
+  --line: #2c3446;
+  --accent: #78a4ff;
+  --accent-hover: #9bbcff;
+  --on-accent: #0b1b3d;
+  --sel: #244584;
+  --sel-ink: #f2f6ff;
+  --sel-off: #2a3142;
+  --hover: #1f2534;
+  --danger: #ff8396;
+  --ok: #63cf9b;
+  --folder-back: #4d8dec;
+  --folder-front: #83b7f7;
+  --paper: #2b3242;
+  --paper-line: #76839f;
+  --shadow: 0 12px 34px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--win);
+  color: var(--ink);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* The space on the left is for the macOS window buttons. */
+.title-bar {
+  display: grid;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px 0 98px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.brand {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.brand svg {
+  pointer-events: none;
+}
+
+.logo-back {
+  fill: #2f6df5;
+}
+
+.logo-front {
+  fill: #91c2fb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: Reduce Motion must override every animation */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: Reduce Motion must override every transition */
+    transition-duration: 0.01ms !important;
+  }
+}

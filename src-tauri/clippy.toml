@@ -1,0 +1,19 @@
+# Stage 1 must never change the user's files. Only store.rs, which saves Foldr's own settings, may use these.
+disallowed-methods = [
+  { path = "std::fs::copy", reason = "stage 1 is browsing only" },
+  { path = "std::fs::create_dir", reason = "stage 1 is browsing only" },
+  { path = "std::fs::create_dir_all", reason = "stage 1 is browsing only" },
+  { path = "std::fs::hard_link", reason = "stage 1 is browsing only" },
+  { path = "std::fs::remove_dir", reason = "stage 1 is browsing only" },
+  { path = "std::fs::remove_dir_all", reason = "stage 1 is browsing only" },
+  { path = "std::fs::remove_file", reason = "stage 1 is browsing only" },
+  { path = "std::fs::rename", reason = "stage 1 is browsing only" },
+  { path = "std::fs::set_permissions", reason = "stage 1 is browsing only" },
+  { path = "std::fs::write", reason = "stage 1 is browsing only" },
+  { path = "std::fs::File::create", reason = "stage 1 is browsing only" },
+  { path = "std::fs::File::create_new", reason = "stage 1 is browsing only" },
+  { path = "std::fs::OpenOptions::open", reason = "stage 1 is browsing only" },
+  { path = "std::fs::OpenOptions::new", reason = "stage 1 is browsing only" },
+  { path = "std::os::unix::fs::symlink", reason = "stage 1 is browsing only" },
+  { path = "std::process::Command::new", reason = "Foldr never runs shell commands" },
+]

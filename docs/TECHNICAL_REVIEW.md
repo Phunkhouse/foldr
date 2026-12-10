@@ -224,7 +224,7 @@ Also check the UI decisions in D-02 and D-07: smooth transitions, Reduce Motion,
 
 ### Scope
 
-Build this in `/Users/davidkrapka/dev/personal/foldr-poc`, separate from this project. It is throwaway code and won't become the app automatically.
+Build this in a separate `foldr-poc` folder next to this project. It is throwaway code and won't become the app automatically.
 
 1. **File safety, without a UI:** a small Rust test program covers no-replace renames, staged copies, verified moves, recovery records and Trash. Use generated files and small APFS, case-sensitive APFS and exFAT disk images. Include the cases in section 4 that apply to these operations. Use both Foldr's native calls and controlled failures. Full batch and app-data tests belong to the main build. Stop here if a safety test fails.
 2. **Native UI, with test files only:** a minimal Tauri app covers two panes, 10,000 visible-row entries, ordered progress, navigation transitions, pointer dragging, ⌘-move and command restrictions. Check VoiceOver, Reduce Motion, English and Czech. UI file actions work only inside the test folder.
