@@ -2,7 +2,7 @@
 
 ## Governance
 
-- Profile: `MVP`, from starter pack `69ea64b`, with recipes `ci-strategy` (Budget-conscious) and `vikunja-task-queue`. The profile section below sets how much process this project uses.
+- Profile: `MVP`, from starter pack `69ea64b`, with recipes `ci-strategy` (Standard) and `vikunja-task-queue`. The profile section below sets how much process this project uses.
 - Risk triggers that apply: none. The MVP is a local app for the owner's own use, with no server, accounts, payments or public access. The repository's source code is public under PolyForm Strict, and nothing about the app is reachable from outside. Recheck this before sharing Foldr or adding sync. Overrides: none.
 - Only the owner changes the profile or an override.
 
@@ -69,10 +69,10 @@ These apply whatever the profile. Record the ones that apply under Governance.
 - **Decisions:** write a decision record when a choice constrains future work or is costly to reverse, such as the data model, platform, sign-in or an external service. Explain other meaningful choices in the PR description.
 - **Architecture:** keep business rules separate from route handlers and UI components, with validation and trust-boundary checks on the server, so the product can mature without a rewrite. Do not add layers, services or infrastructure for scale the product has not reached.
 - **Tests:** test by risk: business rules, trust boundaries and data integrity at the lowest useful level, real database integration tests for transactions, and a few end-to-end tests for the flows users depend on. Never add placeholder tests.
-- **Checks and CI:** `pnpm verify` runs the format, lint, type and build checks and all tests for TypeScript and Rust. It doesn't change source files. In CI, `web` runs `pnpm verify:web` on Linux. If it passes, `rust` runs `pnpm verify:rust` on a GitHub Mac. `check` passes only if both pass. Standard GitHub-hosted runners are free for public repositories; larger runners are billed, so use only standard ones. If the repository is private, CI uses GitHub's included $12 a month: before asking to mark a PR ready, ask the owner to check what's left, and suggest waiting if it's under $3. Independent CI on the current revision must pass before merge.
-- CI strategy: Budget-conscious. Validation jobs are skipped on draft PRs until ready for review; every later commit to a ready PR still needs full cloud validation.
-- Create draft PRs and obtain explicit user permission before marking them ready. Permission to request review is not permission to merge. Do not bypass checks or change the strategy to avoid a failure.
-- A skipped draft check is not evidence of testing. Before any authorized merge, inspect the current revision's ready-state run and its actual suite results.
+- **Checks and CI:** `pnpm verify` runs the format, lint, type and build checks and all tests for TypeScript and Rust. It doesn't change source files. In CI, `web` runs `pnpm verify:web` on Linux and `rust` runs `pnpm verify:rust` on a GitHub Mac at the same time. `check` passes only if both pass. CI also runs on `main` after each merge. Standard GitHub-hosted runners are free for public repositories; larger runners are billed, so use only standard ones. If the repository becomes private again, ask the owner about returning to Budget-conscious CI, because private repositories use GitHub's included $12 a month.
+- CI strategy: Standard. Cloud validation runs on every relevant PR update, including drafts. Decided by the owner on 2026-12-10, after the repository became public.
+- Open PRs as drafts while work continues. Mark one ready when its checks pass and you ask the owner for review. Permission to request review is not permission to merge. Do not bypass checks or change the strategy to avoid a failure.
+- Before any authorized merge, confirm successful independent CI for the current revision, including every required suite. Local results and earlier commits' CI do not replace it.
 - **Pull requests:** one focused PR at a time, reviewed by the owner. Merge: the agent may merge once CI passes and the owner has approved that pull request. When a PR needs owner actions, such as a migration, a secret or a step on another machine, put them in an `> [!IMPORTANT]` block at the top of the description and repeat them in chat.
 - **Deploy:** repeatable and written down in `docs/runbook.md`: how to deploy and roll back, and, once there is real data, how to back up and restore.
 - **Toward Production:** when paying users, personal data at scale, a second regular contributor or availability commitments arrive, tell the owner. A readiness review decides whether the project moves to Production.
