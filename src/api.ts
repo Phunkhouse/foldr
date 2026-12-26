@@ -1,0 +1,77 @@
+import { Channel, invoke } from '@tauri-apps/api/core'
+
+export type Kind = 'folder' | 'package' | 'file'
+export type Entry = {
+  id: number
+  name: string
+  kind: Kind
+  link: boolean
+  hidden: boolean
+  size: number | null
+  modified: number | null
+}
+export type Crumb = { id: number; name: string }
+/** The path is only for display. Use the ID in commands. */
+export type Place = { id: number; name: string; path: string; crumbs: Crumb[] }
+export type SortKey = 'name' | 'size' | 'modified'
+export type Sort = { key: SortKey; descending: boolean }
+export type Theme = 'system' | 'light' | 'dark'
+export type Language = 'en' | 'cs'
+export type Prefs = { theme: Theme; language: Language; showHidden: boolean }
+export type Two<T> = [T, T]
+/** Where the last session ended. */
+export type Start = {
+  prefs: Prefs
+  activePane: number
+  split: number
+  panes: Two<{ place: Place; sort: Sort }>
+}
+export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
+
+const CODES = [
+  'notFound',
+  'noAccess',
+  'notFolder',
+  'diskOff',
+  'invalidPath',
+  'changed',
+  'openFailed',
+  'nameRequired',
+  'pathNotSupported',
+  'saveFailed',
+  'settingsLocked',
+  'internal',
+] as const
+export type AppError = { code: (typeof CODES)[number]; detail?: string }
+
+/** Rust sends errors as objects. Anything else is an unexpected error. */
+export function toError(error: unknown): AppError {
+  const code = (error as AppError | null)?.code
+  return code && CODES.includes(code) ? (error as AppError) : { code: 'internal', detail: String(error) }
+}
+
+export const start = () => invoke<Start>('start')
+
+/** Load a whole folder. Rust sends it in parts so large folders don't block the UI. */
+export async function listFolder(slot: number, place: number): Promise<Entry[]> {
+  const entries: Entry[] = []
+  const onBatch = new Channel<{ entries: Entry[]; done: boolean }>()
+  const received = new Promise<void>((resolve) => {
+    onBatch.onmessage = (batch) => {
+      entries.push(...batch.entries)
+      if (batch.done) resolve()
+    }
+  })
+  await invoke('list_folder', { slot, place, onBatch })
+  await received
+  return entries
+}
+
+export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
+export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
+export const listVolumes = () => invoke<Place[]>('list_volumes')
+export function watchFolder(slot: number, place: number, changed: () => void) {
+  const onChange = new Channel<null>()
+  onChange.onmessage = changed
+  return invoke<void>('watch_folder', { slot, place, onChange })
+}

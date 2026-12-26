@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import { toError } from './api'
+import { formatDate, formatSize } from './format'
+import { dictionaries, errorText } from './i18n'
+import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
+import { sortEntries } from './sort'
+import { entry, folder, place } from './testing'
+
+const { en, cs } = dictionaries
+
+describe('sorting', () => {
+  const items = [
+    entry(1, 'file10', { size: 5, modified: 3 }),
+    folder(2, 'Zoo', { modified: 1 }),
+    entry(3, 'file2', { size: 50, modified: 2 }),
+    entry(4, 'App.app', { kind: 'package', size: null, modified: null }),
+    folder(5, 'alpha', { modified: 9 }),
+  ]
+  const ids = (key: 'name' | 'size' | 'modified', descending: boolean) =>
+    sortEntries(items, { key, descending }, 'en-GB').map((e) => e.id)
+
+  it('keeps folders first and sorts numbers naturally', () => {
+    expect(ids('name', false)).toEqual([5, 2, 4, 3, 1])
+    expect(ids('name', true)).toEqual([2, 5, 1, 3, 4])
+  })
+
+  it('sorts by size and date in both directions', () => {
+    expect(ids('size', true)).toEqual([5, 2, 3, 1, 4])
+    expect(ids('size', false)).toEqual([5, 2, 4, 1, 3])
+    expect(ids('modified', true)).toEqual([5, 2, 1, 3, 4])
+    expect(items[0]?.id).toBe(1)
+  })
+
+  it('uses Czech alphabetical order', () => {
+    const names = ['chata', 'cibule', 'hora', 'čaj'].map((n, i) => entry(i, n))
+    const sorted = sortEntries(names, { key: 'name', descending: false }, 'cs-CZ').map((e) => e.name)
+    expect(sorted).toEqual(['cibule', 'čaj', 'hora', 'chata'])
+  })
+
+  it('sorts 10,000 items quickly', () => {
+    const many = Array.from({ length: 10_000 }, (_, i) => entry(i, `file-${(i * 7919) % 10_000}.txt`))
+    const begin = performance.now()
+    expect(sortEntries(many, { key: 'name', descending: false }, 'en-GB')[9]?.name).toBe('file-9.txt')
+    expect(performance.now() - begin).toBeLessThan(500)
+  })
+})
+
+describe('formatting', () => {
+  it('uses units of 1,000 and never shows 1,000 of a unit', () => {
+    expect([0, 999, 1000, 1234, 999_499, 999_500, 2_400_000_000].map((n) => formatSize(n, en))).toEqual([
+      '0 B',
+      '999 B',
+      '1 kB',
+      '1.2 kB',
+      '999 kB',
+      '1 MB',
+      '2.4 GB',
+    ])
+    expect(formatSize(4_800_000, cs)).toBe('4,8 MB')
+  })
+
+  it('names today and yesterday, including across a new year', () => {
+    const now = new Date(2027, 0, 1, 12, 0)
+    expect(formatDate(new Date(2027, 0, 1, 9, 5).getTime(), en, now)).toMatch(/^Today 0?9:05$/)
+    expect(formatDate(new Date(2026, 11, 31, 23, 0).getTime(), cs, now)).toBe('Včera 23:00')
+    expect(formatDate(new Date(2026, 11, 30).getTime(), en, now)).toBe('30 Dec 2026')
+  })
+})
+
+describe('languages', () => {
+  it('has text for every error in both languages', () => {
+    for (const t of [en, cs]) {
+      for (const code of Object.keys(t.errors) as (keyof typeof t.errors)[]) {
+        expect(errorText(t, { code, detail: 'USB' }).length).toBeGreaterThan(5)
+      }
+      expect(errorText(t, { code: 'diskOff', detail: 'USB' })).toContain('USB')
+    }
+  })
+
+  it('uses the right plural forms', () => {
+    expect([0, 1, 2].map(en.items)).toEqual(['0 items', '1 item', '2 items'])
+    expect([0, 1, 4, 5].map(cs.items)).toEqual(['0 položek', '1 položka', '4 položky', '5 položek'])
+    expect(en.items(10_000)).toBe('10,000 items')
+    expect(cs.items(10_000)).toMatch(/^10\s000 položek$/)
+  })
+
+  it('treats unknown errors as unexpected', () => {
+    expect(toError({ code: 'noAccess' })).toEqual({ code: 'noAccess' })
+    expect(toError({ code: 'surprise' }).code).toBe('internal')
+    expect(toError(null).code).toBe('internal')
+  })
+})
+
+describe('pane', () => {
+  const disk = place([1, 'Macintosh HD'])
+  const home = place([1, 'Macintosh HD'], [2, 'me'])
+  const work = place([1, 'Macintosh HD'], [2, 'me'], [3, 'Work'])
+  const run = (pane: Pane, ...actions: PaneAction[]) => actions.reduce(paneReducer, pane)
+  const opened = (at = home) => newPane({ place: at, sort: { key: 'name', descending: false } })
+  const loaded = (pane: Pane, entries = [entry(10, 'a'), entry(11, 'b')]): PaneAction => ({
+    type: 'loaded',
+    place: pane.place.id,
+    request: pane.request,
+    entries,
+  })
+
+  it('goes back and forward, even when pressed quickly', () => {
+    let pane = run(opened(disk), { type: 'go', place: home }, { type: 'go', place: work })
+    expect([pane.place.id, pane.direction, pane.back.length]).toEqual([3, 1, 2])
+    pane = run(pane, { type: 'back' }, { type: 'back' }, { type: 'back' })
+    expect([pane.place.id, pane.direction, pane.forward.length]).toEqual([1, -1, 2])
+    pane = run(pane, { type: 'forward' })
+    expect([pane.place.id, pane.direction]).toEqual([2, 1])
+    pane = run(pane, { type: 'go', place: disk })
+    expect([pane.forward.length, pane.direction]).toEqual([0, -1])
+  })
+
+  it('selects the folder the user came from after going up', () => {
+    const up = run(opened(work), { type: 'go', place: home })
+    const pane = run(up, loaded(up, [folder(20, 'Other'), folder(21, 'Work')]))
+    expect([[...pane.selected], pane.focus]).toEqual([[21], 21])
+  })
+
+  it('ignores results from an earlier folder', () => {
+    const before = opened(home)
+    const old = loaded(before)
+    const pane = run(before, { type: 'go', place: work }, old)
+    expect([pane.place.id, pane.entries]).toEqual([3, null])
+    const failed: PaneAction = { type: 'failed', place: 2, request: 0, error: { code: 'notFound' } }
+    expect(run(pane, failed).error).toBeNull()
+  })
+
+  it('finishes the current read, then reads once more if something changed', () => {
+    const first = opened()
+    let pane = run(first, { type: 'refresh' }, { type: 'refresh' }, { type: 'refresh' })
+    expect(pane.request).toBe(first.request)
+    pane = run(pane, loaded(pane))
+    expect([pane.entries?.length, pane.request]).toEqual([2, first.request + 1])
+    pane = run(pane, loaded(pane))
+    expect(pane.request).toBe(pane.finished)
+  })
+
+  it('keeps the selection after a refresh, but never guesses', () => {
+    let pane = opened()
+    pane = run(pane, loaded(pane, [entry(10, 'a'), entry(11, 'b'), entry(12, 'same')]))
+    pane = run(
+      pane,
+      { type: 'select', selected: new Set([11, 12]), focus: 11, anchor: 12 },
+      { type: 'refresh' },
+    )
+    pane = run(pane, loaded(pane, [entry(30, 'b'), entry(31, 'same'), entry(32, 'same')]))
+    expect([[...pane.selected], pane.focus, pane.anchor]).toEqual([[30], 30, null])
+  })
+
+  it('can recover after its folder becomes unavailable', () => {
+    let pane = opened()
+    pane = run(pane, { type: 'failed', place: 2, request: 0, error: { code: 'diskOff', detail: 'USB' } })
+    expect([pane.error?.code, pane.place.id]).toEqual(['diskOff', 2])
+    pane = run(pane, { type: 'refresh' })
+    pane = run(pane, loaded(pane))
+    expect([pane.error, pane.entries?.length]).toEqual([null, 2])
+  })
+
+  it('keeps the sort order when moving to another folder', () => {
+    const sort = { key: 'size', descending: true } as const
+    expect(run(opened(), { type: 'sort', sort }, { type: 'go', place: work }).sort).toEqual(sort)
+  })
+})

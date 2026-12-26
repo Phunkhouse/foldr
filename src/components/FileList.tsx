@@ -1,0 +1,178 @@
+import { type KeyboardEvent, type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { Entry } from '../api'
+import { formatDate, formatSize } from '../format'
+import { useTexts } from '../i18n'
+import { animateList } from '../motion'
+import type { Pane, PaneAction } from '../pane'
+import { FileIcon } from './icons'
+
+export const ROW = 30
+
+type Props = {
+  slot: number
+  label: string
+  pane: Pane
+  rows: Entry[]
+  dispatch: (action: PaneAction) => void
+  onOpen: (entry: Entry) => void
+  onParent: () => void
+  onSwitch: (slot: number) => void
+}
+
+export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, onSwitch }: Props) {
+  const t = useTexts()
+  const list = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState({ top: 0, height: 600 })
+  const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
+  const at = pane.focus === null ? -1 : (index.get(pane.focus) ?? -1)
+
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    const measure = () => setView({ top: el.scrollTop, height: el.clientHeight || 600 })
+    // Draw new rows in the same frame as the scroll. Otherwise fast scrolling shows blank areas.
+    const onScroll = () => flushSync(measure)
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(el)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      resize.disconnect()
+      el.removeEventListener('scroll', onScroll)
+    }
+  }, [])
+
+  const show = (i: number) => {
+    const el = list.current
+    if (!el || i < 0) return
+    const top = i * ROW
+    if (top < el.scrollTop) el.scrollTop = top
+    else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW - el.clientHeight
+  }
+
+  // After going to another folder, start at the top, or show the folder the user came from.
+  const loaded = pane.entries !== null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run only once after each move to another folder
+  useLayoutEffect(() => {
+    if (!loaded || !list.current || !layer.current) return
+    list.current.scrollTop = 0
+    show(at)
+    if (pane.moves > 0) animateList(layer.current, pane.direction)
+  }, [pane.moves, loaded])
+
+  const select = (i: number, how: 'one' | 'range' | 'toggle') => {
+    const entry = rows[i]
+    if (!entry) return
+    if (how === 'toggle') {
+      const selected = new Set(pane.selected)
+      if (!selected.delete(entry.id)) selected.add(entry.id)
+      dispatch({ type: 'select', selected, focus: entry.id, anchor: entry.id })
+    } else if (how === 'range') {
+      const from = (pane.anchor === null ? undefined : index.get(pane.anchor)) ?? i
+      const range = rows.slice(Math.min(from, i), Math.max(from, i) + 1)
+      const anchor = rows[from]?.id ?? entry.id
+      dispatch({ type: 'select', selected: new Set(range.map((e) => e.id)), focus: entry.id, anchor })
+    } else {
+      dispatch({ type: 'select', selected: new Set([entry.id]), focus: entry.id, anchor: entry.id })
+    }
+    show(i)
+  }
+
+  const onClick = (e: MouseEvent, i: number) => select(i, e.shiftKey ? 'range' : e.metaKey ? 'toggle' : 'one')
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey) return
+    const how = e.shiftKey ? 'range' : 'one'
+    const page = Math.max(1, Math.floor(view.height / ROW) - 1)
+    const last = rows.length - 1
+    const focused = rows[at]
+    const key = e.metaKey ? `⌘${e.key}` : e.key
+    if (key === '⌘ArrowDown') {
+      if (focused) onOpen(focused)
+    } else if (key === '⌘ArrowUp') onParent()
+    else if (key === '⌘a') {
+      const all = new Set(rows.map((r) => r.id))
+      dispatch({
+        type: 'select',
+        selected: all,
+        focus: pane.focus ?? rows[0]?.id ?? null,
+        anchor: rows[0]?.id ?? null,
+      })
+    } else if (key === 'ArrowDown') select(Math.min(last, at + 1), how)
+    else if (key === 'ArrowUp') select(at < 0 ? last : Math.max(0, at - 1), how)
+    else if (key === 'PageDown') select(Math.min(last, at + page), how)
+    else if (key === 'PageUp') select(Math.max(0, at - page), how)
+    else if (key === 'Home') select(0, how)
+    else if (key === 'End') select(last, how)
+    else if (key === 'Escape') dispatch({ type: 'select', selected: new Set(), focus: null, anchor: null })
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') onSwitch(key === 'ArrowRight' ? 1 : 0)
+    else return
+    e.preventDefault()
+  }
+
+  const extra = Math.ceil(view.height / ROW)
+  const first = Math.max(0, Math.floor(view.top / ROW) - extra)
+  const end = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW) + extra)
+  const active = at >= first && at < end ? `row-${slot}-${pane.focus}` : undefined
+
+  return (
+    <div
+      ref={list}
+      className="list"
+      role="listbox"
+      data-list={slot}
+      tabIndex={0}
+      aria-label={label}
+      aria-multiselectable="true"
+      aria-activedescendant={active}
+      aria-busy={!loaded}
+      onKeyDown={onKeyDown}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget || e.target === layer.current) {
+          dispatch({ type: 'select', selected: new Set(), focus: null, anchor: null })
+        }
+      }}
+    >
+      <div ref={layer} className="layer" role="presentation" style={{ height: rows.length * ROW }}>
+        {rows.slice(first, end).map((entry, k) => {
+          const size = entry.size === null ? '–' : formatSize(entry.size, t)
+          const modified = entry.modified === null ? '–' : formatDate(entry.modified, t)
+          const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
+          const spoken = [entry.name, kind, entry.size === null ? null : size, modified].filter(Boolean)
+          return (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the list handles keyboard input
+            <div
+              key={entry.id}
+              id={`row-${slot}-${entry.id}`}
+              className={`row${entry.hidden ? ' hidden-item' : ''}`}
+              role="option"
+              tabIndex={-1}
+              aria-label={spoken.join(', ')}
+              aria-selected={pane.selected.has(entry.id)}
+              aria-setsize={rows.length}
+              aria-posinset={first + k + 1}
+              style={{ top: (first + k) * ROW }}
+              onMouseDown={(e) => {
+                // Keep keyboard focus on the list, not on a row.
+                e.preventDefault()
+                list.current?.focus({ preventScroll: true })
+              }}
+              onClick={(e) => onClick(e, first + k)}
+              onDoubleClick={(e) => !e.metaKey && !e.shiftKey && onOpen(entry)}
+            >
+              <span className="cell-name">
+                <FileIcon entry={entry} />
+                <span title={entry.name}>{entry.name}</span>
+                {entry.link && <small aria-hidden="true">↗</small>}
+              </span>
+              <span className="cell-size">{size}</span>
+              <span className="cell-date">{modified}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

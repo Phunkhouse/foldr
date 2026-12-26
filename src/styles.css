@@ -101,6 +101,33 @@ body {
   -webkit-user-select: none;
 }
 
+button,
+input {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+  transition:
+    background-color var(--fast),
+    color var(--fast),
+    opacity var(--fast),
+    scale var(--fast) var(--ease);
+}
+
+button:disabled {
+  opacity: 0.38;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -109,6 +136,52 @@ body {
 svg {
   display: block;
   flex: none;
+}
+
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.tool {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--muted);
+  place-items: center;
+}
+
+.tool:hover:not(:disabled),
+.tool[aria-expanded="true"] {
+  background: var(--sel-off);
+  color: var(--ink);
+}
+
+.tool:active:not(:disabled),
+.button:active:not(:disabled) {
+  scale: 0.96;
+}
+
+.button {
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--win);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+/* Leave a gap between the blue focus outline and a blue button. */
+.button:focus-visible {
+  outline-offset: 2px;
 }
 
 .app {
@@ -121,6 +194,8 @@ svg {
 .title-bar {
   display: grid;
   flex: none;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  gap: 16px;
   align-items: center;
   height: 48px;
   padding: 0 12px 0 98px;
@@ -146,6 +221,479 @@ svg {
 
 .logo-front {
   fill: #91c2fb;
+}
+
+.panes {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* One line moves between panes to show which one is active. */
+.panes::before {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  width: var(--split);
+  height: 2px;
+  background: var(--accent);
+  content: "";
+  pointer-events: none;
+  transition:
+    left var(--mid) var(--ease),
+    width var(--mid) var(--ease);
+}
+
+.panes.right::before {
+  left: var(--split);
+  width: calc(100% - var(--split));
+}
+
+.panes.dragging::before {
+  transition: none;
+}
+
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.pane:first-child {
+  flex: 0 0 var(--split);
+}
+
+.divider {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 1px;
+  margin-left: -1px;
+  background: var(--line);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider::after {
+  position: absolute;
+  inset: 0 -5px;
+  content: "";
+}
+
+.divider:hover,
+.divider:focus-visible {
+  background: var(--accent);
+}
+
+.path {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  align-items: center;
+  height: 44px;
+  padding: 2px 8px 0;
+}
+
+.crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+}
+
+.step {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumb {
+  min-width: 0;
+  padding: 3px 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* When space is tight, shorten the disk name first, and the current folder last. */
+.crumb.disk {
+  flex: 0 20 auto;
+  min-width: 34px;
+}
+
+.crumb:hover {
+  background: var(--sel-off);
+  color: var(--ink);
+}
+
+.crumb:focus-visible {
+  outline-offset: -2px;
+}
+
+.crumb[aria-current] {
+  font-weight: 600;
+}
+
+.pane.active .crumb[aria-current] {
+  color: var(--ink);
+}
+
+.sep {
+  flex: none;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.path-form {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.path-form input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--win);
+}
+
+.path-form input {
+  border-color: var(--accent);
+  font:
+    12px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+}
+
+.field-error {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  max-width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--danger);
+  border-radius: 7px;
+  background: var(--win);
+  box-shadow: var(--shadow);
+  color: var(--danger);
+}
+
+.columns,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 128px;
+  column-gap: 12px;
+  align-items: center;
+}
+
+.columns {
+  flex: none;
+  height: 28px;
+  margin: 0 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.column {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.column:hover,
+.column[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.column.size {
+  justify-content: flex-end;
+}
+
+.content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.list {
+  height: 100%;
+  padding: 5px 8px;
+  overflow: hidden auto;
+}
+
+.list:focus-visible {
+  outline-offset: -3px;
+}
+
+.layer {
+  position: relative;
+  min-height: 100%;
+}
+
+.row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row[aria-selected="true"] {
+  background: var(--sel-off);
+}
+
+.pane.active .row[aria-selected="true"] {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+
+.row.hidden-item {
+  opacity: 0.6;
+}
+
+.cell-name {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-name small,
+.cell-size,
+.cell-date {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.cell-size,
+.cell-date {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-size {
+  text-align: right;
+}
+
+.pane.active .row[aria-selected="true"] :is(.cell-size, .cell-date, small) {
+  color: inherit;
+}
+
+.folder-back {
+  fill: var(--folder-back);
+}
+
+.folder-front {
+  fill: var(--folder-front);
+}
+
+.paper {
+  fill: var(--paper);
+  stroke: var(--paper-line);
+}
+
+.paper-fold {
+  fill: none;
+  stroke: var(--paper-line);
+}
+
+.tint {
+  fill: #7a869f;
+}
+
+.tint.red {
+  fill: #d9485f;
+}
+
+.tint.blue {
+  fill: #2f7de8;
+}
+
+.tint.green {
+  fill: #2f9e64;
+}
+
+.tint.purple {
+  fill: #8659d6;
+}
+
+.tint.amber {
+  fill: #d18a1c;
+}
+
+@container (max-width: 430px) {
+  .columns,
+  .row {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+
+  .column.modified,
+  .cell-date,
+  .step.earlier {
+    display: none;
+  }
+}
+
+.message {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  inset: 0;
+  text-align: center;
+}
+
+.message.empty {
+  pointer-events: none;
+}
+
+.message strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.message p {
+  max-width: 44ch;
+  margin: 0;
+}
+
+.message code {
+  overflow-wrap: anywhere;
+  font:
+    12px ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.status {
+  flex: none;
+  height: 32px;
+  padding: 7px 18px;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover {
+  position: fixed;
+  z-index: 20;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 70px);
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--win);
+  box-shadow: var(--shadow);
+  animation: appear var(--fast) var(--ease);
+}
+
+.choice {
+  display: block;
+  width: 100%;
+  min-width: 180px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.choice:hover,
+.choice:focus-visible {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+
+.notice {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px 8px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+  animation: appear var(--mid) var(--ease);
+}
+
+.notice p {
+  flex: 1;
+  margin: 0;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+/* Errors use a different shape, as well as a different color. */
+.notice.error .dot {
+  border-radius: 2px;
+  background: var(--danger);
+  rotate: 45deg;
+}
+
+.fatal {
+  display: grid;
+  height: 100%;
+  margin: 0;
+  place-items: center;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
