@@ -22,7 +22,7 @@ use std::{
     },
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const CHUNK: usize = 1 << 20;
@@ -228,7 +228,10 @@ struct Job<'a> {
     to: &'a Path,
     items: &'a [Item],
     total: u64,
-    same_disk: bool,
+    /// Files can share their data with the original.
+    clones: bool,
+    /// Whether the copy is on a disk with a Mac format.
+    apple_format: bool,
     control: &'a Control<'a>,
 }
 
@@ -249,7 +252,7 @@ impl Job<'_> {
         {
             return Err(AppError::Changed);
         }
-        if self.same_disk && clone_file(&from, &to).is_ok() {
+        if self.clones && clone_file(&from, &to).is_ok() {
             // A clone is locked if the original is. `finish` locks it again.
             if now.st_flags() & LOCKED != 0 {
                 set_flags(&to, now.st_flags() & !LOCKED).map_err(writing)?;
@@ -354,11 +357,18 @@ impl Job<'_> {
                 times = times.set_created(created);
             }
             open(&to)?.set_times(times)?;
-            Ok(fs::symlink_metadata(&to)?.modified()? == item.meta.modified()?)
+            // Some disks keep only whole seconds.
+            let (now, wanted) = (
+                fs::symlink_metadata(&to)?.modified()?,
+                item.meta.modified()?,
+            );
+            let gap = now.duration_since(wanted).unwrap_or_else(|e| e.duration());
+            Ok(gap < Duration::from_secs(1))
         };
         if !dates().unwrap_or(false) {
             lost.insert(Detail::Dates);
         }
+        // `finish` sets the top item's permissions again and reports any problem.
         if !item.is_top() {
             self.finish(item, &to, lost);
         } else if item.kind == Kind::Folder {
@@ -404,7 +414,7 @@ impl Job<'_> {
 
     /// The copy must have the same names, folders, sizes and links as the original.
     fn check_structure(&self) -> Result<()> {
-        let copy = list(self.to, true, self.control)?;
+        let copy = list(self.to, self.apple_format, self.control)?;
         let same = copy.len() == self.items.len()
             && copy.iter().zip(self.items).all(|(a, b)| {
                 a.path == b.path
@@ -536,7 +546,8 @@ pub fn copy(
         .iter()
         .map(|i| i.size().min(i.meta.blocks() * 512))
         .sum();
-    if !same_disk && needed > disk.free {
+    let clones = same_disk && disk.clones;
+    if !clones && needed > disk.free {
         return Err(AppError::DiskFull.into());
     }
 
@@ -553,7 +564,8 @@ pub fn copy(
         to: &made,
         items: &items,
         total: items.iter().map(Item::size).sum(),
-        same_disk,
+        clones,
+        apple_format: disk.apple_format,
         control,
     };
     let mut lost = BTreeSet::new();

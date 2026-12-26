@@ -68,6 +68,8 @@ pub struct Volume {
     pub apple_format: bool,
     /// Whether `rename_without_replacing` works.
     pub safe_rename: bool,
+    /// Whether `clone_file` works.
+    pub clones: bool,
 }
 
 pub fn volume(folder: &Path) -> io::Result<Volume> {
@@ -106,6 +108,7 @@ pub fn volume(folder: &Path) -> io::Result<Volume> {
         free: disk.f_bavail * u64::from(disk.f_bsize),
         apple_format: format.starts_with(b"apfs\0") || format.starts_with(b"hfs\0"),
         safe_rename: known & libc::VOL_CAP_INT_RENAME_EXCL != 0,
+        clones: known & libc::VOL_CAP_INT_CLONE != 0,
     })
 }
 

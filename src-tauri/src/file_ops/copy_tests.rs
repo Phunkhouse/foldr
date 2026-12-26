@@ -541,3 +541,37 @@ fn reports_details_it_could_not_keep() {
     let mode = fs::metadata(disk.path().join("copy")).unwrap().mode();
     assert_eq!(mode & 0o7777, 0o755);
 }
+
+#[test]
+fn copies_on_a_disk_that_cannot_clone() {
+    // The older Mac format has safe renames, but every copy needs its own space.
+    let (disk, other) = (Disk::new("HFS+"), Disk::new("APFS"));
+    let from = disk.path().join("folder");
+    full_folder(&from);
+    // This format has no files with empty parts.
+    fs::remove_file(from.join("sparse")).unwrap();
+    let before = describe(&from);
+    fs::create_dir(disk.path().join("to")).unwrap();
+    assert_eq!(simple(&from, &disk.path().join("to")), COMPLETE);
+    assert_eq!(describe(&disk.path().join("to/copy")), before);
+
+    let big = disk.path().join("big");
+    fs::write(&big, data(6 << 20)).unwrap();
+    let kept = names(&disk.path());
+    let result = copy_with(&big, &disk.path(), &AtomicBool::new(false), &|_| {
+        panic!("the copy must not start");
+    });
+    assert_eq!(result, stopped(AppError::DiskFull));
+    assert_eq!(names(&disk.path()), kept);
+
+    // Between the two Mac formats. The older one keeps only whole seconds.
+    assert_eq!(simple(&from, &other.path()), COMPLETE);
+    assert_eq!(describe(&other.path().join("copy")), before);
+    let small = other.path().join("small");
+    fs::write(&small, "small").unwrap();
+    tag(&small);
+    assert_eq!(simple(&small, &disk.path()), COMPLETE);
+    let copied = disk.path().join("copy");
+    assert_eq!(fs::read(&copied).unwrap(), b"small");
+    assert_eq!(attributes(&copied), attributes(&small));
+}
