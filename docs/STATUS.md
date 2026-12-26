@@ -49,7 +49,7 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `2f06039`
+- Revision: `1836d76`
 - Working tree: only this file changed
 - Result: passed, with 69 UI tests and 81 Rust tests. The 14 copy engine tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. They cover contents, tags, dates, permissions, access rules, locks, links, files with empty parts and compressed files; copying from exFAT; copying on HFS+, which can't clone files; names taken before and during a copy; canceling at every step; a full disk; either disk disconnecting; and originals or copies that change during the copy. Removing any of five protections made a test fail.
 - Copy speed, in a debug build with disk images: 1,500 small files took 0.3 seconds on the same disk and 0.6 seconds to another one.
@@ -62,5 +62,5 @@ Open questions:
 - Real app, on `bf6fb1e` (the app code is the same): the release build, with a temporary home folder whose Trash was blocked. The access screen appeared before any folder, **Check again** and **Not now** worked, and Settings showed that access is off.
 - Real app, on `dbec426`: the release build with a disk image. Both panes let go of the disk and opened it again by themselves. This was seen in the folders Foldr had open, not on screen, because the window was on another Space.
 - Installer: used for the real install above. Other cases were tested in a temporary folder, with the real certificate. A first install and an update worked. When it failed or was stopped halfway, the earlier version came back. If backing up failed, the older backup and the installed app were kept. It refused to install while Foldr was open, and to replace a different app or a link.
-- Hosted CI: passed on PR 19. The current PR is checked on GitHub.
+- Hosted CI: passed on PR 19. On PR 20 at `b6d1c80`, two tests failed because GitHub's Mac was too busy to create temporary disks. The tests now wait and try again. The new revision is checked on GitHub.
 - Not run: `pnpm app`, **Open System Settings** and **Show Foldr in Finder** in this version, and the postponed checks (FLD-19)
