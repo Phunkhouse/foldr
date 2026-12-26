@@ -1,29 +1,53 @@
 name: CI
 
-# Standard CI, from the starter pack's CI strategy recipe. Every PR update runs every check, drafts
-# included. Standard GitHub-hosted runners are free for public repositories. Unlike the recipe,
-# marking a draft ready doesn't run CI again: the code hasn't changed, so the draft's run still counts.
+# Standard CI, from the starter pack's CI strategy recipe. Every PR update is checked, drafts
+# included, but documentation-only changes skip the slow jobs. Standard GitHub-hosted runners are
+# free for public repositories. Unlike the recipe, marking a draft ready doesn't run CI again: the
+# code hasn't changed, so the draft's run still counts.
 #
 # The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
 # anyone can open a pull request.
 
+# CI doesn't run again after a merge, because the PR already tested the merged code.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  # Checking `main` after a merge also saves the Rust cache where every PR can read it. GitHub
-  # shares a PR's caches only with later runs of that PR.
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    # Finds out whether only documentation changed: files in `docs/` and Markdown files in the root.
+    # `web` and `rust` are then skipped, and GitHub accepts skipped jobs as passing required checks.
+    # Don't use `paths-ignore` instead: required checks would wait forever and block the merge.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        # HEAD is GitHub's test merge, so this covers the whole PR and not just its last commit.
+        # Anything unclear counts as code.
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          other=$(grep -vE '^(docs/|[^/]+\.md$)' <<< "$files" || [ $? = 1 ])
+          if [ -n "$files" ] && [ -z "$other" ]; then code=false; else code=true; fi
+          echo "$files"
+          echo "code: $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -40,6 +64,8 @@ jobs:
 
   rust:
     # Runs alongside `web`, because the Mac job takes longest.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     env:
@@ -57,7 +83,8 @@ jobs:
       - run: rustup toolchain install
       # Saves compiled dependencies. Cargo still rebuilds Foldr's own code and anything whose
       # version changed. A new Rust version starts with an empty cache. A new Cargo.lock starts from
-      # the previous cache and saves a new one.
+      # the previous cache and saves a new one. GitHub shares a PR's caches only with later runs of
+      # that PR, so a PR's first run may have to compile everything.
       - uses: actions/cache@v6
         with:
           path: |
@@ -73,16 +100,21 @@ jobs:
       - run: pnpm verify:rust
 
   check:
-    # Fails if a required job fails, is canceled or is skipped.
-    needs: [web, rust]
+    # Fails if a required job fails or is canceled. `web` and `rust` may be skipped only when
+    # `changes` succeeded and found nothing but documentation.
+    needs: [changes, web, rust]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require every job to pass
+      - name: Require every needed job to pass
         env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
           WEB: ${{ needs.web.result }}
           RUST: ${{ needs.rust.result }}
         run: |
-          echo "web: $WEB, rust: $RUST"
-          [ "$WEB" = success ] && [ "$RUST" = success ]
+          echo "changes: $CHANGES, code: $CODE, web: $WEB, rust: $RUST"
+          [ "$CHANGES" = success ]
+          if [ "$CODE" = false ]; then expected=skipped; else expected=success; fi
+          [ "$WEB" = "$expected" ] && [ "$RUST" = "$expected" ]
