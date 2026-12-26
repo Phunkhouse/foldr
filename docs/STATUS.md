@@ -49,8 +49,9 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `9c985c6`
+- Revision: `730791a`
 - Working tree: clean
 - Result: passed, with 2 UI tests and 1 Rust test
-- Hosted CI: passed on `main` at `5ddc1f0`. Results for the current PR are on GitHub.
+- CI rule: a local script ran the workflow's own commands on 11 made-up changes, 4 real merges and all 192 job result combinations. All were correct.
+- Hosted CI: passed on PR 5 at `4df4999`. Results for the current PR are on GitHub.
 - Not run: `pnpm app`, and dragging the window
