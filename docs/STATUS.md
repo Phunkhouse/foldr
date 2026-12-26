@@ -14,7 +14,7 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 - The repository is public under PolyForm Strict ([decision 0003](decisions/0003-publish-the-source-under-polyform-strict.md)).
 - The `protect-main` ruleset has been active since 2026-11-29. It requires a PR and passing `web`, `rust` and `check` jobs, allows only squash merges, and blocks force pushes and deleting `main`.
 - Claude review works. `@claude review` was tested on PR 5 on 2026-12-26 and replied in under a minute. FLD-2 is waiting for the owner to mark it Done.
-- The current PR lets documentation-only changes skip the `web` and `rust` CI jobs, as the owner asked on 2026-12-26.
+- The current PR lets documentation-only changes skip the `web` and `rust` CI jobs, and stops running CI after merges. The owner decided both on 2026-12-26. The Rust cache already saved on `main` still speeds up PRs, until GitHub deletes it after seven days without use.
 - On 2026-12-26 the owner turned on secret scanning and push protection, subscribed to the Foldr project in Vikunja, and confirmed that December's Actions usage was billed at $0.
 - A complete stage 1 version is on the local branch `feat/stage-1-browsing`. **Never push it**, because its commits include a personal email. Use it only as a source for the smaller PRs. Its `docs/STATUS.md` and `docs/assumptions.md` list its open checks. Its decision 0003, about file access and signing, needs the next free number when it is brought over.
 - `backup/main-before-noreply` is a local backup of `main` from before its commits were changed to the GitHub noreply email. **Never push it.**

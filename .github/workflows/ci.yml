@@ -8,21 +8,16 @@ name: CI
 # The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
 # anyone can open a pull request.
 
+# CI doesn't run again after a merge, because the PR already tested the merged code.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  # Checking `main` after a merge also saves the Rust cache where every PR can read it. GitHub
-  # shares a PR's caches only with later runs of that PR.
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  # Each push to `main` gets its own group, so a docs-only merge can't cancel the full run of the
-  # code merge before it.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -40,8 +35,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - id: files
-        # On a PR, HEAD is GitHub's test merge, so this covers the whole PR and not just its last
-        # commit. On `main`, it covers the squashed PR. Anything unclear counts as code.
+        # HEAD is GitHub's test merge, so this covers the whole PR and not just its last commit.
+        # Anything unclear counts as code.
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
           other=$(grep -vE '^(docs/|[^/]+\.md$)' <<< "$files" || [ $? = 1 ])
@@ -88,7 +83,8 @@ jobs:
       - run: rustup toolchain install
       # Saves compiled dependencies. Cargo still rebuilds Foldr's own code and anything whose
       # version changed. A new Rust version starts with an empty cache. A new Cargo.lock starts from
-      # the previous cache and saves a new one.
+      # the previous cache and saves a new one. GitHub shares a PR's caches only with later runs of
+      # that PR, so a PR's first run may have to compile everything.
       - uses: actions/cache@v6
         with:
           path: |
