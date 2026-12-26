@@ -389,6 +389,8 @@ describe('Trash', () => {
       const active = list(left()).getAttribute('aria-activedescendant')
       expect(document.getElementById(active ?? '')?.getAttribute('aria-label')).toContain('notes.txt')
     })
+    fireEvent.keyDown(list(left()), { key: 'ArrowDown' })
+    expect(selected(left())).toEqual(['notes.txt'])
   })
 
   it('says which items stayed and keeps them selected', async () => {
@@ -398,10 +400,24 @@ describe('Trash', () => {
     mock.listFolder.mockResolvedValueOnce([entry(50, 'notes.txt')])
     fireEvent.click(left().getByRole('button', { name: 'Move to Trash' }))
     const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('1 of 2 items weren’t moved to the Trash. The first is “notes.txt”.')
+    expect(alert.textContent).toContain('Problem moving “notes.txt” to the Trash.')
     expect(alert.textContent).toContain('may be locked')
     expect(selected(left())).toEqual(['notes.txt'])
     expect(document.activeElement).toBe(list(left()))
+  })
+
+  it('puts an item in an unknown place first', async () => {
+    mock.trashEntries.mockResolvedValue([
+      { entry: 20, error: { code: 'notAllowed' } },
+      { entry: 21, error: { code: 'whereUnknown' } },
+    ])
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    trash()
+    const { textContent } = await screen.findByRole('alert')
+    expect(textContent).toContain(
+      'Problem moving 2 of 2 items to the Trash, including “notes.txt”. It’s no longer',
+    )
   })
 
   it('never includes hidden items and ignores repeated keys', async () => {

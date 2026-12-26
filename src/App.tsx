@@ -149,12 +149,14 @@ export function App({ start }: { start: Start }) {
       const kept = new Map(failed.map((f) => [f.entry, api.toError(f.error)]))
       const ids = new Set(entries.map((e) => e.id).filter((id) => !kept.has(id)))
       dispatch({ type: 'trashed', place: pane.place.id, ids, next })
-      const first = entries.find((e) => kept.has(e.id))
+      // An item in an unknown place matters most.
+      const lost = entries.find((e) => kept.get(e.id)?.code === 'whereUnknown')
+      const first = lost ?? entries.find((e) => kept.has(e.id))
       const error = first && kept.get(first.id)
       if (!error) return tell(t.trashed(ids.size))
       const reason = errorText(t, error)
       const text =
-        entries.length === 1
+        kept.size === 1
           ? t.notTrashed(first.name, reason)
           : t.someNotTrashed(kept.size, entries.length, first.name, reason)
       setMessages((all) => [...all, { kind: 'error', text, change: true }])

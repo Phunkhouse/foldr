@@ -34,9 +34,9 @@ export const cs: Dict = {
   retry: 'Zkusit znovu',
   moveToTrash: 'Přesunout do koše',
   trashed: (n) => `Přesunuto do koše: ${items(n)}.`,
-  notTrashed: (name, reason) => `Položka „${name}“ se nepřesunula do koše. ${reason}`,
+  notTrashed: (name, reason) => `Problém při přesunu položky „${name}“ do koše. ${reason}`,
   someNotTrashed: (failed, total, name, reason) =>
-    `Do koše se nepřesunulo: ${count(failed)} z ${count(total)}. První je „${name}“. ${reason}`,
+    `Problém při přesunu do koše u ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
   newFolder: 'Nová složka',
   newFolderName: 'Název nové složky',
   create: 'Vytvořit',

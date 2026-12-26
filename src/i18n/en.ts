@@ -32,9 +32,9 @@ export const en = {
   retry: 'Try again',
   moveToTrash: 'Move to Trash',
   trashed: (n: number) => `Moved ${items(n)} to the Trash.`,
-  notTrashed: (name: string, reason: string) => `“${name}” wasn’t moved to the Trash. ${reason}`,
+  notTrashed: (name: string, reason: string) => `Problem moving “${name}” to the Trash. ${reason}`,
   someNotTrashed: (failed: number, total: number, name: string, reason: string) =>
-    `${count(failed)} of ${items(total)} weren’t moved to the Trash. The first is “${name}”. ${reason}`,
+    `Problem moving ${count(failed)} of ${items(total)} to the Trash, including “${name}”. ${reason}`,
   newFolder: 'New folder',
   newFolderName: 'New folder name',
   create: 'Create',

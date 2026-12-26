@@ -131,6 +131,9 @@ export function FileList({
         show(index.get(only) ?? -1)
         dispatch({ type: 'rename', id: only })
       }
+    } else if ((key === 'ArrowDown' || key === 'ArrowUp') && at >= 0 && !pane.selected.size) {
+      // After items go to the Trash, start with the item that took their place.
+      select(at, 'one')
     } else if (key === 'ArrowDown') select(Math.min(last, at + 1), how)
     else if (key === 'ArrowUp') select(at < 0 ? last : Math.max(0, at - 1), how)
     else if (key === 'PageDown') select(Math.min(last, at + page), how)
