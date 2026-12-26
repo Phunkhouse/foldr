@@ -566,6 +566,7 @@ svg {
   border-radius: 6px;
   background: var(--win);
   color: var(--ink);
+  outline-offset: -2px;
 }
 
 .form-error {

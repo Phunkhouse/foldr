@@ -11,7 +11,7 @@ import { usePane } from './pane'
 
 const SAVE_DELAY = 150
 
-type Message = { kind: 'info' | 'error'; text: string }
+type Message = { kind: 'info' | 'error'; text: string; rename?: boolean }
 
 /** Follow the saved theme and language. */
 export function applyPrefs({ theme, language }: Prefs) {
@@ -40,11 +40,11 @@ export function App({ start }: { start: Start }) {
   const panes = [left, right] as const
   const places: [Place, Place] = [left[0].place, right[0].place]
 
-  const fail = (error: unknown) => {
+  const fail = (error: unknown, rename = false) => {
     const text = errorText(t, api.toError(error))
     setMessages((all) => [
       ...all.filter((m) => m.kind === 'error' && m.text !== text),
-      { kind: 'error', text },
+      { kind: 'error', text, rename },
     ])
   }
   const tell = (text: string) =>
@@ -125,12 +125,13 @@ export function App({ start }: { start: Start }) {
 
   const renameEntry = async (slot: 0 | 1, entry: Entry, name: string) => {
     const [pane, dispatch] = panes[slot]
+    setMessages((all) => all.filter((m) => !m.rename))
     try {
       await api.renameEntry(entry.id, name)
       changed(slot, pane.place.id, name, entry.id)
       return true
     } catch (error) {
-      fail(error)
+      fail(error, true)
       if (api.toError(error).code !== 'changed') return false
       dispatch({ type: 'refresh' })
       return true

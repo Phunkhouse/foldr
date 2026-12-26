@@ -282,7 +282,7 @@ describe('changing files', () => {
   })
 
   it('keeps the typed name after a problem, and Escape cancels', async () => {
-    mock.renameEntry.mockRejectedValue({ code: 'nameTaken' })
+    mock.renameEntry.mockRejectedValueOnce({ code: 'nameTaken' }).mockResolvedValueOnce(undefined)
     const input = await startRename(/notes/)
     fireEvent.change(input, { target: { value: 'Work' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -292,6 +292,14 @@ describe('changing files', () => {
     expect(editor()).toBeNull()
     expect(mock.renameEntry).toHaveBeenCalledTimes(1)
     expect(selected(left())).toEqual(['notes.txt'])
+
+    // The next rename removes the old error.
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    const again = editor()
+    if (!again) throw new Error('the name can’t be edited')
+    fireEvent.change(again, { target: { value: 'ideas.txt' } })
+    fireEvent.keyDown(again, { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByText(/already has an item/)).toBeNull())
   })
 
   it('keeps the typed name when the folder is read again', async () => {
