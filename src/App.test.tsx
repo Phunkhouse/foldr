@@ -11,6 +11,13 @@ vi.mock('./api', async (original) => ({
   openEntry: vi.fn(),
   goToPath: vi.fn(),
   listVolumes: vi.fn(),
+  openPair: vi.fn(),
+  savePair: vi.fn(),
+  renamePair: vi.fn(),
+  deletePair: vi.fn(),
+  movePair: vi.fn(),
+  savePrefs: vi.fn(),
+  saveSession: vi.fn(),
   watchFolder: vi.fn(),
 }))
 const mock = vi.mocked(api)
@@ -22,6 +29,10 @@ const missing = place([1, 'Macintosh HD'], [8, 'Volumes'], [9, 'USB'])
 const sort: api.Sort = { key: 'name', descending: false }
 
 const start = (more: Partial<api.Start> = {}): api.Start => ({
+  pairs: [
+    { id: 'p1', name: 'Daily' },
+    { id: 'p2', name: 'Backup' },
+  ],
   prefs: { theme: 'system', language: 'en', showHidden: false },
   activePane: 0,
   split: 50,
@@ -29,6 +40,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
     { place: home, sort },
     { place: photos, sort },
   ],
+  notices: [],
   ...more,
 })
 
@@ -67,10 +79,14 @@ beforeEach(() => {
     return found
   })
   mock.watchFolder.mockResolvedValue(undefined)
+  mock.saveSession.mockResolvedValue(undefined)
+  mock.savePrefs.mockResolvedValue(undefined)
 })
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  delete document.documentElement.dataset.theme
+  document.documentElement.lang = 'en'
   vi.unstubAllGlobals()
 })
 
@@ -139,19 +155,13 @@ describe('browsing', () => {
   })
 
   it('explains a disconnected disk and can try again', async () => {
-    render(
-      <App
-        start={start({
-          panes: [
-            { place: home, sort },
-            { place: missing, sort },
-          ],
-        })}
-      />,
-    )
-    await row(left(), /notes\.txt/)
+    await open()
+    mock.openPair.mockResolvedValue([home, missing])
+    fireEvent.click(screen.getByRole('button', { name: 'Backup' }))
     const alert = await right().findByRole('alert')
     expect(alert.textContent).toContain('“USB” isn’t connected')
+    expect(alert.textContent).toContain('Your saved pairs haven’t changed')
+    expect(screen.getByRole('button', { name: 'Backup' })).toBeTruthy()
 
     mock.listFolder.mockResolvedValue([entry(90, 'back.txt')])
     fireEvent.click(right().getByRole('button', { name: 'Try again' }))
@@ -217,6 +227,146 @@ describe('browsing', () => {
     const disks = within(await screen.findByRole('dialog', { name: 'Choose a disk' }))
     fireEvent.click(disks.getByRole('button', { name: 'Photos' }))
     await row(left(), /hill\.jpg/)
+  })
+})
+
+describe('saved pairs', () => {
+  it('opens both folders with one click and highlights the pair', async () => {
+    mock.openPair.mockResolvedValue([work, home])
+    await open()
+    const daily = screen.getByRole('button', { name: 'Daily' })
+    expect(daily.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(daily)
+    await row(left(), /plan\.pdf/)
+    await row(right(), /notes\.txt/)
+    expect(daily.getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(left().getByRole('button', { name: 'Back' }))
+    await row(left(), /notes\.txt/)
+    expect(daily.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('saves the two active folders', async () => {
+    const all = [...start().pairs, { id: 'p3', name: 'New one' }]
+    mock.savePair.mockResolvedValue(all)
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Save and manage pairs' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Saved pairs' }))
+    fireEvent.change(panel.getByRole('textbox', { name: 'New pair name' }), { target: { value: 'New one' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }))
+    const button = await screen.findByRole('button', { name: 'New one' })
+    expect(mock.savePair).toHaveBeenCalledWith('New one', home.id, photos.id)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('status').textContent).toContain('“New one” saved')
+  })
+
+  it('reorders pairs and asks again before deleting one', async () => {
+    const [daily, backup] = start().pairs as [api.Pair, api.Pair]
+    mock.movePair.mockResolvedValue([backup, daily])
+    mock.deletePair.mockResolvedValue([backup])
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Save and manage pairs' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Saved pairs' }))
+    fireEvent.click(panel.getByRole('button', { name: 'Move Daily later' }))
+    await waitFor(() => expect(mock.movePair).toHaveBeenCalledWith('p1', 1))
+
+    fireEvent.click(await panel.findByRole('button', { name: 'Delete Daily' }))
+    expect(mock.deletePair).not.toHaveBeenCalled()
+    fireEvent.click(panel.getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Daily' })).toBeNull())
+    expect(mock.deletePair).toHaveBeenCalledWith('p1')
+  })
+
+  it('restores the old name if renaming fails', async () => {
+    mock.renamePair.mockRejectedValue({ code: 'nameRequired' })
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Save and manage pairs' }))
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the Daily pair' })
+    fireEvent.change(input, { target: { value: ' ' } })
+    fireEvent.blur(input)
+    expect((await screen.findByRole('alert')).textContent).toContain('Enter a name')
+    expect(input.value).toBe('Daily')
+  })
+})
+
+describe('settings and session', () => {
+  it('shows hidden files after they are turned on', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show hidden files' }))
+    await row(left(), /\.secret/)
+    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ showHidden: true }))
+  })
+
+  it('switches to Czech without changing file or pair names', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Čeština' }))
+    expect(document.documentElement.lang).toBe('cs')
+    expect(screen.getByRole('button', { name: 'Daily' })).toBeTruthy()
+    await row(pane('Levý panel'), /notes\.txt, soubor/)
+    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ language: 'cs' }))
+  })
+
+  it('keeps the new theme for now and reports if it could not be saved', async () => {
+    mock.savePrefs.mockRejectedValue({ code: 'settingsLocked' })
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect((await screen.findByRole('alert')).textContent).toContain('didn’t save this change')
+  })
+
+  it('closes settings with Escape and returns focus', async () => {
+    await open()
+    const button = screen.getByRole('button', { name: 'Settings' })
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('saves the view after changes, but not when Foldr opens', async () => {
+    mock.openEntry.mockResolvedValue({ type: 'folder', place: work })
+    await open()
+    await new Promise((r) => setTimeout(r, 250))
+    expect(mock.saveSession).not.toHaveBeenCalled()
+    fireEvent.doubleClick(await row(left(), /^Work/))
+    await waitFor(() => {
+      expect(mock.saveSession).toHaveBeenLastCalledWith({
+        activePane: 0,
+        split: 50,
+        panes: [
+          { place: work.id, sort },
+          { place: photos.id, sort },
+        ],
+      })
+    })
+  })
+
+  it('reports a session saving problem only once', async () => {
+    mock.saveSession.mockRejectedValue({ code: 'settingsLocked' })
+    await open()
+    const divider = screen.getByRole('separator', { name: 'Pane width' })
+    fireEvent.keyDown(divider, { key: 'ArrowRight' })
+    expect((await screen.findByRole('alert')).textContent).toContain('didn’t save this change')
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+    fireEvent.keyDown(divider, { key: 'ArrowRight' })
+    await waitFor(() => expect(mock.saveSession).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows every startup warning until it is closed', async () => {
+    await open({
+      notices: [
+        { code: 'recovered', file: 'settings.json' },
+        { code: 'locked', file: 'session.json' },
+      ],
+    })
+    expect(screen.getByRole('alert').textContent).toContain('session.json')
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+    expect(screen.getByRole('alert').textContent).toContain('settings.json')
   })
 })
 

@@ -33,6 +33,25 @@ export const cs: Dict = {
   onlyHidden: 'Složka obsahuje jen skryté položky',
   retry: 'Zkusit znovu',
   otherPath: 'Zadat jinou cestu',
+  pairsUnchanged: 'Uložené dvojice zůstaly beze změny.',
+  savedPairs: 'Uložené dvojice',
+  managePairs: 'Uložit a spravovat dvojice',
+  newPair: 'Název nové dvojice',
+  save: 'Uložit',
+  willSave: (left, right) => `Uloží se: ${left} + ${right}.`,
+  pairName: (name) => `Název dvojice ${name}`,
+  moveEarlier: (name) => `Posunout ${name} dopředu`,
+  moveLater: (name) => `Posunout ${name} dozadu`,
+  deleteLabel: (name) => `Smazat ${name}`,
+  delete: 'Smazat',
+  confirmDelete: 'Potvrdit smazání',
+  deleteNote: 'Smazáním dvojice se její složky ani soubory nesmažou.',
+  pairSaved: (name) => `Dvojice „${name}“ je uložená.`,
+  settings: 'Nastavení',
+  appearance: 'Vzhled',
+  themes: { system: 'Systém', light: 'Světlý', dark: 'Tmavý' },
+  language: 'Jazyk',
+  showHidden: 'Zobrazit skryté soubory',
   closeMessage: 'Zavřít zprávu',
   errors: {
     notFound: 'Složka neexistuje. Možná byla přesunuta, přejmenována nebo smazána.',
@@ -49,6 +68,14 @@ export const cs: Dict = {
     settingsLocked:
       'Foldr tuto změnu neuložil, protože nastavení nelze bezpečně přečíst nebo pochází z novější verze.',
     internal: 'Došlo k neočekávané chybě. Zkuste to znovu.',
+  },
+  notices: {
+    recovered: (file) =>
+      `Soubor ${file} byl poškozený, a proto Foldr obnovil poslední zálohu. Poslední změny mohou chybět. Pokud Foldr poškozený soubor našel, uložil jeho kopii.`,
+    reset: (file) =>
+      `Soubor ${file} byl poškozený a neměl použitelnou zálohu, a proto Foldr použil výchozí nastavení. Pokud poškozený soubor našel, uložil jeho kopii.`,
+    locked: (file) =>
+      `Soubor ${file} nelze bezpečně přečíst nebo pochází z novější verze Foldru. Foldr ho nepřepíše, takže se změny v něm neuloží.`,
   },
   startFailed: 'Foldr se nepodařilo spustit. Ukončete ho a znovu otevřete.',
 }

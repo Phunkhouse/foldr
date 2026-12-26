@@ -1,11 +1,17 @@
-import { type CSSProperties, useRef, useState } from 'react'
-import type { Entry, Place, Prefs, Start } from './api'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import type { Entry, Pair, Place, Prefs, Start } from './api'
 import * as api from './api'
 import { Divider } from './components/Divider'
-import { Icon, Logo } from './components/icons'
+import { Icon } from './components/icons'
 import { focusList, PaneView } from './components/PaneView'
-import { dictionaries, errorText, TextsProvider } from './i18n'
+import { type PairActions, TitleBar } from './components/TitleBar'
+import { dictionaries, errorText, noticeText, TextsProvider } from './i18n'
+import { crossfade } from './motion'
 import { usePane } from './pane'
+
+const SAVE_DELAY = 150
+
+type Message = { kind: 'info' | 'error'; text: string }
 
 /** Follow the saved theme and language. */
 export function applyPrefs({ theme, language }: Prefs) {
@@ -16,25 +22,86 @@ export function applyPrefs({ theme, language }: Prefs) {
 }
 
 export function App({ start }: { start: Start }) {
-  const { prefs } = start
+  const [prefs, setPrefs] = useState(start.prefs)
+  const [pairs, setPairs] = useState(start.pairs)
+  const [opened, setOpened] = useState<{ id: string; places: [number, number] } | null>(null)
   const [active, setActive] = useState(start.activePane)
   const [split, setSplit] = useState(start.split)
   const [dragging, setDragging] = useState(false)
   const t = dictionaries[prefs.language]
-  const [errors, setErrors] = useState<string[]>([])
+  const [messages, setMessages] = useState<Message[]>(() =>
+    start.notices.map((notice) => ({
+      kind: 'error',
+      text: noticeText(dictionaries[start.prefs.language], notice),
+    })),
+  )
   const left = usePane(0, start.panes[0])
   const right = usePane(1, start.panes[1])
   const panes = [left, right] as const
+  const places: [Place, Place] = [left[0].place, right[0].place]
 
-  /** Show an error until the user closes it. The same error is shown only once. */
   const fail = (error: unknown) => {
     const text = errorText(t, api.toError(error))
-    setErrors((all) => [...all.filter((other) => other !== text), text])
+    setMessages((all) => [
+      ...all.filter((m) => m.kind === 'error' && m.text !== text),
+      { kind: 'error', text },
+    ])
   }
-  const message = errors.at(-1)
+  const tell = (text: string) =>
+    setMessages((all) => [...all.filter((m) => m.kind === 'error'), { kind: 'info', text }])
+  const message = messages.at(-1)
 
-  const latest = useRef([0, 0])
-  latest.current = [left[0].place.id, right[0].place.id]
+  // Confirmations close on their own. Errors stay until the user closes them.
+  useEffect(() => {
+    if (message?.kind !== 'info') return
+    const timer = setTimeout(() => setMessages((all) => all.filter((m) => m !== message)), 4000)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  const changePrefs = (next: Prefs) => {
+    crossfade(() => {
+      applyPrefs(next)
+      setPrefs(next)
+    })
+    api.savePrefs(next).catch(fail)
+  }
+
+  // Save the last view shortly after it changes.
+  const view = useMemo(
+    () => ({
+      activePane: active,
+      split,
+      panes: [
+        { place: places[0].id, sort: left[0].sort },
+        { place: places[1].id, sort: right[0].sort },
+      ] as api.View['panes'],
+    }),
+    [active, split, places[0].id, places[1].id, left[0].sort, right[0].sort],
+  )
+  const saved = useRef(view)
+  const reportFailure = useRef(fail)
+  const saveFailed = useRef(false)
+  reportFailure.current = fail
+  useEffect(() => {
+    if (saved.current === view) return
+    const timer = setTimeout(() => {
+      saved.current = view
+      api.saveSession(view).then(
+        () => {
+          saveFailed.current = false
+        },
+        (error) => {
+          // Report the problem once, not after every move to another folder.
+          if (!saveFailed.current) reportFailure.current(error)
+          saveFailed.current = true
+        },
+      )
+    }, SAVE_DELAY)
+    return () => clearTimeout(timer)
+  }, [view])
+
+  const latest = useRef<[number, number]>([places[0].id, places[1].id])
+  latest.current = [places[0].id, places[1].id]
 
   const openEntry = async (slot: 0 | 1, entry: Entry) => {
     const [pane, dispatch] = panes[slot]
@@ -60,16 +127,61 @@ export function App({ start }: { start: Start }) {
     focusList(slot)
   }
 
+  const changePairs = async (change: Promise<Pair[]>) => {
+    try {
+      setPairs(await change)
+      return true
+    } catch (error) {
+      fail(error)
+      return false
+    }
+  }
+  const actions: PairActions = {
+    open: async (id) => {
+      try {
+        const next = await api.openPair(id)
+        setOpened({ id, places: [next[0].id, next[1].id] })
+        left[1]({ type: 'go', place: next[0] })
+        right[1]({ type: 'go', place: next[1] })
+        focusList(active)
+      } catch (error) {
+        fail(error)
+      }
+    },
+    save: async (name) => {
+      const before = new Set(pairs.map((p) => p.id))
+      try {
+        const next = await api.savePair(name, places[0].id, places[1].id)
+        setPairs(next)
+        const added = next.find((p) => !before.has(p.id))
+        if (added) setOpened({ id: added.id, places: [places[0].id, places[1].id] })
+        tell(t.pairSaved(added?.name ?? name.trim()))
+        return true
+      } catch (error) {
+        fail(error)
+        return false
+      }
+    },
+    rename: (id, name) => changePairs(api.renamePair(id, name)),
+    remove: (id) => void changePairs(api.deletePair(id)),
+    move: (id, to) => void changePairs(api.movePair(id, to)),
+  }
+  // The highlight shows the open pair only while both panes still show its folders.
+  const matches = opened?.places.every((id, i) => id === places[i]?.id)
+  const current = opened && matches && pairs.some((p) => p.id === opened.id) ? opened.id : null
+
   const className = ['panes', active ? 'right' : '', dragging ? 'dragging' : ''].join(' ')
   return (
     <TextsProvider value={t}>
       <main className="app">
-        <header className="title-bar" data-tauri-drag-region>
-          <div className="brand" data-tauri-drag-region>
-            <Logo />
-            <span data-tauri-drag-region>Foldr</span>
-          </div>
-        </header>
+        <TitleBar
+          pairs={pairs}
+          current={current}
+          places={places}
+          actions={actions}
+          prefs={prefs}
+          onPrefs={changePrefs}
+        />
         <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
           {([0, 1] as const)
             .map((slot) => {
@@ -95,17 +207,17 @@ export function App({ start }: { start: Start }) {
                 : [pane],
             )}
         </div>
-        <div role="alert">
+        <div className="notices" role={message?.kind === 'error' ? 'alert' : 'status'}>
           {message && (
-            <div className="notice error">
+            <div className={`notice ${message.kind}`}>
               <span className="dot" aria-hidden="true" />
-              <p>{message}</p>
+              <p>{message.text}</p>
               <button
                 type="button"
                 className="tool"
                 aria-label={t.closeMessage}
                 title={t.closeMessage}
-                onClick={() => setErrors((all) => all.slice(0, -1))}
+                onClick={() => setMessages((all) => all.slice(0, -1))}
               >
                 <Icon name="close" />
               </button>

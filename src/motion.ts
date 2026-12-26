@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom'
+
 const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 
 export const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true
@@ -14,4 +16,12 @@ export function animateList(layer: HTMLElement, direction: -1 | 0 | 1) {
     ],
     { duration: 220, easing: EASE },
   )
+}
+
+/** Briefly fade the window when the theme or language changes. */
+export function crossfade(change: () => void) {
+  if (reduceMotion() || !document.startViewTransition) return change()
+  const transition = document.startViewTransition(() => flushSync(change))
+  transition.ready.catch(() => {})
+  transition.finished.catch(() => {})
 }

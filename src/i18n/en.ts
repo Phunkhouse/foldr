@@ -31,6 +31,25 @@ export const en = {
   onlyHidden: 'This folder contains only hidden items',
   retry: 'Try again',
   otherPath: 'Enter another path',
+  pairsUnchanged: 'Your saved pairs haven’t changed.',
+  savedPairs: 'Saved pairs',
+  managePairs: 'Save and manage pairs',
+  newPair: 'New pair name',
+  save: 'Save',
+  willSave: (left: string, right: string) => `Saves ${left} + ${right}.`,
+  pairName: (name: string) => `Name of the ${name} pair`,
+  moveEarlier: (name: string) => `Move ${name} earlier`,
+  moveLater: (name: string) => `Move ${name} later`,
+  deleteLabel: (name: string) => `Delete ${name}`,
+  delete: 'Delete',
+  confirmDelete: 'Confirm delete',
+  deleteNote: 'Deleting a pair doesn’t delete its folders or files.',
+  pairSaved: (name: string) => `“${name}” saved.`,
+  settings: 'Settings',
+  appearance: 'Appearance',
+  themes: { system: 'System', light: 'Light', dark: 'Dark' },
+  language: 'Language',
+  showHidden: 'Show hidden files',
   closeMessage: 'Close message',
   errors: {
     notFound: 'This folder doesn’t exist. It may have been moved, renamed or deleted.',
@@ -47,6 +66,14 @@ export const en = {
     settingsLocked:
       'Foldr didn’t save this change because its settings can’t be read safely or come from a newer version.',
     internal: 'Something unexpected went wrong. Try again.',
+  },
+  notices: {
+    recovered: (file: string) =>
+      `${file} was damaged, so Foldr restored the last backup. Recent changes may be missing. A copy of the damaged file was kept if one was found.`,
+    reset: (file: string) =>
+      `${file} was damaged and had no usable backup, so Foldr started with default settings. A copy of the damaged file was kept if one was found.`,
+    locked: (file: string) =>
+      `${file} can’t be read safely or comes from a newer Foldr version. Foldr won’t overwrite it, so changes saved there won’t be kept.`,
   },
   startFailed: 'Foldr couldn’t start. Quit and open it again.',
 }

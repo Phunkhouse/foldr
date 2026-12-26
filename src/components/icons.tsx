@@ -4,9 +4,14 @@ const PATHS = {
   back: 'M10 3 5 8l5 5',
   forward: 'm6 3 5 5-5 5',
   up: 'M8 13V3M4 7l4-4 4 4',
+  down: 'M8 3v10M4 9l4 4 4-4',
+  left: 'M13 8H3M7 4 3 8l4 4',
+  right: 'M3 8h10M9 4l4 4-4 4',
   refresh: 'M13 8a5 5 0 1 1-1.5-3.600M13 2v3h-3',
   edit: 'M3 13h10M5 10l6.500-6.500 1.500 1.500L6.500 11.500 5 12z',
   close: 'm4 4 8 8m0-8-8 8',
+  star: 'm8 2 1.800 3.800 4.200.5-3.100 2.900.8 4.200L8 11.300l-3.700 2.100.8-4.200L2 6.300l4.200-.5z',
+  settings: 'M2 5h6m4 0h2M2 11h2m4 0h6M10 3.500v3M6 9.500v3',
 } as const
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {
