@@ -48,9 +48,9 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `2ceb46b`
+- Revision: `b4fc90c`
 - Working tree: clean
-- Result: passed, with 40 UI tests and 35 Rust tests
-- Real app: in a test copy showing only generated files, these worked: saving and reopening a pair, changing the theme, language and hidden files, restoring the folders, settings and window after a restart, and the warning and recovery after `settings.json` was damaged.
+- Result: passed, with 41 UI tests and 35 Rust tests
+- Real app, on `2ceb46b`, before saves were put in order: in a test copy showing only generated files, these worked: saving and reopening a pair, changing the theme, language and hidden files, restoring the folders, settings and window after a restart, and the warning and recovery after `settings.json` was damaged.
 - Hosted CI: passed on PR 9 at `de5e6f1`. Results for the current PR are on GitHub.
 - Not run: `pnpm app`, renaming, reordering and deleting pairs in the real app (covered by UI tests), opening a real file in its default app, browsing exFAT disks, and VoiceOver
