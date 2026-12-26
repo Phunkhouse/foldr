@@ -570,8 +570,12 @@ describe('copying', () => {
   })
 
   it('asks about a copy that Foldr didn’t finish', async () => {
-    mock.clearUnfinished.mockResolvedValue(undefined)
+    mock.clearUnfinished.mockRejectedValueOnce({ code: 'trashFailed' }).mockResolvedValue(undefined)
     await open({ unfinished: ['/Volumes/USB'] })
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Move to Trash' }))
+    await screen.findByText(/couldn’t use the Trash/)
+    // The question is still there, so the user can try again.
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
     expect(screen.getByRole('alert').textContent).toContain('/Volumes/USB')
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Move to Trash' }))
     expect(mock.clearUnfinished).toHaveBeenCalledWith(true)

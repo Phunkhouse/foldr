@@ -328,14 +328,24 @@ pub fn cancel_copy(foldr: State<'_, Shared>) {
 pub async fn clear_unfinished(trash: bool, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
     background(move || {
-        let leftovers =
-            std::mem::take(&mut *foldr.leftovers.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut leftovers = foldr.leftovers.lock().unwrap_or_else(|e| e.into_inner());
         if trash {
-            for (path, identity) in &leftovers {
-                file_ops::trash(path, *identity)?;
+            // Keep the ones that fail, so the user can try again.
+            let mut failed = None;
+            leftovers.retain(|(path, identity)| {
+                let result = file_ops::trash(path, *identity);
+                let keep = result.is_err();
+                failed = failed.take().or(result.err());
+                keep
+            });
+            if let Some(error) = failed {
+                return Err(error);
             }
+            // The saved records go when Foldr next opens and finds nothing there.
+            return Ok(());
         }
         foldr.copying.forget(&leftovers);
+        leftovers.clear();
         Ok(())
     })
     .await
@@ -679,6 +689,16 @@ mod tests {
         assert!(call(&main, "answer_copy", json!({ "answer": "replace" })).is_err());
         assert!(call(&main, "cancel_copy", json!({})).is_ok());
         assert!(call(&main, "clear_unfinished", json!({ "trash": true })).is_ok());
+
+        // This leftover is gone, so nothing reaches the user's Trash. The user can still try again.
+        let identity = Identity::of(&fs::metadata(&real).unwrap());
+        let gone = (real.join("to/.foldr-copy-1-2-0"), identity);
+        foldr.leftovers.lock().unwrap().push(gone);
+        let clear = |trash: bool| call(&main, "clear_unfinished", json!({ "trash": trash }));
+        assert_eq!(clear(true).unwrap_err()["code"], "changed");
+        assert_eq!(foldr.leftovers.lock().unwrap().len(), 1);
+        assert!(clear(false).is_ok());
+        assert!(foldr.leftovers.lock().unwrap().is_empty());
     }
 
     #[test]

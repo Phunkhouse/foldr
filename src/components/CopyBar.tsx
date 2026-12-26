@@ -67,7 +67,7 @@ export function CopyBar({ event, folder, onAnswer, onCancel }: Props) {
   return (
     <div className="notice copy">
       <p title={event?.name}>{text}</p>
-      <progress aria-label={text} max={100} value={event ? percent : undefined} />
+      <progress aria-label={text} max={100} value={event?.total ? percent : undefined} />
       <button type="button" className="button" onClick={onCancel}>
         {t.cancel}
       </button>

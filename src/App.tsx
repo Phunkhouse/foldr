@@ -210,9 +210,9 @@ export function App({ start }: { start: Start }) {
   }
 
   const clearUnfinished = async (trash: boolean) => {
-    setMessages((all) => all.filter((m) => !m.unfinished))
     try {
       await api.clearUnfinished(trash)
+      setMessages((all) => all.filter((m) => !m.unfinished))
       if (trash) tell(t.unfinishedTrashed)
     } catch (error) {
       fail(error)
