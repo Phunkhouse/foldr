@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { AppError, Language } from '../api'
+import type { AppError, Language, Notice } from '../api'
 import { cs } from './cs'
 import { type Dict, en } from './en'
 
@@ -13,3 +13,5 @@ export const useTexts = () => useContext(Texts)
 export function errorText(t: Dict, error: AppError): string {
   return error.code === 'diskOff' ? t.errors.diskOff(error.detail ?? '') : t.errors[error.code]
 }
+
+export const noticeText = (t: Dict, notice: Notice) => t.notices[notice.code](notice.file)

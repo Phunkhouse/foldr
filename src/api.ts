@@ -18,14 +18,18 @@ export type Sort = { key: SortKey; descending: boolean }
 export type Theme = 'system' | 'light' | 'dark'
 export type Language = 'en' | 'cs'
 export type Prefs = { theme: Theme; language: Language; showHidden: boolean }
+export type Pair = { id: string; name: string }
+export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
-/** Where the last session ended. */
 export type Start = {
+  pairs: Pair[]
   prefs: Prefs
   activePane: number
   split: number
   panes: Two<{ place: Place; sort: Sort }>
+  notices: Notice[]
 }
+export type View = { activePane: number; split: number; panes: Two<{ place: number; sort: Sort }> }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
 
 const CODES = [
@@ -70,6 +74,27 @@ export async function listFolder(slot: number, place: number): Promise<Entry[]> 
 export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
+let lastSave: Promise<unknown> = Promise.resolve()
+
+/**
+ * Rust runs commands in parallel, so an older change could be saved last.
+ * Start each save only after the one before it has finished or failed.
+ */
+function save<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  const next = lastSave.then(() => invoke<T>(command, args))
+  lastSave = next.catch(() => {})
+  return next
+}
+
+export const openPair = (id: string) => invoke<Two<Place>>('open_pair', { id })
+export const savePair = (name: string, left: number, right: number) =>
+  save<Pair[]>('save_pair', { name, left, right })
+export const renamePair = (id: string, name: string) => save<Pair[]>('rename_pair', { id, name })
+export const deletePair = (id: string) => save<Pair[]>('delete_pair', { id })
+export const movePair = (id: string, to: number) => save<Pair[]>('move_pair', { id, to })
+export const savePrefs = (prefs: Prefs) => save<void>('save_prefs', { prefs })
+export const saveSession = (view: View) => save<void>('save_session', { view })
+
 export function watchFolder(slot: number, place: number, changed: () => void) {
   const onChange = new Channel<null>()
   onChange.onmessage = changed

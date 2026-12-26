@@ -109,6 +109,7 @@ export function PaneView({
             <strong>{t.unavailable}</strong>
             <p>{errorText(t, error)}</p>
             <code>{pane.place.path}</code>
+            {(error.code === 'diskOff' || error.code === 'notFound') && <p>{t.pairsUnchanged}</p>}
             <div className="actions">
               <button type="button" className="button" onClick={() => dispatch({ type: 'refresh' })}>
                 {t.retry}

@@ -1,9 +1,10 @@
 name: CI
 
 # Standard CI, from the starter pack's CI strategy recipe. Every PR update is checked, drafts
-# included, but documentation-only changes skip the slow jobs. Standard GitHub-hosted runners are
-# free for public repositories. Unlike the recipe, marking a draft ready doesn't run CI again: the
-# code hasn't changed, so the draft's run still counts.
+# included, but documentation-only changes skip the slow jobs, and interface-only changes skip the
+# Mac job, which often waits for a runner. Standard GitHub-hosted runners are free for public
+# repositories. Unlike the recipe, marking a draft ready doesn't run CI again: the code hasn't
+# changed, so the draft's run still counts.
 #
 # The repository is public, so only GitHub-hosted runners are used. Never add a self-hosted runner:
 # anyone can open a pull request.
@@ -22,13 +23,15 @@ concurrency:
 
 jobs:
   changes:
-    # Finds out whether only documentation changed: files in `docs/` and Markdown files in the root.
-    # `web` and `rust` are then skipped, and GitHub accepts skipped jobs as passing required checks.
+    # Finds out which jobs a PR needs. Documentation is `docs/` and Markdown files in the root, and
+    # needs neither job. The interface is `src/`, and needs only `web`. Everything else needs both.
+    # GitHub accepts skipped jobs as passing required checks.
     # Don't use `paths-ignore` instead: required checks would wait forever and block the merge.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      code: ${{ steps.files.outputs.code }}
+      web: ${{ steps.files.outputs.web }}
+      rust: ${{ steps.files.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,18 +39,21 @@ jobs:
           fetch-depth: 2
       - id: files
         # HEAD is GitHub's test merge, so this covers the whole PR and not just its last commit.
-        # Anything unclear counts as code.
+        # If anything is unclear, both jobs run.
         run: |
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          other=$(grep -vE '^(docs/|[^/]+\.md$)' <<< "$files" || [ $? = 1 ])
-          if [ -n "$files" ] && [ -z "$other" ]; then code=false; else code=true; fi
+          code=$(grep -vE '^(docs/|[^/]+\.md$)' <<< "$files" || [ $? = 1 ])
+          native=$(grep -vE '^src/' <<< "$code" || [ $? = 1 ])
+          if [ -n "$files" ] && [ -z "$code" ]; then web=false; else web=true; fi
+          if [ -n "$files" ] && [ -z "$native" ]; then rust=false; else rust=true; fi
           echo "$files"
-          echo "code: $code"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "web: $web, rust: $rust"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
 
   web:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -65,7 +71,7 @@ jobs:
   rust:
     # Runs alongside `web`, because the Mac job takes longest.
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     env:
@@ -101,7 +107,7 @@ jobs:
 
   check:
     # Fails if a required job fails or is canceled. `web` and `rust` may be skipped only when
-    # `changes` succeeded and found nothing but documentation.
+    # `changes` succeeded and found that the PR doesn't need them.
     needs: [changes, web, rust]
     if: always()
     runs-on: ubuntu-24.04
@@ -110,11 +116,14 @@ jobs:
       - name: Require every needed job to pass
         env:
           CHANGES: ${{ needs.changes.result }}
-          CODE: ${{ needs.changes.outputs.code }}
+          NEEDS_WEB: ${{ needs.changes.outputs.web }}
+          NEEDS_RUST: ${{ needs.changes.outputs.rust }}
           WEB: ${{ needs.web.result }}
           RUST: ${{ needs.rust.result }}
         run: |
-          echo "changes: $CHANGES, code: $CODE, web: $WEB, rust: $RUST"
+          echo "changes: $CHANGES"
+          echo "web: $WEB (needed: $NEEDS_WEB), rust: $RUST (needed: $NEEDS_RUST)"
           [ "$CHANGES" = success ]
-          if [ "$CODE" = false ]; then expected=skipped; else expected=success; fi
-          [ "$WEB" = "$expected" ] && [ "$RUST" = "$expected" ]
+          if [ "$NEEDS_WEB" = false ]; then web=skipped; else web=success; fi
+          if [ "$NEEDS_RUST" = false ]; then rust=skipped; else rust=success; fi
+          [ "$WEB" = "$web" ] && [ "$RUST" = "$rust" ]
