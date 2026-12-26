@@ -27,7 +27,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | Id | Working assumption | Depends on it | How it gets confirmed |
 | --- | --- | --- | --- |
 | O-01 | Tauri can meet the file, performance, dragging and security needs on macOS. The checks run so far passed, but VoiceOver and the gaps in the results remain. | T-01, AC-01, AC-09, NFR-05, NFR-09, NFR-12 | VoiceOver and performance checks in the real app, then the seven-day trial |
-| O-03 | Direct native Trash calls allow recovery in Finder and never permanently delete an item after a failure. Three real failures kept the originals, and code restored the APFS test items. Finder recovery wasn't tested. | T-05, AC-06 | Restore a generated file in Finder, and keep testing Trash failures |
+| O-03 | Direct native Trash calls allow recovery in Finder and never permanently delete an item after a failure. Three real failures kept the originals, and code restored the APFS test items. On 2026-12-26, Foldr's own tests also kept every item after four kinds of failure. Finder recovery wasn't tested. | T-05, AC-06 | Restore a generated file in Finder, and keep testing Trash failures |
 | O-05 | Reading a cloud file that isn't downloaded may start a download. | AC-04, NFR-05 | Later test in a disposable cloud folder, after separate owner approval |
 | O-06 | A cloud-synced folder the user chooses can provide reliable sync. | D-08, T-02–T-04, AC-12 | Test each provider on two devices when sync is scheduled |
 | O-07 | Foldr can replace ForkLift without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |

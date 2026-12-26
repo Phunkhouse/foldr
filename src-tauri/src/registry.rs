@@ -22,6 +22,18 @@ impl Identity {
             ino: m.ino(),
         }
     }
+
+    /// Check that this is still the item at this path.
+    pub fn check(self, path: &Path) -> Result<()> {
+        match fs::symlink_metadata(path) {
+            Ok(m) if Self::of(&m) == self => Ok(()),
+            Ok(_) => Err(AppError::Changed),
+            Err(e) => match AppError::from(e) {
+                AppError::NotFound => Err(AppError::Changed),
+                other => Err(other),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -104,20 +116,19 @@ impl Registry {
             .collect()
     }
 
+    /// Get an item as it was listed. Check its identity right before using it.
+    pub fn entry(&self, id: u64) -> Result<(PathBuf, Identity)> {
+        match self.lock().handles.get(&id) {
+            Some(Handle::Entry { path, identity, .. }) => Ok((path.clone(), *identity)),
+            _ => Err(AppError::Changed),
+        }
+    }
+
     /// Get an item's path only if it's still the item that was listed.
     pub fn entry_path(&self, id: u64) -> Result<PathBuf> {
-        let Some(Handle::Entry { path, identity, .. }) = self.lock().handles.get(&id).cloned()
-        else {
-            return Err(AppError::Changed);
-        };
-        match fs::symlink_metadata(&path) {
-            Ok(m) if Identity::of(&m) == identity => Ok(path),
-            Ok(_) => Err(AppError::Changed),
-            Err(e) => match AppError::from(e) {
-                AppError::NotFound => Err(AppError::Changed),
-                other => Err(other),
-            },
-        }
+        let (path, identity) = self.entry(id)?;
+        identity.check(&path)?;
+        Ok(path)
     }
 }
 

@@ -11,7 +11,7 @@ import { usePane } from './pane'
 
 const SAVE_DELAY = 150
 
-type Message = { kind: 'info' | 'error'; text: string; rename?: boolean }
+type Message = { kind: 'info' | 'error'; text: string; change?: boolean }
 
 /** Follow the saved theme and language. */
 export function applyPrefs({ theme, language }: Prefs) {
@@ -40,11 +40,11 @@ export function App({ start }: { start: Start }) {
   const panes = [left, right] as const
   const places: [Place, Place] = [left[0].place, right[0].place]
 
-  const fail = (error: unknown, rename = false) => {
+  const fail = (error: unknown, change = false) => {
     const text = errorText(t, api.toError(error))
     setMessages((all) => [
       ...all.filter((m) => m.kind === 'error' && m.text !== text),
-      { kind: 'error', text, rename },
+      { kind: 'error', text, change },
     ])
   }
   const tell = (text: string) =>
@@ -125,7 +125,7 @@ export function App({ start }: { start: Start }) {
 
   const renameEntry = async (slot: 0 | 1, entry: Entry, name: string) => {
     const [pane, dispatch] = panes[slot]
-    setMessages((all) => all.filter((m) => !m.rename))
+    setMessages((all) => all.filter((m) => !m.change))
     try {
       await api.renameEntry(entry.id, name)
       changed(slot, pane.place.id, name, entry.id)
@@ -135,6 +135,36 @@ export function App({ start }: { start: Start }) {
       if (api.toError(error).code !== 'changed') return false
       dispatch({ type: 'refresh' })
       return true
+    }
+  }
+
+  const trashing = useRef(false)
+  const trashEntries = async (slot: 0 | 1, entries: Entry[], next: string | null) => {
+    if (trashing.current) return
+    trashing.current = true
+    const [pane, dispatch] = panes[slot]
+    setMessages((all) => all.filter((m) => !m.change))
+    try {
+      const failed = await api.trashEntries(entries.map((e) => e.id))
+      const kept = new Map(failed.map((f) => [f.entry, api.toError(f.error)]))
+      const ids = new Set(entries.map((e) => e.id).filter((id) => !kept.has(id)))
+      dispatch({ type: 'trashed', place: pane.place.id, ids, next })
+      // An item in an unknown place matters most.
+      const lost = entries.find((e) => kept.get(e.id)?.code === 'whereUnknown')
+      const first = lost ?? entries.find((e) => kept.has(e.id))
+      const error = first && kept.get(first.id)
+      if (!error) return tell(t.trashed(ids.size))
+      const reason = errorText(t, error)
+      const text =
+        kept.size === 1
+          ? t.notTrashed(first.name, reason)
+          : t.someNotTrashed(kept.size, entries.length, first.name, reason)
+      setMessages((all) => [...all, { kind: 'error', text, change: true }])
+    } catch (error) {
+      fail(error, true)
+      dispatch({ type: 'refresh' })
+    } finally {
+      trashing.current = false
     }
   }
 
@@ -219,6 +249,7 @@ export function App({ start }: { start: Start }) {
                   onOpen={(entry) => openEntry(slot, entry)}
                   onRename={(entry, name) => renameEntry(slot, entry, name)}
                   onCreated={(place, name) => changed(slot, place, name)}
+                  onTrash={(entries, next) => trashEntries(slot, entries, next)}
                   onCrumb={(id) => openCrumb(slot, id)}
                   onSwitch={focusList}
                 />

@@ -241,6 +241,31 @@ pub async fn rename_entry(entry: u64, name: String, foldr: State<'_, Shared>) ->
     background(move || file_ops::rename(&foldr.registry.entry_path(entry)?, &name)).await
 }
 
+#[derive(Debug, Serialize)]
+pub struct NotTrashed {
+    entry: u64,
+    error: AppError,
+}
+
+/// Move items to the Trash one by one. Returns the ones that weren't moved, and why.
+#[tauri::command]
+pub async fn trash_entries(entries: Vec<u64>, foldr: State<'_, Shared>) -> Result<Vec<NotTrashed>> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        // Get all the paths first. The pane can be read again meanwhile, which replaces its IDs.
+        let items: Vec<_> = entries
+            .into_iter()
+            .map(|id| (id, foldr.registry.entry(id)))
+            .collect();
+        let failed = items.into_iter().filter_map(|(entry, item)| {
+            let result = item.and_then(|(path, identity)| file_ops::trash(&path, identity));
+            result.err().map(|error| NotTrashed { entry, error })
+        });
+        Ok(failed.collect())
+    })
+    .await
+}
+
 /// Check a path typed by the user. `~` is the home folder, which is where the UI starts.
 #[tauri::command]
 pub async fn go_to_path(text: String, foldr: State<'_, Shared>) -> Result<Place> {
@@ -529,6 +554,27 @@ mod tests {
     }
 
     #[test]
+    fn reports_each_item_that_was_not_trashed() {
+        // The item is gone and the ID is unknown, so nothing reaches the user's Trash.
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        fs::write(real.join("a"), "").unwrap();
+        let app = app(&real);
+        let main = window(&app, "main");
+        let foldr = app.state::<Shared>();
+        let found = browse::read_folder(&real).unwrap();
+        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        fs::remove_file(real.join("a")).unwrap();
+        assert_eq!(
+            call(&main, "trash_entries", json!({ "entries": [id, 999] })),
+            Ok(json!([
+                { "entry": id, "error": { "code": "changed" } },
+                { "entry": 999, "error": { "code": "changed" } },
+            ]))
+        );
+    }
+
+    #[test]
     fn other_windows_cannot_use_any_command() {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
@@ -541,6 +587,7 @@ mod tests {
             "list_volumes",
             "create_folder",
             "rename_entry",
+            "trash_entries",
             "watch_folder",
             "start",
             "open_pair",

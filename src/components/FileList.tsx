@@ -18,11 +18,23 @@ type Props = {
   dispatch: (action: PaneAction) => void
   onOpen: (entry: Entry) => void
   onRename: (entry: Entry, name: string) => Promise<boolean>
+  onTrash: () => void
   onParent: () => void
   onSwitch: (slot: number) => void
 }
 
-export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, onParent, onSwitch }: Props) {
+export function FileList({
+  slot,
+  label,
+  pane,
+  rows,
+  dispatch,
+  onOpen,
+  onRename,
+  onTrash,
+  onParent,
+  onSwitch,
+}: Props) {
   const t = useTexts()
   const list = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLDivElement>(null)
@@ -102,7 +114,9 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, 
     if (key === '⌘ArrowDown') {
       if (focused) onOpen(focused)
     } else if (key === '⌘ArrowUp') onParent()
-    else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
+    else if (key === '⌘Backspace' && !e.shiftKey) {
+      if (!e.repeat) onTrash()
+    } else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
       // Caps Lock can make this a capital A.
       const all = new Set(rows.map((r) => r.id))
       dispatch({
@@ -117,6 +131,9 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, 
         show(index.get(only) ?? -1)
         dispatch({ type: 'rename', id: only })
       }
+    } else if ((key === 'ArrowDown' || key === 'ArrowUp') && at >= 0 && !pane.selected.size) {
+      // After items go to the Trash, start with the item that took their place.
+      select(at, 'one')
     } else if (key === 'ArrowDown') select(Math.min(last, at + 1), how)
     else if (key === 'ArrowUp') select(at < 0 ? last : Math.max(0, at - 1), how)
     else if (key === 'PageDown') select(Math.min(last, at + page), how)

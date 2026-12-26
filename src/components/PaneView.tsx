@@ -5,6 +5,7 @@ import { errorText, useTexts } from '../i18n'
 import type { Pane, PaneAction } from '../pane'
 import { sortEntries } from '../sort'
 import { FileList } from './FileList'
+import { Icon } from './icons'
 import { PathBar } from './PathBar'
 
 const COLUMNS: SortKey[] = ['name', 'size', 'modified']
@@ -19,6 +20,7 @@ type Props = {
   onOpen: (entry: Entry) => void
   onRename: (entry: Entry, name: string) => Promise<boolean>
   onCreated: (place: number, name: string) => void
+  onTrash: (entries: Entry[], next: string | null) => void
   onCrumb: (id: number) => void
   onSwitch: (slot: number) => void
 }
@@ -36,6 +38,7 @@ export function PaneView({
   onOpen,
   onRename,
   onCreated,
+  onTrash,
   onCrumb,
   onSwitch,
 }: Props) {
@@ -54,6 +57,13 @@ export function PaneView({
   )
   const chosen = rows.filter((e) => selected.has(e.id))
   const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
+  const trash = () => {
+    // Only items the user can see. Hidden ones may still be selected.
+    const last = chosen.at(-1)
+    if (!last) return
+    const next = rows[rows.indexOf(last) + 1] ?? rows.filter((e) => !selected.has(e.id)).at(-1)
+    onTrash(chosen, next?.name ?? null)
+  }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
   const goUp = () => parent && onCrumb(parent.id)
@@ -115,6 +125,7 @@ export function PaneView({
           dispatch={dispatch}
           onOpen={onOpen}
           onRename={onRename}
+          onTrash={trash}
           onParent={goUp}
           onSwitch={onSwitch}
         />
@@ -141,12 +152,28 @@ export function PaneView({
         )}
       </div>
       <footer className="status">
-        {error
-          ? t.unavailable
-          : slow
-            ? t.loading
-            : entries && (chosen.length ? t.selected(chosen.length, rows.length) : t.items(rows.length))}
-        {bytes > 0 && ` · ${formatSize(bytes, t)}`}
+        <span>
+          {error
+            ? t.unavailable
+            : slow
+              ? t.loading
+              : entries && (chosen.length ? t.selected(chosen.length, rows.length) : t.items(rows.length))}
+          {bytes > 0 && ` · ${formatSize(bytes, t)}`}
+        </span>
+        {chosen.length > 0 && (
+          <button
+            type="button"
+            className="tool"
+            aria-label={t.moveToTrash}
+            title={`${t.moveToTrash} (⌘⌫)`}
+            onClick={() => {
+              focusList(slot)
+              trash()
+            }}
+          >
+            <Icon name="trash" />
+          </button>
+        )}
       </footer>
     </section>
   )

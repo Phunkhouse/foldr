@@ -26,6 +26,12 @@ pub enum AppError {
     ReadOnly,
     /// The disk can't rename without a risk of replacing another item.
     RenameUnsupported,
+    /// The disk has no Trash.
+    TrashUnsupported,
+    /// macOS couldn't move the item to the Trash. It's still in its folder.
+    TrashFailed,
+    /// The item isn't in its folder, but macOS didn't confirm that it's in the Trash.
+    WhereUnknown,
     /// Foldr can't save this path because it isn't valid Unicode.
     PathNotSupported,
     /// Foldr's settings couldn't be saved.
