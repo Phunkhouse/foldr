@@ -44,7 +44,7 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: the current PR's code
+- Revision: `b137891`
 - Working tree: clean
 - Result: passed, with 50 UI tests and 42 Rust tests
 - File limit: Clippy rejected all 112 listed functions in a temporary file, and an exemption in ordinary code failed the test.
