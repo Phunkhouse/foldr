@@ -112,6 +112,20 @@ pub fn volume(folder: &Path) -> io::Result<Volume> {
     })
 }
 
+/// Check that the user may add and remove items in this folder.
+pub fn can_change_folder(folder: &Path) -> io::Result<()> {
+    let allowed = libc::W_OK | libc::X_OK;
+    done(unsafe { libc::access(text(folder)?.as_ptr(), allowed) })
+}
+
+/// Check that the user may delete this item. An access rule can forbid it for a single item.
+pub fn can_delete(path: &Path) -> io::Result<()> {
+    // From macOS's `sys/unistd.h`. `libc` doesn't have it.
+    const DELETE_OK: c_int = 1 << 12;
+    let (path, flag) = (text(path)?, libc::AT_SYMLINK_NOFOLLOW);
+    done(unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), DELETE_OK, flag) })
+}
+
 /// Make a copy that shares its data with the original until one of them changes. This is instant,
 /// but works only within some disks. It never replaces anything.
 pub fn clone_file(from: &File, to: &Path) -> io::Result<()> {

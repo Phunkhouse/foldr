@@ -22,6 +22,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | C-12 | The Trash check found access off before the owner turned it on, and on afterwards. After following the setup steps, the owner said it worked. | Owner, screenshot and Foldr's saved state, 2026-11-29 | D-11 |
 | C-13 | Full Disk Access stayed on after a Foldr update with changed code, signed with the same local certificate. This was one update on one macOS version. It was O-11. | Owner's screenshot of Settings after installing `4971450`, 2026-12-26 | D-11 |
 | C-14 | Items that Foldr moves to the Trash can be recovered in Finder with Put Back. This was the installed app and the Mac's own Trash. Foldr's own tests kept every item after four kinds of Trash failure. A disk with no Trash at all wasn't tested. It was O-03. | Owner, after installing `7cb6826`, 2026-12-26 | T-05, AC-06 |
+| C-15 | Copying to the other pane works in the installed app. Real external disks weren't tested. | Owner, after installing `046b3bc`, 2026-12-26 | R6, AC-04 |
 
 ## Open
 

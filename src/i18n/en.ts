@@ -1,3 +1,6 @@
+import type { CopyEvent } from '../api'
+
+type Step = Extract<CopyEvent, { type: 'progress' }>['step']
 const count = (n: number) => n.toLocaleString('en-GB')
 const items = (n: number) => `${count(n)} ${n === 1 ? 'item' : 'items'}`
 
@@ -36,8 +39,17 @@ export const en = {
   someNotTrashed: (failed: number, total: number, name: string, reason: string) =>
     `Problem moving ${count(failed)} of ${items(total)} to the Trash, including “${name}”. ${reason}`,
   copyTo: (folder: string) => `Copy to ${folder}`,
-  copying: (name: string, item: number, total: number, checking: boolean) =>
-    `${checking ? 'Checking' : 'Copying'} “${name}”${total > 1 ? ` (${count(item)} of ${count(total)})` : ''}`,
+  moveTo: (folder: string) => `Move to ${folder}`,
+  working: (name: string, item: number, total: number, step: Step) => {
+    const verb = {
+      copying: 'Copying',
+      checking: 'Checking',
+      publishing: 'Checking',
+      removing: 'Removing original of',
+    }
+    return `${verb[step]} “${name}”${total > 1 ? ` (${count(item)} of ${count(total)})` : ''}`
+  },
+  preparingMove: 'Preparing to move…',
   preparingCopy: 'Preparing to copy…',
   cancel: 'Cancel',
   skip: 'Skip',
@@ -47,20 +59,36 @@ export const en = {
   namesTakenIn: (taken: number, total: number, name: string, folder: string) =>
     `${count(taken)} of ${items(total)}, including “${name}”, ${taken === 1 ? 'is' : 'are'} already in ${folder}.`,
   nothingReplaced: 'Nothing will be replaced.',
-  copied: (n: number, folder: string) => `Copied ${items(n)} to ${folder}.`,
-  copyStopped: (n: number, total: number) => `Copying was canceled. ${count(n)} of ${items(total)} copied.`,
+  copyReport: {
+    done: (n: number, folder: string) => `Copied ${items(n)} to ${folder}.`,
+    stopped: (n: number, total: number) => `Copying was canceled. ${count(n)} of ${items(total)} copied.`,
+    problem: (name: string, reason: string) => `Problem copying “${name}”. ${reason}`,
+    problems: (failed: number, total: number, name: string, reason: string) =>
+      `Problem copying ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+  },
+  moveReport: {
+    done: (n: number, folder: string) => `Moved ${items(n)} to ${folder}.`,
+    stopped: (n: number, total: number) => `Moving was canceled. ${count(n)} of ${items(total)} moved.`,
+    problem: (name: string, reason: string) => `Problem moving “${name}”. ${reason}`,
+    problems: (failed: number, total: number, name: string, reason: string) =>
+      `Problem moving ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+  },
+  originalKept: (n: number, name: string, folder: string, reason: string) =>
+    `${n === 1 ? `“${name}” was` : `${items(n)}, including “${name}”, were`} copied to ${folder}, but the original stayed in its place. ${reason}`,
+  partlyRemoved: 'Some of the original’s contents were already removed. They are all in the copy.',
+  originalAside:
+    'An original, or a part of it, is in a hidden folder beside its old place. Foldr will ask about it when it next opens.',
   copySkipped: (n: number) => `Skipped ${items(n)}.`,
-  notCopied: (name: string, reason: string) => `Problem copying “${name}”. ${reason}`,
-  someNotCopied: (failed: number, total: number, name: string, reason: string) =>
-    `Problem copying ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
   copyNotStarted: (n: number) => `Not started: ${items(n)}.`,
   copyDetailsLost: 'Some details, such as tags or permissions, couldn’t be copied.',
   copyLeftover:
     'A hidden folder with an unfinished copy may be left there. Foldr will check when it next opens.',
   unfinished: (folders: string[]) =>
     `Foldr stopped during a copy and left an unfinished copy in a hidden folder in ${folders.join(' and ')}. The originals weren’t changed.`,
+  originalsLeft: (folders: string[]) =>
+    `Foldr didn’t finish removing an original after moving it. What’s left of it is in a hidden folder in ${folders.join(' and ')}. The new copy was checked before that.`,
   keep: 'Keep',
-  unfinishedTrashed: 'The unfinished copy is in the Trash.',
+  unfinishedTrashed: 'What was left is in the Trash.',
   newFolder: 'New folder',
   newFolderName: 'New folder name',
   create: 'Create',
@@ -112,14 +140,18 @@ export const en = {
     trashUnsupported: 'This disk doesn’t have a Trash. Foldr didn’t delete anything.',
     trashFailed: 'macOS couldn’t use the Trash. Foldr didn’t delete anything.',
     whereUnknown: 'It’s no longer in this folder, but macOS didn’t say where it is. Check the Trash.',
-    cancelled: 'Copying was canceled.',
-    busy: 'Foldr is still copying other items. Wait until it finishes.',
+    cancelled: 'It was canceled.',
+    busy: 'Foldr is still copying or moving other items. Wait until it finishes.',
     diskFull: 'There isn’t enough space on this disk.',
-    intoItself: 'A folder can’t be copied into itself.',
+    intoItself: 'A folder can’t be copied or moved into itself.',
     specialItem: 'It is or contains something that can’t be copied, such as a pipe or socket.',
-    diskInside: 'Another disk is connected inside this folder. Copy that disk separately.',
+    diskInside: 'Another disk is connected inside this folder. Copy or move that disk’s contents separately.',
     copyUnsupported:
       'Foldr can’t safely copy to this disk, so nothing was changed. exFAT and FAT disks have this limit.',
+    moveUnsupported:
+      'Foldr can’t safely move items to or from this disk, so nothing was changed. exFAT and FAT disks have this limit.',
+    sameFolder: 'Both panes show the same folder, so there’s nothing to move.',
+    detailsLost: 'The other disk can’t keep its tags, dates or other details. Copy it instead.',
     namesClash: 'It contains names that this disk treats as the same, such as “a” and “A”.',
     copyDiffers: 'The copy didn’t match the original, so Foldr removed it. Try again.',
     internal: 'Something unexpected went wrong. Try again.',

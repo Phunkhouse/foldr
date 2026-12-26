@@ -9,12 +9,13 @@ type Props = {
   /** The latest news. Null before the first one and after an answer. */
   event: CopyEvent | null
   folder: string
+  moving: boolean
   onAnswer: (answer: CopyAnswer) => void
   onCancel: () => void
 }
 
-/** Shows progress while copying, and asks what to do if names are taken. */
-export function CopyBar({ event, folder, onAnswer, onCancel }: Props) {
+/** Shows progress while copying or moving, and asks what to do if names are taken. */
+export function CopyBar({ event, folder, moving, onAnswer, onCancel }: Props) {
   const t = useTexts()
   const first = useRef<HTMLButtonElement>(null)
   const [slow, setSlow] = useState(false)
@@ -63,7 +64,11 @@ export function CopyBar({ event, folder, onAnswer, onCancel }: Props) {
   }
   if (!slow) return null
   const percent = event?.total ? Math.floor((event.done / event.total) * 100) : 0
-  const text = event ? t.copying(event.name, event.item, event.items, event.checking) : t.preparingCopy
+  const text = event
+    ? t.working(event.name, event.item, event.items, event.step)
+    : moving
+      ? t.preparingMove
+      : t.preparingCopy
   return (
     <div className="notice copy">
       <p title={event?.name}>{text}</p>

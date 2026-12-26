@@ -34,6 +34,8 @@ export type Start = {
   accessIntro: AccessIntro | null
   /** Folders where earlier copies left something behind. The paths are only for display. */
   unfinished: string[]
+  /** Folders where an original is still in a hidden folder after a move. */
+  originals: string[]
 }
 export type View = { activePane: number; split: number; panes: Two<{ place: number; sort: Sort }> }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
@@ -63,6 +65,9 @@ const CODES = [
   'specialItem',
   'diskInside',
   'copyUnsupported',
+  'moveUnsupported',
+  'sameFolder',
+  'detailsLost',
   'namesClash',
   'copyDiffers',
   'pathNotSupported',
@@ -110,13 +115,13 @@ export type CopyEvent =
       name: string
       item: number
       items: number
-      checking: boolean
+      step: 'copying' | 'checking' | 'publishing' | 'removing'
       done: number
       total: number
     }
   | { type: 'conflict'; name: string; count: number; items: number }
 export type CopyReport = {
-  /** Names of the copies. */
+  /** Names of the finished items in the new folder. */
   copied: string[]
   skipped: number
   failed: { name: string; error: AppError }[]
@@ -124,12 +129,22 @@ export type CopyReport = {
   cancelled: boolean
   detailsLost: boolean
   leftover: boolean
+  /** Items that were copied instead of moved, because the original couldn't be removed. */
+  kept: { name: string; error: AppError }[]
+  partlyRemoved: boolean
+  /** An original, or a part of it, is in a hidden folder beside its old place. */
+  aside: boolean
 }
 /** Finishes when every item is done. If names are taken, it waits for `answerCopy`. */
-export function copyEntries(entries: number[], place: number, onNews: (event: CopyEvent) => void) {
+export function copyEntries(
+  entries: number[],
+  place: number,
+  moving: boolean,
+  onNews: (event: CopyEvent) => void,
+) {
   const onEvent = new Channel<CopyEvent>()
   onEvent.onmessage = onNews
-  return invoke<CopyReport>('copy_entries', { entries, place, onEvent })
+  return invoke<CopyReport>('copy_entries', { entries, place, moving, onEvent })
 }
 export const answerCopy = (answer: CopyAnswer) => invoke<void>('answer_copy', { answer })
 export const cancelCopy = () => invoke<void>('cancel_copy')

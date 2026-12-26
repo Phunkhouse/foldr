@@ -2,12 +2,12 @@
 use crate::{
     access::{self, Access, AccessChoice, Intro},
     browse::{self, Entry, Place},
-    copying::{Answer, Copying, Event, Item, Report},
+    copying::{Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
     platform,
-    registry::{Identity, Registry},
+    registry::Registry,
     store::Notice,
     watch::FolderWatch,
 };
@@ -34,7 +34,7 @@ pub struct Foldr {
     watches: Mutex<[Option<FolderWatch>; 2]>,
     copying: Copying,
     /// What earlier copies left behind, until the user decides what to do with it.
-    leftovers: Mutex<Vec<(PathBuf, Identity)>>,
+    leftovers: Mutex<Vec<Leftover>>,
 }
 pub type Shared = Arc<Foldr>;
 
@@ -136,6 +136,8 @@ pub struct Start {
     access_intro: Option<Intro>,
     /// Folders where earlier copies left something behind, only for display.
     unfinished: Vec<String>,
+    /// Folders where an original is still in a hidden folder after a move, only for display.
+    originals: Vec<String>,
 }
 
 /// Everything the UI needs to show the last session. A folder may be missing, and its pane explains why.
@@ -164,12 +166,19 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
             sort,
         });
         let leftovers = foldr.copying.leftovers();
-        let unfinished = leftovers.iter().filter_map(|(path, _)| path.parent());
-        let mut unfinished: Vec<_> = unfinished.map(|p| p.display().to_string()).collect();
-        unfinished.dedup();
+        let folders = |original| {
+            let found = leftovers.iter().filter(|l| l.original == original);
+            let folders = found.filter_map(|l| Some(l.path.parent()?.display().to_string()));
+            let mut folders: Vec<_> = folders.collect();
+            folders.sort();
+            folders.dedup();
+            folders
+        };
+        let (unfinished, originals) = (folders(false), folders(true));
         *foldr.leftovers.lock().unwrap_or_else(|e| e.into_inner()) = leftovers;
         Ok(Start {
             unfinished,
+            originals,
             pairs,
             prefs,
             active_pane,
@@ -288,11 +297,12 @@ pub async fn trash_entries(entries: Vec<u64>, foldr: State<'_, Shared>) -> Resul
     .await
 }
 
-/// Copy items into a folder one by one. This finishes when all of them are done.
+/// Copy or move items into a folder one by one. This finishes when all of them are done.
 #[tauri::command]
 pub async fn copy_entries(
     entries: Vec<u64>,
     place: u64,
+    moving: bool,
     on_event: Channel<Event>,
     foldr: State<'_, Shared>,
 ) -> Result<Report> {
@@ -307,7 +317,7 @@ pub async fn copy_entries(
         let items = entries.into_iter().map(item).collect::<Result<Vec<_>>>()?;
         foldr
             .copying
-            .run(&items, &folder, &|event| drop(on_event.send(event)))
+            .run(&items, &folder, moving, &|event| drop(on_event.send(event)))
     })
     .await
 }
@@ -323,7 +333,7 @@ pub fn cancel_copy(foldr: State<'_, Shared>) {
     foldr.copying.cancel();
 }
 
-/// Move what earlier copies left behind to the Trash, or keep it and don't mention it again.
+/// Move what earlier copies and moves left behind to the Trash, or keep it and don't mention it again.
 #[tauri::command]
 pub async fn clear_unfinished(trash: bool, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
@@ -332,8 +342,8 @@ pub async fn clear_unfinished(trash: bool, foldr: State<'_, Shared>) -> Result<(
         if trash {
             // Keep the ones that fail, so the user can try again.
             let mut failed = None;
-            leftovers.retain(|(path, identity)| {
-                let result = file_ops::trash(path, *identity);
+            leftovers.retain(|left| {
+                let result = file_ops::trash(&left.path, left.identity);
                 let keep = result.is_err();
                 failed = failed.take().or(result.err());
                 keep
@@ -525,6 +535,7 @@ pub async fn skip_access(foldr: State<'_, Shared>) -> Result<()> {
 mod tests {
     use super::*;
     use crate::browse::Kind;
+    use crate::registry::Identity;
     use serde_json::{json, Value};
     use std::{fs, os::unix::fs::PermissionsExt};
     use tauri::{
@@ -672,10 +683,13 @@ mod tests {
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&real.join("from")).unwrap();
         let id = browse::register(&foldr.registry, 0, found).remove(0).id;
-        let copy = |id: u64, place: &Value| {
-            let args = json!({ "entries": [id], "place": place, "onEvent": "__CHANNEL__:9" });
+        let send = |id: u64, place: &Value, moving: bool| {
+            let channel = "__CHANNEL__:9";
+            let args =
+                json!({ "entries": [id], "place": place, "moving": moving, "onEvent": channel });
             call(&main, "copy_entries", args)
         };
+        let copy = |id: u64, place: &Value| send(id, place, false);
         let report = copy(id, &to).unwrap();
         assert_eq!(
             (&report["copied"], &report["notStarted"]),
@@ -684,6 +698,11 @@ mod tests {
         assert_eq!(fs::read(real.join("to/a")).unwrap(), b"text");
         assert_eq!(copy(999, &to).unwrap_err()["code"], "changed");
         assert_eq!(copy(id, &json!(id)).unwrap_err()["code"], "changed");
+        assert!(real.join("from/a").exists());
+        fs::rename(real.join("to/a"), real.join("to/b")).unwrap();
+        assert_eq!(send(id, &to, true).unwrap()["copied"], json!(["a"]));
+        assert_eq!(fs::read(real.join("to/a")).unwrap(), b"text");
+        assert!(!real.join("from/a").exists());
         // Nothing is running, so these do nothing.
         assert!(call(&main, "answer_copy", json!({ "answer": "keepBoth" })).is_ok());
         assert!(call(&main, "answer_copy", json!({ "answer": "replace" })).is_err());
@@ -692,7 +711,11 @@ mod tests {
 
         // This leftover is gone, so nothing reaches the user's Trash. The user can still try again.
         let identity = Identity::of(&fs::metadata(&real).unwrap());
-        let gone = (real.join("to/.foldr-copy-1-2-0"), identity);
+        let gone = Leftover {
+            path: real.join("to/.foldr-copy-1-2-0"),
+            identity,
+            original: false,
+        };
         foldr.leftovers.lock().unwrap().push(gone);
         let clear = |trash: bool| call(&main, "clear_unfinished", json!({ "trash": trash }));
         assert_eq!(clear(true).unwrap_err()["code"], "changed");

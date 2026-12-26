@@ -44,6 +44,12 @@ pub enum AppError {
     DiskInside,
     /// The disk can't take a copy without a risk of replacing another item.
     CopyUnsupported,
+    /// One of the disks can't move an item without a risk of replacing another one.
+    MoveUnsupported,
+    /// The item is already in this folder.
+    SameFolder,
+    /// The other disk can't keep the item's tags or dates, so it wasn't moved.
+    DetailsLost,
     /// Two names in the folder are the same name on the other disk, such as `a` and `A`.
     NamesClash,
     /// The copy isn't the same as the original.

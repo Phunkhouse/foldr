@@ -22,6 +22,7 @@ type Props = {
   onCreated: (place: number, name: string) => void
   onTrash: (entries: Entry[], next: string | null) => void
   onCopy: (entries: Entry[]) => void
+  onMove: (entries: Entry[], next: string | null) => void
   /** The folder in the other pane. Null if it isn't available. */
   copyTo: string | null
   onCrumb: (id: number) => void
@@ -43,6 +44,7 @@ export function PaneView({
   onCreated,
   onTrash,
   onCopy,
+  onMove,
   copyTo,
   onCrumb,
   onSwitch,
@@ -62,12 +64,17 @@ export function PaneView({
   )
   const chosen = rows.filter((e) => selected.has(e.id))
   const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
-  const trash = () => {
+  /** Both take the items away, so the keyboard continues from the next one. */
+  const takeAway = (action: Props['onTrash']) => {
     // Only items the user can see. Hidden ones may still be selected.
     const last = chosen.at(-1)
     if (!last) return
     const next = rows[rows.indexOf(last) + 1] ?? rows.filter((e) => !selected.has(e.id)).at(-1)
-    onTrash(chosen, next?.name ?? null)
+    action(chosen, next?.name ?? null)
+  }
+  const trash = () => takeAway(onTrash)
+  const move = () => {
+    if (copyTo !== null) takeAway(onMove)
   }
   const copy = () => {
     if (chosen.length && copyTo !== null) onCopy(chosen)
@@ -135,6 +142,7 @@ export function PaneView({
           onRename={onRename}
           onTrash={trash}
           onCopy={copy}
+          onMove={move}
           onParent={goUp}
           onSwitch={onSwitch}
         />
@@ -172,18 +180,32 @@ export function PaneView({
         {chosen.length > 0 && (
           <div className="actions">
             {copyTo !== null && (
-              <button
-                type="button"
-                className="tool"
-                aria-label={t.copyTo(copyTo)}
-                title={`${t.copyTo(copyTo)} (⇧⌘C)`}
-                onClick={() => {
-                  focusList(slot)
-                  copy()
-                }}
-              >
-                <Icon name="copy" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={t.copyTo(copyTo)}
+                  title={`${t.copyTo(copyTo)} (⇧⌘C)`}
+                  onClick={() => {
+                    focusList(slot)
+                    copy()
+                  }}
+                >
+                  <Icon name="copy" />
+                </button>
+                <button
+                  type="button"
+                  className="tool"
+                  aria-label={t.moveTo(copyTo)}
+                  title={`${t.moveTo(copyTo)} (⇧⌘M)`}
+                  onClick={() => {
+                    focusList(slot)
+                    move()
+                  }}
+                >
+                  <Icon name="move" />
+                </button>
+              </>
             )}
             <button
               type="button"

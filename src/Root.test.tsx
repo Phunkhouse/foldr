@@ -30,6 +30,7 @@ const start = (accessIntro: api.AccessIntro | null, language: api.Language = 'en
   notices: [],
   accessIntro,
   unfinished: [],
+  originals: [],
 })
 
 beforeEach(() => {
