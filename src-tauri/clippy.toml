@@ -50,6 +50,7 @@ disallowed-methods = [
   { path = "libc::ftruncate", reason = "only store.rs and file_ops may change files" },
   { path = "libc::futimens", reason = "only store.rs and file_ops may change files" },
   { path = "libc::futimes", reason = "only store.rs and file_ops may change files" },
+  { path = "libc::lchflags", reason = "only store.rs and file_ops may change files", allow-invalid = true },
   { path = "libc::lchown", reason = "only store.rs and file_ops may change files" },
   { path = "libc::link", reason = "only store.rs and file_ops may change files" },
   { path = "libc::linkat", reason = "only store.rs and file_ops may change files" },
