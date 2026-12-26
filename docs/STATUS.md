@@ -13,7 +13,7 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 - `main` has the project setup, CI, the Claude review workflow, and the Rust side of read-only browsing and saved settings (PRs 1–8, merged).
 - The repository is public under PolyForm Strict ([decision 0003](decisions/0003-publish-the-source-under-polyform-strict.md)).
 - The `protect-main` ruleset has been active since 2026-11-29. It requires a PR and passing `web`, `rust` and `check` jobs, allows only squash merges, and blocks force pushes and deleting `main`.
-- Claude review works. `@claude review` was tested on PR 5 on 2026-12-26 and replied in under a minute. FLD-2, FLD-3 and FLD-4 are waiting for the owner to mark them Done.
+- Claude review works. `@claude review` was tested on PR 5 on 2026-12-26 and replied in under a minute.
 - The current PR (FLD-5) adds the UI for browsing: two panes, a divider, navigation, typed paths, disks, sorting and folder errors. It opens the last saved session, but doesn't save new ones. Pairs, the settings panel (including the hidden files switch), startup warnings and session saving come with FLD-6.
 - It fixes a bug that is still in the installed copy: quitting with ⌘Q didn't save the window position. FLD-7 brings the next installed version.
 - PR 6 (merged) lets documentation-only changes skip the `web` and `rust` CI jobs, and stopped running CI after merges. The owner decided both on 2026-12-26. The Rust cache already saved on `main` still speeds up PRs, until GitHub deletes it after seven days without use.
@@ -38,7 +38,6 @@ After the owner merges the current PR, start FLD-6 unless the owner names anothe
 Owner actions, not confirmed yet:
 
 - **Vikunja:** decide whether to use email reminders, and test a reminder on a task the agent created.
-- **FLD-9:** the ruleset already requires `check`, so decide whether to mark the task Done.
 
 Open questions:
 
