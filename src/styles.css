@@ -552,6 +552,28 @@ svg {
   white-space: nowrap;
 }
 
+/* Covers only the name, in the same place as the row's text. */
+.name-editor {
+  position: absolute;
+  z-index: 1;
+  left: 32px;
+  width: calc(100% - 270px);
+  min-width: 120px;
+  height: 26px;
+  margin: 2px 0;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--win);
+  color: var(--ink);
+}
+
+.form-error {
+  max-width: 260px;
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+
 .cell-name small,
 .cell-size,
 .cell-date {

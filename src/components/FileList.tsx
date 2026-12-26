@@ -6,6 +6,7 @@ import { useTexts } from '../i18n'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
 import { FileIcon } from './icons'
+import { NameEditor } from './NameEditor'
 
 export const ROW = 30
 
@@ -16,11 +17,12 @@ type Props = {
   rows: Entry[]
   dispatch: (action: PaneAction) => void
   onOpen: (entry: Entry) => void
+  onRename: (entry: Entry, name: string) => Promise<boolean>
   onParent: () => void
   onSwitch: (slot: number) => void
 }
 
-export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, onSwitch }: Props) {
+export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, onParent, onSwitch }: Props) {
   const t = useTexts()
   const list = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLDivElement>(null)
@@ -62,6 +64,14 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, 
     if (pane.moves > 0) animateList(layer.current, pane.direction)
   }, [pane.moves, loaded])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll only when a new or renamed item appears
+  useLayoutEffect(() => {
+    if (pane.reveal > 0) show(at)
+  }, [pane.reveal])
+
+  const edited = pane.renaming === null ? -1 : (index.get(pane.renaming) ?? -1)
+  const editedEntry = rows[edited]
+
   const select = (i: number, how: 'one' | 'range' | 'toggle') => {
     const entry = rows[i]
     if (!entry) return
@@ -101,6 +111,12 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, 
         focus: pane.focus ?? rows[0]?.id ?? null,
         anchor: rows[0]?.id ?? null,
       })
+    } else if (key === 'Enter' && !e.shiftKey) {
+      const [only] = pane.selected
+      if (only !== undefined && pane.selected.size === 1 && index.has(only) && !e.repeat) {
+        show(index.get(only) ?? -1)
+        dispatch({ type: 'rename', id: only })
+      }
     } else if (key === 'ArrowDown') select(Math.min(last, at + 1), how)
     else if (key === 'ArrowUp') select(at < 0 ? last : Math.max(0, at - 1), how)
     else if (key === 'PageDown') select(Math.min(last, at + page), how)
@@ -173,6 +189,17 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, 
             </div>
           )
         })}
+        {editedEntry && (
+          <NameEditor
+            entry={editedEntry}
+            top={edited * ROW}
+            onRename={onRename}
+            onClose={(back) => {
+              dispatch({ type: 'rename', id: null })
+              if (back) list.current?.focus({ preventScroll: true })
+            }}
+          />
+        )}
       </div>
     </div>
   )

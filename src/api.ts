@@ -45,6 +45,12 @@ const CODES = [
   'changed',
   'openFailed',
   'nameRequired',
+  'nameInvalid',
+  'nameTooLong',
+  'nameTaken',
+  'notAllowed',
+  'readOnly',
+  'renameUnsupported',
   'pathNotSupported',
   'saveFailed',
   'settingsLocked',
@@ -78,6 +84,8 @@ export async function listFolder(slot: number, place: number): Promise<Entry[]> 
 export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
+export const createFolder = (place: number, name: string) => invoke<void>('create_folder', { place, name })
+export const renameEntry = (entry: number, name: string) => invoke<void>('rename_entry', { entry, name })
 let lastSave: Promise<unknown> = Promise.resolve()
 
 /**

@@ -15,13 +15,29 @@ type Props = {
   onParent: () => void
   editing: boolean
   setEditing: (editing: boolean) => void
+  creating: boolean
+  setCreating: (creating: boolean) => void
+  onCreated: (place: number, name: string) => void
   onCrumb: (id: number) => void
   onDone: () => void
 }
 
-export function PathBar({ slot, pane, dispatch, onParent, editing, setEditing, onCrumb, onDone }: Props) {
+export function PathBar({
+  slot,
+  pane,
+  dispatch,
+  onParent,
+  editing,
+  setEditing,
+  creating,
+  setCreating,
+  onCreated,
+  onCrumb,
+  onDone,
+}: Props) {
   const t = useTexts()
   const disk = useRef<HTMLButtonElement>(null)
+  const add = useRef<HTMLButtonElement>(null)
   const [volumes, setVolumes] = useState<Place[] | null>(null)
   const loadingVolumes = useRef(false)
   const [volume, ...folders] = pane.place.crumbs
@@ -139,6 +155,18 @@ export function PathBar({ slot, pane, dispatch, onParent, editing, setEditing, o
         </>
       )}
       <button
+        ref={add}
+        type="button"
+        className="tool"
+        aria-label={t.newFolder}
+        title={`${t.newFolder} (⇧⌘N)`}
+        aria-expanded={creating}
+        disabled={!pane.entries}
+        onClick={() => setCreating(!creating)}
+      >
+        <Icon name="newFolder" />
+      </button>
+      <button
         type="button"
         className="tool"
         aria-label={t.refresh}
@@ -147,6 +175,18 @@ export function PathBar({ slot, pane, dispatch, onParent, editing, setEditing, o
       >
         <Icon name="refresh" />
       </button>
+      {creating && (
+        <Popover label={t.newFolder} anchor={add} align="right" onClose={() => setCreating(false)}>
+          <FolderForm
+            place={pane.place.id}
+            onCreated={(name) => {
+              setCreating(false)
+              onCreated(pane.place.id, name)
+              onDone()
+            }}
+          />
+        </Popover>
+      )}
       {volumes && (
         <Popover label={t.chooseDisk} anchor={disk} align="left" onClose={() => setVolumes(null)}>
           {volumes.map((place) => (
@@ -166,6 +206,56 @@ export function PathBar({ slot, pane, dispatch, onParent, editing, setEditing, o
         </Popover>
       )}
     </div>
+  )
+}
+
+function FolderForm({ place, onCreated }: { place: number; onCreated: (name: string) => void }) {
+  const t = useTexts()
+  const [name, setName] = useState('')
+  const [error, setError] = useState<api.AppError | null>(null)
+  const busy = useRef(false)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy.current) return
+    busy.current = true
+    try {
+      await api.createFolder(place, name)
+      onCreated(name)
+    } catch (reason) {
+      setError(api.toError(reason))
+    } finally {
+      busy.current = false
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="line">
+        <input
+          type="text"
+          value={name}
+          aria-label={t.newFolderName}
+          placeholder={t.newFolderName}
+          aria-invalid={error !== null}
+          aria-describedby={error ? 'folder-error' : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setName(e.target.value)
+            setError(null)
+          }}
+        />
+        <button type="submit" className="button" disabled={!name.trim()}>
+          {t.create}
+        </button>
+      </div>
+      {error && (
+        <p className="form-error" id="folder-error" role="alert">
+          {errorText(t, error)}
+        </p>
+      )}
+    </form>
   )
 }
 

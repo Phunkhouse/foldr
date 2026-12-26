@@ -11,6 +11,8 @@ vi.mock('./api', async (original) => ({
   openEntry: vi.fn(),
   goToPath: vi.fn(),
   listVolumes: vi.fn(),
+  createFolder: vi.fn(),
+  renameEntry: vi.fn(),
   openPair: vi.fn(),
   savePair: vi.fn(),
   renamePair: vi.fn(),
@@ -249,6 +251,112 @@ describe('browsing', () => {
     const disks = within(await screen.findByRole('dialog', { name: 'Choose a disk' }))
     fireEvent.click(disks.getByRole('button', { name: 'Photos' }))
     await row(left(), /hill\.jpg/)
+  })
+})
+
+describe('changing files', () => {
+  const editor = () => left().queryByRole<HTMLInputElement>('textbox', { name: /New name for/ })
+  const startRename = async (name: RegExp) => {
+    await open()
+    fireEvent.click(await row(left(), name))
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    const input = editor()
+    if (!input) throw new Error('the name can’t be edited')
+    return input
+  }
+
+  it('renames an item in its row and keeps it selected', async () => {
+    mock.renameEntry.mockResolvedValue(undefined)
+    const input = await startRename(/notes/)
+    expect(document.activeElement).toBe(input)
+    // The extension isn't selected.
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5])
+    mock.listFolder.mockResolvedValueOnce([entry(50, 'aaa.txt'), entry(51, 'ideas.txt')])
+    fireEvent.change(input, { target: { value: 'ideas.txt' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await row(left(), /aaa/)
+    expect(mock.renameEntry).toHaveBeenCalledExactlyOnceWith(21, 'ideas.txt')
+    expect(selected(left())).toEqual(['ideas.txt'])
+    expect(editor()).toBeNull()
+    expect(document.activeElement).toBe(list(left()))
+  })
+
+  it('keeps the typed name after a problem, and Escape cancels', async () => {
+    mock.renameEntry.mockRejectedValue({ code: 'nameTaken' })
+    const input = await startRename(/notes/)
+    fireEvent.change(input, { target: { value: 'Work' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect((await screen.findByRole('alert')).textContent).toContain('already has an item')
+    expect(editor()?.value).toBe('Work')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(editor()).toBeNull()
+    expect(mock.renameEntry).toHaveBeenCalledTimes(1)
+    expect(selected(left())).toEqual(['notes.txt'])
+  })
+
+  it('keeps the typed name when the folder is read again', async () => {
+    const input = await startRename(/notes/)
+    fireEvent.change(input, { target: { value: 'half' } })
+    mock.listFolder.mockResolvedValueOnce([entry(50, 'new.txt'), entry(51, 'notes.txt')])
+    act(() => mock.watchFolder.mock.calls.find(([slot]) => slot === 0)?.[2]())
+    await row(left(), /new\.txt/)
+    expect(editor()).toBe(input)
+    expect(input.value).toBe('half')
+    mock.renameEntry.mockResolvedValue(undefined)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(mock.renameEntry).toHaveBeenCalledWith(51, 'half'))
+  })
+
+  it('finishes when the user clicks another item, and leaves that one selected', async () => {
+    mock.renameEntry.mockResolvedValue(undefined)
+    const input = await startRename(/notes/)
+    fireEvent.change(input, { target: { value: 'ideas.txt' } })
+    mock.listFolder.mockResolvedValueOnce([folder(60, 'Work'), entry(61, 'ideas.txt')])
+    const other = await row(left(), /^Work/)
+    fireEvent.mouseDown(other)
+    fireEvent.click(other)
+    await row(left(), /ideas/)
+    await waitFor(() => expect(mock.listFolder).toHaveBeenCalledTimes(3))
+    expect(mock.renameEntry).toHaveBeenCalledExactlyOnceWith(21, 'ideas.txt')
+    expect(selected(left())).toEqual(['Work'])
+    expect(editor()).toBeNull()
+  })
+
+  it('renames only a single selected item', async () => {
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    expect(editor()).toBeNull()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    expect(editor()).toBeNull()
+  })
+
+  it('creates a folder with the keyboard and selects it', async () => {
+    mock.createFolder.mockRejectedValueOnce({ code: 'nameTaken' }).mockResolvedValueOnce(undefined)
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'N', metaKey: true, shiftKey: true })
+    const panel = within(screen.getByRole('dialog', { name: 'New folder' }))
+    const input = panel.getByRole('textbox', { name: 'New folder name' })
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: 'Work' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Create' }))
+    expect((await panel.findByRole('alert')).textContent).toContain('already has an item')
+
+    mock.listFolder.mockResolvedValueOnce([folder(50, 'Play'), folder(51, 'Work')])
+    fireEvent.change(input, { target: { value: 'Play' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Create' }))
+    await row(left(), /^Play/)
+    expect(mock.createFolder).toHaveBeenLastCalledWith(home.id, 'Play')
+    expect(selected(left())).toEqual(['Play'])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('explains why an item with a dot disappears', async () => {
+    mock.renameEntry.mockResolvedValue(undefined)
+    const input = await startRename(/notes/)
+    fireEvent.change(input, { target: { value: '.notes' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect((await screen.findByText(/is hidden/)).textContent).toContain('.notes')
   })
 })
 

@@ -17,6 +17,8 @@ type Props = {
   dispatch: (action: PaneAction) => void
   onActive: () => void
   onOpen: (entry: Entry) => void
+  onRename: (entry: Entry, name: string) => Promise<boolean>
+  onCreated: (place: number, name: string) => void
   onCrumb: (id: number) => void
   onSwitch: (slot: number) => void
 }
@@ -32,11 +34,14 @@ export function PaneView({
   dispatch,
   onActive,
   onOpen,
+  onRename,
+  onCreated,
   onCrumb,
   onSwitch,
 }: Props) {
   const t = useTexts()
   const [editing, setEditing] = useState(false)
+  const [creating, setCreating] = useState(false)
   const { entries, error, sort, selected } = pane
   const rows = useMemo(
     () =>
@@ -60,6 +65,11 @@ export function PaneView({
       aria-label={paneName}
       onFocusCapture={onActive}
       onPointerDownCapture={onActive}
+      onKeyDown={(e) => {
+        if (!e.metaKey || !e.shiftKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'n') return
+        e.preventDefault()
+        if (entries) setCreating(true)
+      }}
     >
       <PathBar
         slot={slot}
@@ -68,6 +78,9 @@ export function PaneView({
         onParent={goUp}
         editing={editing}
         setEditing={setEditing}
+        creating={creating}
+        setCreating={setCreating}
+        onCreated={onCreated}
         onCrumb={onCrumb}
         onDone={() => focusList(slot)}
       />
@@ -101,6 +114,7 @@ export function PaneView({
           rows={rows}
           dispatch={dispatch}
           onOpen={onOpen}
+          onRename={onRename}
           onParent={goUp}
           onSwitch={onSwitch}
         />

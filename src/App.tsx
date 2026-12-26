@@ -117,6 +117,26 @@ export function App({ start }: { start: Start }) {
     }
   }
 
+  const changed = (slot: 0 | 1, place: number, name: string, id?: number) => {
+    panes[slot][1]({ type: 'changed', place, name, id })
+    // Otherwise the item would seem to disappear.
+    if (name.startsWith('.') && !prefs.showHidden) tell(t.nowHidden(name))
+  }
+
+  const renameEntry = async (slot: 0 | 1, entry: Entry, name: string) => {
+    const [pane, dispatch] = panes[slot]
+    try {
+      await api.renameEntry(entry.id, name)
+      changed(slot, pane.place.id, name, entry.id)
+      return true
+    } catch (error) {
+      fail(error)
+      if (api.toError(error).code !== 'changed') return false
+      dispatch({ type: 'refresh' })
+      return true
+    }
+  }
+
   const openCrumb = (slot: 0 | 1, id: number) => {
     const [pane, dispatch] = panes[slot]
     const at = pane.place.crumbs.findIndex((c) => c.id === id)
@@ -196,6 +216,8 @@ export function App({ start }: { start: Start }) {
                   dispatch={dispatch}
                   onActive={() => setActive(slot)}
                   onOpen={(entry) => openEntry(slot, entry)}
+                  onRename={(entry, name) => renameEntry(slot, entry, name)}
+                  onCreated={(place, name) => changed(slot, place, name)}
                   onCrumb={(id) => openCrumb(slot, id)}
                   onSwitch={focusList}
                 />
