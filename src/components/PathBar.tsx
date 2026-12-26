@@ -23,12 +23,21 @@ export function PathBar({ slot, pane, dispatch, onParent, editing, setEditing, o
   const t = useTexts()
   const disk = useRef<HTMLButtonElement>(null)
   const [volumes, setVolumes] = useState<Place[] | null>(null)
+  const loadingVolumes = useRef(false)
   const [volume, ...folders] = pane.place.crumbs
   const shown = folders.slice(-SHOWN)
 
   const openVolumes = () => {
     if (volumes) return setVolumes(null)
-    api.listVolumes().then(setVolumes, () => {})
+    // A second click while the disks load must not open the list again later.
+    if (loadingVolumes.current) return
+    loadingVolumes.current = true
+    api
+      .listVolumes()
+      .then(setVolumes, () => {})
+      .finally(() => {
+        loadingVolumes.current = false
+      })
   }
 
   return (

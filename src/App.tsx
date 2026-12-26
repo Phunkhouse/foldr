@@ -33,6 +33,9 @@ export function App({ start }: { start: Start }) {
   }
   const message = errors.at(-1)
 
+  const latest = useRef([0, 0])
+  latest.current = [left[0].place.id, right[0].place.id]
+
   const openEntry = async (slot: 0 | 1, entry: Entry) => {
     const [pane, dispatch] = panes[slot]
     const from = pane.place.id
@@ -46,8 +49,6 @@ export function App({ start }: { start: Start }) {
       if (api.toError(error).code === 'changed') dispatch({ type: 'refresh' })
     }
   }
-  const latest = useRef([0, 0])
-  latest.current = [left[0].place.id, right[0].place.id]
 
   const openCrumb = (slot: 0 | 1, id: number) => {
     const [pane, dispatch] = panes[slot]

@@ -92,7 +92,8 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onParent, 
     if (key === '⌘ArrowDown') {
       if (focused) onOpen(focused)
     } else if (key === '⌘ArrowUp') onParent()
-    else if (key === '⌘a') {
+    else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
+      // Caps Lock can make this a capital A.
       const all = new Set(rows.map((r) => r.id))
       dispatch({
         type: 'select',
