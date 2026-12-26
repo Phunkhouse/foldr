@@ -49,7 +49,7 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `730791a`
+- Revision: `9d78792`
 - Working tree: clean
 - Result: passed, with 2 UI tests and 1 Rust test
 - CI rule: a local script ran the workflow's own commands on 11 made-up changes, 4 real merges and all 192 job result combinations. All were correct.
