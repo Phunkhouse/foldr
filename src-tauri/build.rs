@@ -4,6 +4,8 @@ const COMMANDS: &[&str] = &[
     "open_entry",
     "go_to_path",
     "list_volumes",
+    "create_folder",
+    "rename_entry",
     "watch_folder",
     "start",
     "open_pair",

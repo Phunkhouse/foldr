@@ -16,6 +16,16 @@ pub enum AppError {
     Changed,
     OpenFailed,
     NameRequired,
+    /// The name has a character that isn't allowed, or it's `.` or `..`.
+    NameInvalid,
+    NameTooLong,
+    /// Another item in the folder has this name.
+    NameTaken,
+    /// The item or its folder is locked, or the user may not change it.
+    NotAllowed,
+    ReadOnly,
+    /// The disk can't rename without a risk of replacing another item.
+    RenameUnsupported,
     /// Foldr can't save this path because it isn't valid Unicode.
     PathNotSupported,
     /// Foldr's settings couldn't be saved.
@@ -34,6 +44,23 @@ impl From<io::Error> for AppError {
             io::ErrorKind::PermissionDenied => Self::NoAccess,
             io::ErrorKind::NotADirectory => Self::NotFolder,
             kind => Self::Internal(kind.to_string()),
+        }
+    }
+}
+
+impl AppError {
+    /// Explain why a change to the user's files failed.
+    pub fn from_change(e: io::Error) -> Self {
+        match e.raw_os_error() {
+            Some(libc::EEXIST | libc::ENOTEMPTY) => Self::NameTaken,
+            Some(libc::ENAMETOOLONG) => Self::NameTooLong,
+            Some(libc::EINVAL | libc::EILSEQ) => Self::NameInvalid,
+            Some(libc::EPERM | libc::EACCES) => Self::NotAllowed,
+            Some(libc::EROFS) => Self::ReadOnly,
+            Some(libc::ENOTSUP) => Self::RenameUnsupported,
+            // A folder in the path was replaced with a link.
+            Some(libc::ELOOP) => Self::Changed,
+            _ => e.into(),
         }
     }
 }

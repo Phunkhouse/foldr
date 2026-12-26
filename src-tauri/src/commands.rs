@@ -1,9 +1,9 @@
-//! Everything the UI can ask Rust to do. In stage 1, none of these commands changes the user's files.
-//! The only files they write are Foldr's own settings.
+//! Everything the UI can ask Rust to do. Changes to the user's files happen only in `file_ops`.
 use crate::{
     access::{self, Access, AccessChoice, Intro},
     browse::{self, Entry, Place},
     error::{explain, AppError, Result},
+    file_ops,
     library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
     platform,
     registry::Registry,
@@ -227,6 +227,18 @@ pub async fn open_entry<R: Runtime>(
         on_main(&app, move || platform::open_file(&path)).map(|()| Opened::File)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn create_folder(place: u64, name: String, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || file_ops::create_folder(&foldr.registry.place_path(place)?, &name)).await
+}
+
+#[tauri::command]
+pub async fn rename_entry(entry: u64, name: String, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || file_ops::rename(&foldr.registry.entry_path(entry)?, &name)).await
 }
 
 /// Check a path typed by the user. `~` is the home folder, which is where the UI starts.
@@ -484,6 +496,39 @@ mod tests {
     }
 
     #[test]
+    fn changes_files_only_by_id() {
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        let app = app(&real);
+        let main = window(&app, "main");
+        let place = call(&main, "go_to_path", json!({ "text": "~" })).unwrap()["id"].clone();
+        let create = |place: &Value, name: &str| {
+            call(
+                &main,
+                "create_folder",
+                json!({ "place": place, "name": name }),
+            )
+        };
+        assert_eq!(create(&place, "Work"), Ok(Value::Null));
+        assert_eq!(create(&place, "Work").unwrap_err()["code"], "nameTaken");
+        assert_eq!(create(&place, "../x").unwrap_err()["code"], "nameInvalid");
+        assert_eq!(create(&json!(999), "x").unwrap_err()["code"], "changed");
+
+        let foldr = app.state::<Shared>();
+        let found = browse::read_folder(&real).unwrap();
+        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let rename = |id: &Value, name: &str| {
+            call(&main, "rename_entry", json!({ "entry": id, "name": name }))
+        };
+        assert_eq!(rename(&json!(id), "Play"), Ok(Value::Null));
+        assert!(real.join("Play").is_dir() && !real.join("Work").exists());
+        // The ID belongs to the old name. A new item with that name isn't the one that was listed.
+        fs::create_dir(real.join("Work")).unwrap();
+        assert_eq!(rename(&json!(id), "x").unwrap_err()["code"], "changed");
+        assert_eq!(rename(&place, "x").unwrap_err()["code"], "changed");
+    }
+
+    #[test]
     fn other_windows_cannot_use_any_command() {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
@@ -494,6 +539,8 @@ mod tests {
             "open_entry",
             "go_to_path",
             "list_volumes",
+            "create_folder",
+            "rename_entry",
             "watch_folder",
             "start",
             "open_pair",
