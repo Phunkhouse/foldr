@@ -47,9 +47,9 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `9d4d85f`
+- Revision: `1f73d48`
 - Working tree: clean
-- Result: passed, with 63 UI tests and 71 Rust tests. The 13 copy tests use only temporary APFS, case-sensitive APFS and exFAT disk images. They cover contents, tags, dates, permissions, access rules, locks, links, files with empty parts and compressed files; copying from exFAT; names taken before and during a copy; canceling at every step; a full disk; either disk disconnecting; and originals or copies that change during the copy. Removing any of five protections made a test fail.
+- Result: passed, with 63 UI tests and 72 Rust tests. The 14 copy tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. They cover contents, tags, dates, permissions, access rules, locks, links, files with empty parts and compressed files; copying from exFAT; copying on HFS+, which can't clone files; names taken before and during a copy; canceling at every step; a full disk; either disk disconnecting; and originals or copies that change during the copy. Removing any of five protections made a test fail.
 - Copy speed, in a debug build with disk images: 1,500 small files took 0.3 seconds on the same disk and 0.6 seconds to another one.
 - **Copying not tested:** real disks, files over 4 GB, very large folders, cloud files that aren't downloaded, power cuts, and Foldr stopping during a copy.
 - **Trash not tested:** a disk that has no Trash at all.
