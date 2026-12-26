@@ -17,7 +17,9 @@ Deliver stage 2 of the approved Mac MVP: safe copy, move, rename, new folder and
 - PR 15 (merged) is the first of five PRs for FLD-11: new folder and rename. Return renames the selected item in its row, and ⇧⌘N or the button above the list creates a folder. macOS checks the name and renames in one step, so nothing is replaced. If a disk can't do that, such as exFAT, Foldr explains it and changes nothing.
 - `7cb6826`, with new folder, rename and Trash, was installed in Applications on 2026-12-26, with the same signing identity. The owner confirmed the same day that Trash and **Put Back** in Finder work (C-14). Full Disk Access stayed on after an earlier update (C-13), and hasn't been checked after this one. The earlier version is in `.local/previous`.
 - PR 18 (merged) is part 2 of FLD-11: Trash. ⌘⌫, or the button that appears at the bottom of a pane when something is selected, moves the selected items to the Trash of their own disk. If the Trash fails, Foldr never deletes the item. Items that stay are left selected, with the reason.
-- The current PR (`feat/copy-engine`) is part 3 of FLD-11: the copy engine. It's only Rust code and tests, so nothing in the app uses it yet. It copies one item into a hidden folder at the destination (`.foldr-copy-…`), checks it, and then gives it its final name in one step that can't replace anything. On the same APFS disk, files are cloned, which is instant and takes no extra space. Otherwise, every file is read again and compared with the original. Foldr refuses to copy onto disks without safe renames, such as exFAT, before changing anything.
+- PR 19 (merged) is part 3 of FLD-11: the copy engine. It copies one item into a hidden folder at the destination (`.foldr-copy-…`), checks it, and then gives it its final name in one step that can't replace anything. On the same APFS disk, files are cloned, which is instant and takes no extra space. Otherwise, every file is read again and compared with the original. Foldr refuses to copy onto disks without safe renames, such as exFAT, before changing anything.
+- The current PR (`feat/copy-in-app`) is part 4 of FLD-11: copying in the app. ⇧⌘C, or the button beside Trash, copies the selected items to the folder in the other pane. The shortcut is a **proposal**. If names are taken, Foldr asks once: Skip, Keep both (`notes 2.txt`) or Cancel. It shows progress, can be canceled, and reports what was copied, skipped, failed and not started. One copy runs at a time.
+- Recovery (rule 10 in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md)): before copying, Foldr saves the destination and the copy's ID in `copies.json`. If it finds a leftover hidden folder when it opens, it offers Move to Trash or Keep. It never deletes the folder itself. Quitting cancels a running copy and waits up to five seconds for the cleanup.
 - PRs 16 and 17 (merged) added a workflow that starts the `rust` job again when GitHub had no free Mac, and a button that also restarts a job that is still waiting.
 - PR 6 (merged) lets documentation-only changes skip the `web` and `rust` CI jobs, and stopped running CI after merges. The owner decided both on 2026-12-26. The Rust cache already saved on `main` still speeds up PRs, until GitHub deletes it after seven days without use.
 - On 2026-12-26 the owner turned on secret scanning and push protection, subscribed to the Foldr project in Vikunja, and confirmed that December's Actions usage was billed at $0.
@@ -26,7 +28,7 @@ Deliver stage 2 of the approved Mac MVP: safe copy, move, rename, new folder and
 
 ## Next step
 
-After the owner merges the current PR, start part 4 of FLD-11. It must also add the local recovery record (rule 10 in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md)): if Foldr stops during a copy, the hidden folder stays on the disk, and nothing tells the user yet. The owner agreed to this split of FLD-11 on 2026-12-26, one PR each: 1) new folder and rename, 2) Trash, 3) the copy engine in Rust with safety tests, 4) copying in the app with progress, cancel and name conflicts (Skip, Keep both, Cancel), 5) move.
+After the owner merges the current PR, start part 5 of FLD-11: move. The owner agreed to this split of FLD-11 on 2026-12-26, one PR each: 1) new folder and rename, 2) Trash, 3) the copy engine in Rust with safety tests, 4) copying in the app with progress, cancel and name conflicts (Skip, Keep both, Cancel), 5) move.
 
 **Disks, 2026-12-26:** exFAT browsing, Czech names, a folder of 1,500 files, live updates and the "isn't connected" message worked. A pane showing a folder inside a disk kept its old list after the disk disappeared, because macOS reports that only for the disk's top folder. PR 13 fixed it: Foldr also watches the list of disks, so panes update when a disk disconnects or connects again. Tested with an exFAT disk image, ejected and forced off. A real USB drive wasn't tested.
 
@@ -47,11 +49,12 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `1f73d48`
-- Working tree: clean
-- Result: passed, with 63 UI tests and 72 Rust tests. The 14 copy tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. They cover contents, tags, dates, permissions, access rules, locks, links, files with empty parts and compressed files; copying from exFAT; copying on HFS+, which can't clone files; names taken before and during a copy; canceling at every step; a full disk; either disk disconnecting; and originals or copies that change during the copy. Removing any of five protections made a test fail.
+- Revision: `9278bc6`
+- Working tree: only this file changed
+- Result: passed, with 69 UI tests and 81 Rust tests. The 14 copy engine tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. They cover contents, tags, dates, permissions, access rules, locks, links, files with empty parts and compressed files; copying from exFAT; copying on HFS+, which can't clone files; names taken before and during a copy; canceling at every step; a full disk; either disk disconnecting; and originals or copies that change during the copy. Removing any of five protections made a test fail.
 - Copy speed, in a debug build with disk images: 1,500 small files took 0.3 seconds on the same disk and 0.6 seconds to another one.
-- **Copying not tested:** real disks, files over 4 GB, very large folders, cloud files that aren't downloaded, power cuts, and Foldr stopping during a copy.
+- **Copying not tested:** real disks, files over 4 GB, very large folders, cloud files that aren't downloaded, and power cuts.
+- Copying in the app: the interface was seen in a browser with made-up files, in both languages and themes. Rust tests cover every answer to a name conflict, names taken during a copy, partial failures, canceling, and a separate process stopped by force in the middle of a copy. **The whole flow in the real app isn't tested yet**, because the test window was on another Space.
 - **Trash not tested:** a disk that has no Trash at all.
 - Rename and new folder: seen in a browser with made-up files, in both languages and themes. **The owner hasn't confirmed them in the real app yet.**
 - Retry workflow: the merged button for failed jobs ran on GitHub, and the new script restarted a waiting job on PR 17, which got a Mac within seconds. The new button worked for a waiting job on PR 18. Several automatic retries in a row are not tested yet.
@@ -59,5 +62,5 @@ Open questions:
 - Real app, on `bf6fb1e` (the app code is the same): the release build, with a temporary home folder whose Trash was blocked. The access screen appeared before any folder, **Check again** and **Not now** worked, and Settings showed that access is off.
 - Real app, on `dbec426`: the release build with a disk image. Both panes let go of the disk and opened it again by themselves. This was seen in the folders Foldr had open, not on screen, because the window was on another Space.
 - Installer: used for the real install above. Other cases were tested in a temporary folder, with the real certificate. A first install and an update worked. When it failed or was stopped halfway, the earlier version came back. If backing up failed, the older backup and the installed app were kept. It refused to install while Foldr was open, and to replace a different app or a link.
-- Hosted CI: passed on PR 18 at `1ce2fe1`. The current PR is checked on GitHub.
+- Hosted CI: passed on PR 19. The current PR is checked on GitHub.
 - Not run: `pnpm app`, **Open System Settings** and **Show Foldr in Finder** in this version, and the postponed checks (FLD-19)
