@@ -1,6 +1,7 @@
 mod access;
 mod browse;
 mod commands;
+mod copying;
 mod error;
 mod file_ops;
 mod library;
@@ -114,6 +115,10 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::create_folder,
         commands::rename_entry,
         commands::trash_entries,
+        commands::copy_entries,
+        commands::answer_copy,
+        commands::cancel_copy,
+        commands::clear_unfinished,
         commands::watch_folder,
         commands::start,
         commands::open_pair,
@@ -148,7 +153,9 @@ pub fn run() {
     app.run(|app, event| {
         // This is the only event macOS sends however the app closes, including with ⌘Q.
         if let RunEvent::Exit = event {
-            app.state::<Shared>().save_window();
+            let foldr = app.state::<Shared>();
+            foldr.save_window();
+            foldr.stop_copying();
         }
     });
 }

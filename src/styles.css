@@ -719,6 +719,12 @@ svg {
   white-space: nowrap;
 }
 
+.status .actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: 0;
+}
 .status .tool {
   height: 26px;
 }
@@ -843,7 +849,15 @@ legend {
 
 .notice p {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin: 0;
+}
+.notice progress {
+  flex: none;
+  width: 160px;
+  height: 6px;
+  accent-color: var(--accent);
 }
 
 .dot {

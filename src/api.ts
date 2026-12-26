@@ -32,6 +32,8 @@ export type Start = {
   notices: Notice[]
   /** Null if the access screen isn't needed. */
   accessIntro: AccessIntro | null
+  /** Folders where earlier copies left something behind. The paths are only for display. */
+  unfinished: string[]
 }
 export type View = { activePane: number; split: number; panes: Two<{ place: number; sort: Sort }> }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
@@ -54,6 +56,15 @@ const CODES = [
   'trashUnsupported',
   'trashFailed',
   'whereUnknown',
+  'cancelled',
+  'busy',
+  'diskFull',
+  'intoItself',
+  'specialItem',
+  'diskInside',
+  'copyUnsupported',
+  'namesClash',
+  'copyDiffers',
   'pathNotSupported',
   'saveFailed',
   'settingsLocked',
@@ -91,6 +102,38 @@ export const createFolder = (place: number, name: string) => invoke<void>('creat
 /** Returns the items that weren't moved, and why. */
 export const trashEntries = (entries: number[]) =>
   invoke<{ entry: number; error: AppError }[]>('trash_entries', { entries })
+
+export type CopyAnswer = 'skip' | 'keepBoth'
+export type CopyEvent =
+  | {
+      type: 'progress'
+      name: string
+      item: number
+      items: number
+      checking: boolean
+      done: number
+      total: number
+    }
+  | { type: 'conflict'; name: string; count: number; items: number }
+export type CopyReport = {
+  /** Names of the copies. */
+  copied: string[]
+  skipped: number
+  failed: { name: string; error: AppError }[]
+  notStarted: number
+  cancelled: boolean
+  detailsLost: boolean
+  leftover: boolean
+}
+/** Finishes when every item is done. If names are taken, it waits for `answerCopy`. */
+export function copyEntries(entries: number[], place: number, onNews: (event: CopyEvent) => void) {
+  const onEvent = new Channel<CopyEvent>()
+  onEvent.onmessage = onNews
+  return invoke<CopyReport>('copy_entries', { entries, place, onEvent })
+}
+export const answerCopy = (answer: CopyAnswer) => invoke<void>('answer_copy', { answer })
+export const cancelCopy = () => invoke<void>('cancel_copy')
+export const clearUnfinished = (trash: boolean) => invoke<void>('clear_unfinished', { trash })
 export const renameEntry = (entry: number, name: string) => invoke<void>('rename_entry', { entry, name })
 let lastSave: Promise<unknown> = Promise.resolve()
 

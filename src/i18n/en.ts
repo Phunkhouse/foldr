@@ -35,6 +35,32 @@ export const en = {
   notTrashed: (name: string, reason: string) => `Problem moving “${name}” to the Trash. ${reason}`,
   someNotTrashed: (failed: number, total: number, name: string, reason: string) =>
     `Problem moving ${count(failed)} of ${items(total)} to the Trash, including “${name}”. ${reason}`,
+  copyTo: (folder: string) => `Copy to ${folder}`,
+  copying: (name: string, item: number, total: number, checking: boolean) =>
+    `${checking ? 'Checking' : 'Copying'} “${name}”${total > 1 ? ` (${count(item)} of ${count(total)})` : ''}`,
+  preparingCopy: 'Preparing to copy…',
+  cancel: 'Cancel',
+  skip: 'Skip',
+  keepBoth: 'Keep both',
+  namesTaken: 'Names already used',
+  nameTakenIn: (name: string, folder: string) => `“${name}” is already in ${folder}.`,
+  namesTakenIn: (taken: number, total: number, name: string, folder: string) =>
+    `${count(taken)} of ${items(total)}, including “${name}”, ${taken === 1 ? 'is' : 'are'} already in ${folder}.`,
+  nothingReplaced: 'Nothing will be replaced.',
+  copied: (n: number, folder: string) => `Copied ${items(n)} to ${folder}.`,
+  copyStopped: (n: number, total: number) => `Copying was canceled. ${count(n)} of ${items(total)} copied.`,
+  copySkipped: (n: number) => `Skipped ${items(n)}.`,
+  notCopied: (name: string, reason: string) => `Problem copying “${name}”. ${reason}`,
+  someNotCopied: (failed: number, total: number, name: string, reason: string) =>
+    `Problem copying ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+  copyNotStarted: (n: number) => `Not started: ${items(n)}.`,
+  copyDetailsLost: 'Some details, such as tags or permissions, couldn’t be copied.',
+  copyLeftover:
+    'A hidden folder with an unfinished copy may be left there. Foldr will check when it next opens.',
+  unfinished: (folders: string[]) =>
+    `Foldr stopped during a copy and left an unfinished copy in a hidden folder in ${folders.join(' and ')}. The originals weren’t changed.`,
+  keep: 'Keep',
+  unfinishedTrashed: 'The unfinished copy is in the Trash.',
   newFolder: 'New folder',
   newFolderName: 'New folder name',
   create: 'Create',
@@ -86,6 +112,16 @@ export const en = {
     trashUnsupported: 'This disk doesn’t have a Trash. Foldr didn’t delete anything.',
     trashFailed: 'macOS couldn’t use the Trash. Foldr didn’t delete anything.',
     whereUnknown: 'It’s no longer in this folder, but macOS didn’t say where it is. Check the Trash.',
+    cancelled: 'Copying was canceled.',
+    busy: 'Foldr is still copying other items. Wait until it finishes.',
+    diskFull: 'There isn’t enough space on this disk.',
+    intoItself: 'A folder can’t be copied into itself.',
+    specialItem: 'It is or contains something that can’t be copied, such as a pipe or socket.',
+    diskInside: 'Another disk is connected inside this folder. Copy that disk separately.',
+    copyUnsupported:
+      'Foldr can’t safely copy to this disk, so nothing was changed. exFAT and FAT disks have this limit.',
+    namesClash: 'It contains names that this disk treats as the same, such as “a” and “A”.',
+    copyDiffers: 'The copy didn’t match the original, so Foldr removed it. Try again.',
     internal: 'Something unexpected went wrong. Try again.',
   },
   notices: {

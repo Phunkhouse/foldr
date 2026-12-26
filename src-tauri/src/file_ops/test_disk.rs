@@ -3,6 +3,8 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    thread,
+    time::Duration,
 };
 
 /// A small temporary disk. It's hidden from Finder and removed at the end.
@@ -17,7 +19,9 @@ impl Disk {
         let disk = Self { dir };
         let image = disk.image();
         disk.run(
-            &["create", "-size", "20m", "-fs", kind, "-volname", "Test"],
+            &[
+                "create", "-ov", "-size", "20m", "-fs", kind, "-volname", "Test",
+            ],
             &image,
         );
         disk.attach(&[]);
@@ -32,14 +36,19 @@ impl Disk {
         self.dir.path().join("disk")
     }
 
+    /// macOS is sometimes too busy to work with disk images, mostly on GitHub's Macs. Then wait and
+    /// try again. Any other problem fails the test at once.
     fn run(&self, args: &[&str], last: &Path) {
-        let out = Command::new("hdiutil").args(args).arg(last).output();
-        let out = out.unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
+        for tries_left in (0..15).rev() {
+            let out = Command::new("hdiutil").args(args).arg(last).output();
+            let out = out.unwrap();
+            if out.status.success() {
+                return;
+            }
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert!(tries_left > 0 && error.contains("Resource busy"), "{error}");
+            thread::sleep(Duration::from_secs(2));
+        }
     }
 
     pub fn attach(&self, more: &[&str]) {

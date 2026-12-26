@@ -19,6 +19,7 @@ type Props = {
   onOpen: (entry: Entry) => void
   onRename: (entry: Entry, name: string) => Promise<boolean>
   onTrash: () => void
+  onCopy: () => void
   onParent: () => void
   onSwitch: (slot: number) => void
 }
@@ -32,6 +33,7 @@ export function FileList({
   onOpen,
   onRename,
   onTrash,
+  onCopy,
   onParent,
   onSwitch,
 }: Props) {
@@ -116,6 +118,8 @@ export function FileList({
     } else if (key === '⌘ArrowUp') onParent()
     else if (key === '⌘Backspace' && !e.shiftKey) {
       if (!e.repeat) onTrash()
+    } else if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 'c') {
+      if (!e.repeat) onCopy()
     } else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
       // Caps Lock can make this a capital A.
       const all = new Set(rows.map((r) => r.id))

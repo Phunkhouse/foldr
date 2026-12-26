@@ -14,6 +14,10 @@ vi.mock('./api', async (original) => ({
   createFolder: vi.fn(),
   renameEntry: vi.fn(),
   trashEntries: vi.fn(),
+  copyEntries: vi.fn(),
+  answerCopy: vi.fn(),
+  cancelCopy: vi.fn(),
+  clearUnfinished: vi.fn(),
   openPair: vi.fn(),
   savePair: vi.fn(),
   renamePair: vi.fn(),
@@ -47,6 +51,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
   ],
   notices: [],
   accessIntro: null,
+  unfinished: [],
   ...more,
 })
 
@@ -441,6 +446,144 @@ describe('Trash', () => {
     expect(mock.trashEntries).not.toHaveBeenCalled()
   })
 })
+
+describe('copying', () => {
+  const report = (more: Partial<api.CopyReport> = {}): api.CopyReport => ({
+    copied: [],
+    skipped: 0,
+    failed: [],
+    notStarted: 0,
+    cancelled: false,
+    detailsLost: false,
+    leftover: false,
+    ...more,
+  })
+  /** Start a copy that waits, so the test can send news and finish it. */
+  const waiting = () => {
+    const copy = { news: (_: api.CopyEvent) => {}, finish: (_: api.CopyReport) => {} }
+    mock.copyEntries.mockImplementation((_ids, _place, onNews) => {
+      copy.news = (event) => act(() => onNews(event))
+      return new Promise((resolve) => {
+        copy.finish = resolve
+      })
+    })
+    mock.answerCopy.mockResolvedValue(undefined)
+    mock.cancelCopy.mockResolvedValue(undefined)
+    return copy
+  }
+  const start = () => fireEvent.keyDown(list(left()), { key: 'C', metaKey: true, shiftKey: true })
+
+  it('copies the selection to the other pane and selects the copy there', async () => {
+    mock.copyEntries.mockImplementation(async () => {
+      folders[4] = [entry(40, 'hill.jpg'), entry(41, 'lake.jpg'), entry(42, 'notes.txt')]
+      return report({ copied: ['notes.txt'] })
+    })
+    await open()
+    start()
+    expect(mock.copyEntries).not.toHaveBeenCalled()
+    fireEvent.click(await row(left(), /notes/))
+    fireEvent.click(left().getByRole('button', { name: 'Copy to Photos' }))
+    await row(right(), /notes/)
+    folders[4] = [entry(40, 'hill.jpg'), entry(41, 'lake.jpg')]
+    expect(mock.copyEntries).toHaveBeenCalledWith([21], photos.id, expect.any(Function))
+    await waitFor(() => expect(selected(right())).toEqual(['notes.txt']))
+    expect(selected(left())).toEqual(['notes.txt'])
+    expect(screen.getByRole('status').textContent).toContain('Copied 1 item to Photos.')
+  })
+
+  it('asks what to do with names that are taken', async () => {
+    const copy = waiting()
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    start()
+    copy.news({ type: 'conflict', name: 'notes.txt', count: 1, items: 2 })
+    const question = within(screen.getByRole('alertdialog'))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Nothing will be replaced.')
+    // Return must not choose anything by accident.
+    expect(document.activeElement).toBe(question.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(question.getByRole('button', { name: 'Keep both' }))
+    expect(mock.answerCopy).toHaveBeenCalledExactlyOnceWith('keepBoth')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(document.activeElement).toBe(list(left()))
+
+    copy.news({ type: 'conflict', name: 'Work', count: 1, items: 1 })
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull()
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
+    expect(mock.cancelCopy).toHaveBeenCalledTimes(1)
+    copy.finish(report({ cancelled: true, notStarted: 2 }))
+    expect((await screen.findByText(/canceled/)).textContent).toContain('0 of 2 items copied')
+  })
+
+  it('shows progress of a long copy, which can be cancelled', async () => {
+    const copy = waiting()
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    start()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    copy.news({
+      type: 'progress',
+      name: 'notes.txt',
+      item: 1,
+      items: 3,
+      checking: false,
+      done: 50,
+      total: 200,
+    })
+    const bar = await screen.findByRole<HTMLProgressElement>('progressbar')
+    expect(bar.value).toBe(25)
+    expect(screen.getByText('Copying “notes.txt” (1 of 3)')).toBeTruthy()
+    // Only one copy at a time.
+    start()
+    expect((await screen.findByRole('alert')).textContent).toContain('still copying')
+    expect(mock.copyEntries).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(mock.cancelCopy).toHaveBeenCalledTimes(1)
+    copy.finish(report({ cancelled: true, notStarted: 3 }))
+    await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
+  })
+
+  it('reports every kind of result', async () => {
+    mock.copyEntries.mockResolvedValue(
+      report({
+        copied: ['a', 'b'],
+        skipped: 1,
+        failed: [{ name: 'c', error: { code: 'diskFull' } }],
+        detailsLost: true,
+        leftover: true,
+      }),
+    )
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    start()
+    const text = (await screen.findByRole('alert')).textContent
+    for (const part of ['Copied 2 items', 'Skipped 1 item', '“c”', 'enough space', 'tags', 'hidden folder'])
+      expect(text).toContain(part)
+  })
+
+  it('can’t copy into a folder that isn’t available', async () => {
+    render(<App start={{ ...appStart(), panes: [appStart().panes[0], { place: missing, sort }] }} />)
+    fireEvent.click(await row(left(), /notes/))
+    await right().findByRole('alert')
+    expect(left().queryByRole('button', { name: /Copy to/ })).toBeNull()
+    start()
+    expect(mock.copyEntries).not.toHaveBeenCalled()
+  })
+
+  it('asks about a copy that Foldr didn’t finish', async () => {
+    mock.clearUnfinished.mockRejectedValueOnce({ code: 'trashFailed' }).mockResolvedValue(undefined)
+    await open({ unfinished: ['/Volumes/USB'] })
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Move to Trash' }))
+    await screen.findByText(/couldn’t use the Trash/)
+    // The question is still there, so the user can try again.
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+    expect(screen.getByRole('alert').textContent).toContain('/Volumes/USB')
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Move to Trash' }))
+    expect(mock.clearUnfinished).toHaveBeenCalledWith(true)
+    await screen.findByText('The unfinished copy is in the Trash.')
+  })
+})
+
+const appStart = () => start()
 
 describe('saved pairs', () => {
   it('opens both folders with one click and highlights the pair', async () => {

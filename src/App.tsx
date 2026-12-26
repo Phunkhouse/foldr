@@ -1,17 +1,18 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { Entry, Pair, Place, Prefs, Start } from './api'
 import * as api from './api'
+import { CopyBar } from './components/CopyBar'
 import { Divider } from './components/Divider'
 import { Icon } from './components/icons'
 import { focusList, PaneView } from './components/PaneView'
 import { type PairActions, TitleBar } from './components/TitleBar'
-import { dictionaries, errorText, noticeText, TextsProvider } from './i18n'
+import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { crossfade } from './motion'
 import { usePane } from './pane'
 
 const SAVE_DELAY = 150
 
-type Message = { kind: 'info' | 'error'; text: string; change?: boolean }
+type Message = { kind: 'info' | 'error'; text: string; change?: boolean; unfinished?: boolean }
 
 /** Follow the saved theme and language. */
 export function applyPrefs({ theme, language }: Prefs) {
@@ -29,12 +30,13 @@ export function App({ start }: { start: Start }) {
   const [split, setSplit] = useState(start.split)
   const [dragging, setDragging] = useState(false)
   const t = dictionaries[prefs.language]
-  const [messages, setMessages] = useState<Message[]>(() =>
-    start.notices.map((notice) => ({
-      kind: 'error',
-      text: noticeText(dictionaries[start.prefs.language], notice),
-    })),
-  )
+  const [messages, setMessages] = useState<Message[]>(() => {
+    const texts = dictionaries[start.prefs.language]
+    const all: Message[] = start.notices.map((n) => ({ kind: 'error', text: noticeText(texts, n) }))
+    if (start.unfinished.length)
+      all.push({ kind: 'error', text: texts.unfinished(start.unfinished), unfinished: true })
+    return all
+  })
   const left = usePane(0, start.panes[0])
   const right = usePane(1, start.panes[1])
   const panes = [left, right] as const
@@ -168,6 +170,55 @@ export function App({ start }: { start: Start }) {
     }
   }
 
+  const [copy, setCopy] = useState<{ slot: 0 | 1; folder: string; event: api.CopyEvent | null } | null>(null)
+  const copying = useRef(false)
+  const copyEntries = async (slot: 0 | 1, entries: Entry[]) => {
+    if (copying.current) return fail({ code: 'busy' }, true)
+    copying.current = true
+    const other = slot ? 0 : 1
+    const to = places[other]
+    setMessages((all) => all.filter((m) => !m.change))
+    setCopy({ slot, folder: to.name, event: null })
+    try {
+      const report = await api.copyEntries(
+        entries.map((e) => e.id),
+        to.id,
+        (event) => copying.current && setCopy({ slot, folder: to.name, event }),
+      )
+      const [only] = report.copied
+      if (only !== undefined && report.copied.length === 1)
+        panes[other][1]({ type: 'changed', place: to.id, name: only })
+      else panes[other][1]({ type: 'refresh' })
+      if (report.failed.length || to.id === places[slot].id) panes[slot][1]({ type: 'refresh' })
+      const text = copyText(t, report, to.name)
+      if (report.failed.length || report.detailsLost || report.leftover)
+        setMessages((all) => [...all, { kind: 'error', text, change: true }])
+      else tell(text)
+    } catch (error) {
+      fail(error, true)
+      for (const [, dispatch] of panes) dispatch({ type: 'refresh' })
+    } finally {
+      copying.current = false
+      setCopy(null)
+    }
+  }
+  const answerCopy = (answer: api.CopyAnswer | null) => {
+    if (copy?.event?.type === 'conflict') focusList(copy.slot)
+    setCopy((now) => now && { ...now, event: null })
+    const sent = answer ? api.answerCopy(answer) : api.cancelCopy()
+    sent.catch(fail)
+  }
+
+  const clearUnfinished = async (trash: boolean) => {
+    try {
+      await api.clearUnfinished(trash)
+      setMessages((all) => all.filter((m) => !m.unfinished))
+      if (trash) tell(t.unfinishedTrashed)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
   const openCrumb = (slot: 0 | 1, id: number) => {
     const [pane, dispatch] = panes[slot]
     const at = pane.place.crumbs.findIndex((c) => c.id === id)
@@ -250,6 +301,8 @@ export function App({ start }: { start: Start }) {
                   onRename={(entry, name) => renameEntry(slot, entry, name)}
                   onCreated={(place, name) => changed(slot, place, name)}
                   onTrash={(entries, next) => trashEntries(slot, entries, next)}
+                  onCopy={(entries) => copyEntries(slot, entries)}
+                  copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}
                   onCrumb={(id) => openCrumb(slot, id)}
                   onSwitch={focusList}
                 />
@@ -261,11 +314,29 @@ export function App({ start }: { start: Start }) {
                 : [pane],
             )}
         </div>
+        {copy && (
+          <CopyBar
+            event={copy.event}
+            folder={copy.folder}
+            onAnswer={answerCopy}
+            onCancel={() => answerCopy(null)}
+          />
+        )}
         <div className="notices" role={message?.kind === 'error' ? 'alert' : 'status'}>
           {message && (
             <div className={`notice ${message.kind}`}>
               <span className="dot" aria-hidden="true" />
               <p>{message.text}</p>
+              {message.unfinished && (
+                <>
+                  <button type="button" className="button quiet" onClick={() => clearUnfinished(false)}>
+                    {t.keep}
+                  </button>
+                  <button type="button" className="button" onClick={() => clearUnfinished(true)}>
+                    {t.moveToTrash}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="tool"

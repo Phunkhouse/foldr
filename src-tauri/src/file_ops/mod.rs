@@ -1,13 +1,10 @@
 //! The only code that may change the user's files. Nothing here replaces an existing item.
 #![allow(clippy::disallowed_methods)]
 
-// Copying isn't in the app yet, so only tests use it. Remove this when a command does.
-#[cfg_attr(not(test), allow(dead_code))]
-mod copy;
+pub mod copy;
 #[cfg(test)]
 mod copy_tests;
 #[cfg(target_os = "macos")]
-#[cfg_attr(not(test), allow(dead_code))]
 mod macos;
 #[cfg(test)]
 mod test_disk;

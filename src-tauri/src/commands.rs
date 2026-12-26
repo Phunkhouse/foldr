@@ -2,11 +2,12 @@
 use crate::{
     access::{self, Access, AccessChoice, Intro},
     browse::{self, Entry, Place},
+    copying::{Answer, Copying, Event, Item, Report},
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
     platform,
-    registry::Registry,
+    registry::{Identity, Registry},
     store::Notice,
     watch::FolderWatch,
 };
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
     sync::{mpsc, Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 use tauri::{ipc::Channel, AppHandle, Runtime, State};
 
@@ -30,12 +32,17 @@ pub struct Foldr {
     window: Mutex<Option<WindowBox>>,
     /// One watch for each pane.
     watches: Mutex<[Option<FolderWatch>; 2]>,
+    copying: Copying,
+    /// What earlier copies left behind, until the user decides what to do with it.
+    leftovers: Mutex<Vec<(PathBuf, Identity)>>,
 }
 pub type Shared = Arc<Foldr>;
 
 impl Foldr {
     pub fn new(home: PathBuf, data: &Path) -> Self {
-        let (library, notices) = Library::load(data);
+        let (library, mut notices) = Library::load(data);
+        let (copying, notice) = Copying::new(data);
+        notices.extend(notice);
         Self {
             home,
             registry: Registry::default(),
@@ -43,6 +50,8 @@ impl Foldr {
             library: Mutex::new(library),
             notices,
             watches: Mutex::default(),
+            copying,
+            leftovers: Mutex::default(),
         }
     }
 
@@ -64,6 +73,11 @@ impl Foldr {
         if let Some(window) = current {
             let _ = self.library().save_window(window);
         }
+    }
+
+    /// Give an unfinished copy a moment to clean up before the app closes.
+    pub fn stop_copying(&self) {
+        self.copying.stop(Duration::from_secs(5));
     }
 
     fn describe(&self, path: &Path) -> Place {
@@ -120,6 +134,8 @@ pub struct Start {
     panes: [PaneStart; 2],
     notices: Vec<Notice>,
     access_intro: Option<Intro>,
+    /// Folders where earlier copies left something behind, only for display.
+    unfinished: Vec<String>,
 }
 
 /// Everything the UI needs to show the last session. A folder may be missing, and its pane explains why.
@@ -147,7 +163,13 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
             place: foldr.describe(&path),
             sort,
         });
+        let leftovers = foldr.copying.leftovers();
+        let unfinished = leftovers.iter().filter_map(|(path, _)| path.parent());
+        let mut unfinished: Vec<_> = unfinished.map(|p| p.display().to_string()).collect();
+        unfinished.dedup();
+        *foldr.leftovers.lock().unwrap_or_else(|e| e.into_inner()) = leftovers;
         Ok(Start {
+            unfinished,
             pairs,
             prefs,
             active_pane,
@@ -262,6 +284,69 @@ pub async fn trash_entries(entries: Vec<u64>, foldr: State<'_, Shared>) -> Resul
             result.err().map(|error| NotTrashed { entry, error })
         });
         Ok(failed.collect())
+    })
+    .await
+}
+
+/// Copy items into a folder one by one. This finishes when all of them are done.
+#[tauri::command]
+pub async fn copy_entries(
+    entries: Vec<u64>,
+    place: u64,
+    on_event: Channel<Event>,
+    foldr: State<'_, Shared>,
+) -> Result<Report> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let folder = foldr.registry.place_path(place)?;
+        // Get all the paths first. The pane can be read again meanwhile, which replaces its IDs.
+        let item = |id| {
+            let (path, identity) = foldr.registry.entry(id)?;
+            Ok(Item { path, identity })
+        };
+        let items = entries.into_iter().map(item).collect::<Result<Vec<_>>>()?;
+        foldr
+            .copying
+            .run(&items, &folder, &|event| drop(on_event.send(event)))
+    })
+    .await
+}
+
+/// Decide what to do with items whose names are taken.
+#[tauri::command]
+pub fn answer_copy(answer: Answer, foldr: State<'_, Shared>) {
+    foldr.copying.answer(answer);
+}
+
+#[tauri::command]
+pub fn cancel_copy(foldr: State<'_, Shared>) {
+    foldr.copying.cancel();
+}
+
+/// Move what earlier copies left behind to the Trash, or keep it and don't mention it again.
+#[tauri::command]
+pub async fn clear_unfinished(trash: bool, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let mut leftovers = foldr.leftovers.lock().unwrap_or_else(|e| e.into_inner());
+        if trash {
+            // Keep the ones that fail, so the user can try again.
+            let mut failed = None;
+            leftovers.retain(|(path, identity)| {
+                let result = file_ops::trash(path, *identity);
+                let keep = result.is_err();
+                failed = failed.take().or(result.err());
+                keep
+            });
+            if let Some(error) = failed {
+                return Err(error);
+            }
+            // The saved records go when Foldr next opens and finds nothing there.
+            return Ok(());
+        }
+        foldr.copying.forget(&leftovers);
+        leftovers.clear();
+        Ok(())
     })
     .await
 }
@@ -575,6 +660,48 @@ mod tests {
     }
 
     #[test]
+    fn copies_items_by_id() {
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        fs::create_dir_all(real.join("from")).unwrap();
+        fs::create_dir_all(real.join("to")).unwrap();
+        fs::write(real.join("from/a"), "text").unwrap();
+        let app = app(&real);
+        let main = window(&app, "main");
+        let to = call(&main, "go_to_path", json!({ "text": "~/to" })).unwrap()["id"].clone();
+        let foldr = app.state::<Shared>();
+        let found = browse::read_folder(&real.join("from")).unwrap();
+        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let copy = |id: u64, place: &Value| {
+            let args = json!({ "entries": [id], "place": place, "onEvent": "__CHANNEL__:9" });
+            call(&main, "copy_entries", args)
+        };
+        let report = copy(id, &to).unwrap();
+        assert_eq!(
+            (&report["copied"], &report["notStarted"]),
+            (&json!(["a"]), &json!(0))
+        );
+        assert_eq!(fs::read(real.join("to/a")).unwrap(), b"text");
+        assert_eq!(copy(999, &to).unwrap_err()["code"], "changed");
+        assert_eq!(copy(id, &json!(id)).unwrap_err()["code"], "changed");
+        // Nothing is running, so these do nothing.
+        assert!(call(&main, "answer_copy", json!({ "answer": "keepBoth" })).is_ok());
+        assert!(call(&main, "answer_copy", json!({ "answer": "replace" })).is_err());
+        assert!(call(&main, "cancel_copy", json!({})).is_ok());
+        assert!(call(&main, "clear_unfinished", json!({ "trash": true })).is_ok());
+
+        // This leftover is gone, so nothing reaches the user's Trash. The user can still try again.
+        let identity = Identity::of(&fs::metadata(&real).unwrap());
+        let gone = (real.join("to/.foldr-copy-1-2-0"), identity);
+        foldr.leftovers.lock().unwrap().push(gone);
+        let clear = |trash: bool| call(&main, "clear_unfinished", json!({ "trash": trash }));
+        assert_eq!(clear(true).unwrap_err()["code"], "changed");
+        assert_eq!(foldr.leftovers.lock().unwrap().len(), 1);
+        assert!(clear(false).is_ok());
+        assert!(foldr.leftovers.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn other_windows_cannot_use_any_command() {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
@@ -588,6 +715,10 @@ mod tests {
             "create_folder",
             "rename_entry",
             "trash_entries",
+            "copy_entries",
+            "answer_copy",
+            "cancel_copy",
+            "clear_unfinished",
             "watch_folder",
             "start",
             "open_pair",
