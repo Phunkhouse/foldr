@@ -44,10 +44,10 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `2ec35a0`
+- Revision: `e3b5401`
 - Working tree: clean
 - Result: passed, with 49 UI tests and 39 Rust tests
-- Real app: the release build, with a temporary home folder whose Trash was blocked. The access screen appeared before any folder, **Check again** and **Not now** worked, and Settings showed that access is off.
-- Installer: tested only in a temporary folder, with the real certificate. A first install and an update worked. When it failed or was stopped halfway, the earlier version came back. It refused to install while Foldr was open, and to replace a different app or a link.
+- Real app, on `bf6fb1e` (the app code is the same): the release build, with a temporary home folder whose Trash was blocked. The access screen appeared before any folder, **Check again** and **Not now** worked, and Settings showed that access is off.
+- Installer: tested only in a temporary folder, with the real certificate. A first install and an update worked. When it failed or was stopped halfway, the earlier version came back. If backing up failed, the older backup and the installed app were kept. It refused to install while Foldr was open, and to replace a different app or a link.
 - Hosted CI: passed on PR 10 at `5b485c8`. Results for the current PR are on GitHub.
 - Not run: `pnpm app`, installing in Applications, **Open System Settings** and **Show Foldr in Finder** in this version, whether access stays on after an update (O-11), and the stage 1 checks listed above
