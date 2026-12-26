@@ -21,6 +21,9 @@ type Props = {
   onRename: (entry: Entry, name: string) => Promise<boolean>
   onCreated: (place: number, name: string) => void
   onTrash: (entries: Entry[], next: string | null) => void
+  onCopy: (entries: Entry[]) => void
+  /** The folder in the other pane. Null if it isn't available. */
+  copyTo: string | null
   onCrumb: (id: number) => void
   onSwitch: (slot: number) => void
 }
@@ -39,6 +42,8 @@ export function PaneView({
   onRename,
   onCreated,
   onTrash,
+  onCopy,
+  copyTo,
   onCrumb,
   onSwitch,
 }: Props) {
@@ -63,6 +68,9 @@ export function PaneView({
     if (!last) return
     const next = rows[rows.indexOf(last) + 1] ?? rows.filter((e) => !selected.has(e.id)).at(-1)
     onTrash(chosen, next?.name ?? null)
+  }
+  const copy = () => {
+    if (chosen.length && copyTo !== null) onCopy(chosen)
   }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
@@ -126,6 +134,7 @@ export function PaneView({
           onOpen={onOpen}
           onRename={onRename}
           onTrash={trash}
+          onCopy={copy}
           onParent={goUp}
           onSwitch={onSwitch}
         />
@@ -161,18 +170,34 @@ export function PaneView({
           {bytes > 0 && ` · ${formatSize(bytes, t)}`}
         </span>
         {chosen.length > 0 && (
-          <button
-            type="button"
-            className="tool"
-            aria-label={t.moveToTrash}
-            title={`${t.moveToTrash} (⌘⌫)`}
-            onClick={() => {
-              focusList(slot)
-              trash()
-            }}
-          >
-            <Icon name="trash" />
-          </button>
+          <div className="actions">
+            {copyTo !== null && (
+              <button
+                type="button"
+                className="tool"
+                aria-label={t.copyTo(copyTo)}
+                title={`${t.copyTo(copyTo)} (⇧⌘C)`}
+                onClick={() => {
+                  focusList(slot)
+                  copy()
+                }}
+              >
+                <Icon name="copy" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="tool"
+              aria-label={t.moveToTrash}
+              title={`${t.moveToTrash} (⌘⌫)`}
+              onClick={() => {
+                focusList(slot)
+                trash()
+              }}
+            >
+              <Icon name="trash" />
+            </button>
+          </div>
         )}
       </footer>
     </section>

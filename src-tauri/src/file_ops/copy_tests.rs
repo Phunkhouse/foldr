@@ -39,7 +39,11 @@ fn run(program: &str, args: &[&str], last: &Path) -> String {
 
 fn copy_with(from: &Path, folder: &Path, cancel: &AtomicBool, on: &dyn Fn(Progress)) -> Outcome {
     let identity = Identity::of(&fs::symlink_metadata(from).unwrap());
-    let control = Control { cancel, report: on };
+    let control = Control {
+        id: "test",
+        cancel,
+        report: on,
+    };
     copy(from, identity, folder, "copy", &control)
 }
 
@@ -324,6 +328,7 @@ fn refuses_before_changing_anything() {
     fs::write(at("folder/a"), "new").unwrap();
     let (cancel, report) = (AtomicBool::new(false), |_| {});
     let control = Control {
+        id: "test",
         cancel: &cancel,
         report: &report,
     };

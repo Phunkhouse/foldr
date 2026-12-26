@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { AppError, Language, Notice } from '../api'
+import type { AppError, CopyReport, Language, Notice } from '../api'
 import { cs } from './cs'
 import { type Dict, en } from './en'
 
@@ -15,3 +15,24 @@ export function errorText(t: Dict, error: AppError): string {
 }
 
 export const noticeText = (t: Dict, notice: Notice) => t.notices[notice.code](notice.file)
+
+/** Everything that happened, starting with what was copied. */
+export function copyText(t: Dict, report: CopyReport, folder: string): string {
+  const { copied, skipped, failed, notStarted, cancelled } = report
+  const total = copied.length + skipped + failed.length + notStarted
+  const [first] = failed
+  const reason = first && errorText(t, first.error)
+  return [
+    cancelled ? t.copyStopped(copied.length, total) : copied.length && t.copied(copied.length, folder),
+    skipped && t.copySkipped(skipped),
+    first &&
+      (failed.length === 1
+        ? t.notCopied(first.name, reason ?? '')
+        : t.someNotCopied(failed.length, total, first.name, reason ?? '')),
+    !cancelled && notStarted && t.copyNotStarted(notStarted),
+    report.detailsLost && t.copyDetailsLost,
+    report.leftover && t.copyLeftover,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}

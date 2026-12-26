@@ -33,6 +33,8 @@ pub enum AppError {
     /// The item isn't in its folder, but macOS didn't confirm that it's in the Trash.
     WhereUnknown,
     Cancelled,
+    /// Another copy is still running.
+    Busy,
     DiskFull,
     /// A folder can't be copied into itself or a folder inside it.
     IntoItself,

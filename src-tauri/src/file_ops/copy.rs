@@ -4,7 +4,7 @@ use super::{
     check_name,
     macos::{
         attributes, clear_access_list, clone_file, copy_access_list, rename_without_replacing,
-        send_to_disk, set_attribute, set_flags, skip_cache, volume,
+        send_to_disk, set_attribute, set_flags, skip_cache, volume, Volume,
     },
 };
 use crate::{
@@ -22,7 +22,7 @@ use std::{
     },
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 const CHUNK: usize = 1 << 20;
@@ -47,6 +47,8 @@ pub struct Progress {
 }
 
 pub struct Control<'a> {
+    /// Part of the hidden folder's name, so it can be found if Foldr stops.
+    pub id: &'a str,
     pub cancel: &'a AtomicBool,
     pub report: &'a dyn Fn(Progress),
 }
@@ -458,14 +460,16 @@ fn unchanged(before: &[Item], now: &[Item]) -> bool {
         })
 }
 
+/// The start of the names of all hidden folders with this ID.
+pub fn hidden_prefix(id: &str) -> String {
+    format!(".foldr-copy-{id}-")
+}
+
 /// A name that no other copy uses. Creating the folder fails if it exists anyway.
-fn hidden_name() -> String {
+fn hidden_name(id: &str) -> String {
     static COUNT: AtomicU64 = AtomicU64::new(0);
-    let time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |t| t.as_nanos());
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
-    format!(".foldr-copy-{}-{time}-{count}", std::process::id())
+    format!("{}{count}", hidden_prefix(id))
 }
 
 /// Remove the hidden folder and the unfinished copy in it. Returns false if something is left.
@@ -500,6 +504,16 @@ fn discard(hidden: &Path, identity: Identity) -> bool {
     fs::remove_dir_all(hidden).is_ok()
 }
 
+/// Check that the folder's disk can take a copy without a risk of replacing something.
+pub fn can_copy_to(folder: &Path) -> Result<Volume> {
+    let disk = volume(folder)?;
+    if disk.safe_rename {
+        Ok(disk)
+    } else {
+        Err(AppError::CopyUnsupported)
+    }
+}
+
 /// Copy an item into a folder under a new or the same name. This never replaces anything, and never
 /// changes the original.
 ///
@@ -528,10 +542,7 @@ pub fn copy(
             return Err(AppError::IntoItself.into());
         }
     }
-    let disk = volume(&folder).map_err(AppError::from)?;
-    if !disk.safe_rename {
-        return Err(AppError::CopyUnsupported.into());
-    }
+    let disk = can_copy_to(&folder)?;
     let apple_format = volume(from.parent().unwrap_or(from))
         .map_err(AppError::from)?
         .apple_format;
@@ -551,7 +562,7 @@ pub fn copy(
         return Err(AppError::DiskFull.into());
     }
 
-    let hidden_name = hidden_name();
+    let hidden_name = hidden_name(control.id);
     let hidden = folder.join(&hidden_name);
     DirBuilder::new()
         .mode(0o700)

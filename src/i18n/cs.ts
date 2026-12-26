@@ -37,6 +37,32 @@ export const cs: Dict = {
   notTrashed: (name, reason) => `Problém při přesunu položky „${name}“ do koše. ${reason}`,
   someNotTrashed: (failed, total, name, reason) =>
     `Problém při přesunu do koše u ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+  copyTo: (folder) => `Kopírovat do: ${folder}`,
+  copying: (name, item, total, checking) =>
+    `${checking ? 'Kontrola' : 'Kopírování'}: „${name}“${total > 1 ? ` (${count(item)} z ${count(total)})` : ''}`,
+  preparingCopy: 'Příprava kopírování…',
+  cancel: 'Zrušit',
+  skip: 'Přeskočit',
+  keepBoth: 'Ponechat obě',
+  namesTaken: 'Názvy se už používají',
+  nameTakenIn: (name, folder) => `Položka „${name}“ už ve složce ${folder} je.`,
+  namesTakenIn: (taken, total, name, folder) =>
+    `Ve složce ${folder} už se používá ${count(taken)} z ${count(total)} názvů, například „${name}“.`,
+  nothingReplaced: 'Nic se nepřepíše.',
+  copied: (n, folder) => `Zkopírováno do složky ${folder}: ${items(n)}.`,
+  copyStopped: (n, total) => `Kopírování bylo zrušeno. Zkopírováno: ${count(n)} z ${count(total)}.`,
+  copySkipped: (n) => `Přeskočeno: ${items(n)}.`,
+  notCopied: (name, reason) => `Problém při kopírování položky „${name}“. ${reason}`,
+  someNotCopied: (failed, total, name, reason) =>
+    `Problém při kopírování ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+  copyNotStarted: (n) => `Nezahájeno: ${items(n)}.`,
+  copyDetailsLost: 'Některé podrobnosti, například štítky nebo oprávnění, se nepodařilo zkopírovat.',
+  copyLeftover:
+    'Mohla tam zůstat skrytá složka s nedokončenou kopií. Foldr to zkontroluje při příštím otevření.',
+  unfinished: (folders) =>
+    `Foldr se při kopírování zastavil a nechal nedokončenou kopii ve skryté složce zde: ${folders.join(', ')}. Původní položky se nezměnily.`,
+  keep: 'Ponechat',
+  unfinishedTrashed: 'Nedokončená kopie je v koši.',
   newFolder: 'Nová složka',
   newFolderName: 'Název nové složky',
   create: 'Vytvořit',
@@ -88,6 +114,16 @@ export const cs: Dict = {
     trashUnsupported: 'Tento disk nemá koš. Foldr nic nesmazal.',
     trashFailed: 'macOS nemohl použít koš. Foldr nic nesmazal.',
     whereUnknown: 'V této složce už není, ale macOS nesdělil, kde je. Zkontrolujte koš.',
+    cancelled: 'Kopírování bylo zrušeno.',
+    busy: 'Foldr ještě kopíruje jiné položky. Počkejte, až skončí.',
+    diskFull: 'Na disku není dost místa.',
+    intoItself: 'Složku nelze zkopírovat do ní samotné.',
+    specialItem: 'Je to nebo obsahuje něco, co nelze zkopírovat, například rouru nebo soket.',
+    diskInside: 'V této složce je připojený další disk. Zkopírujte ho samostatně.',
+    copyUnsupported:
+      'Na tento disk Foldr nedokáže bezpečně kopírovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
+    namesClash: 'Obsahuje názvy, které tento disk považuje za stejné, například „a“ a „A“.',
+    copyDiffers: 'Kopie neodpovídala originálu, a proto ji Foldr odstranil. Zkuste to znovu.',
     internal: 'Došlo k neočekávané chybě. Zkuste to znovu.',
   },
   notices: {
