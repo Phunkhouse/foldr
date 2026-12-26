@@ -32,6 +32,11 @@ export const cs: Dict = {
   emptyFolder: 'Složka je prázdná',
   onlyHidden: 'Složka obsahuje jen skryté položky',
   retry: 'Zkusit znovu',
+  newFolder: 'Nová složka',
+  newFolderName: 'Název nové složky',
+  create: 'Vytvořit',
+  newNameFor: (name) => `Nový název položky ${name}`,
+  nowHidden: (name) => `Položka „${name}“ je skrytá, protože její název začíná tečkou.`,
   otherPath: 'Zadat jinou cestu',
   pairsUnchanged: 'Uložené dvojice zůstaly beze změny.',
   savedPairs: 'Uložené dvojice',
@@ -63,6 +68,14 @@ export const cs: Dict = {
     changed: 'Položka se změnila nebo už neexistuje. Seznam byl obnoven.',
     openFailed: 'macOS nemohl soubor otevřít. Pro tento typ souboru možná není k dispozici žádná aplikace.',
     nameRequired: 'Zadejte název.',
+    nameInvalid: 'Tento název tu nelze použít. Název například nesmí obsahovat znak „/“.',
+    nameTooLong: 'Název je příliš dlouhý.',
+    nameTaken: 'V této složce už je položka se stejným názvem. Zvolte jiný.',
+    notAllowed:
+      'macOS tuto změnu nepovolil. Položka může být uzamčená nebo nemáte oprávnění tuto složku měnit.',
+    readOnly: 'Disk je jen pro čtení, takže se nic nezměnilo.',
+    renameUnsupported:
+      'Na tomto disku Foldr nedokáže položky bezpečně přejmenovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
     pathNotSupported: 'Tuto složku nelze uložit, protože její cesta obsahuje nepodporované znaky.',
     saveFailed: 'Nastavení se nepodařilo uložit. Zkontrolujte volné místo na spouštěcím disku.',
     settingsLocked:

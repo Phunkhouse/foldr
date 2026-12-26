@@ -96,6 +96,28 @@ describe('pane', () => {
   const home = place([1, 'Macintosh HD'], [2, 'me'])
   const work = place([1, 'Macintosh HD'], [2, 'me'], [3, 'Work'])
   const run = (pane: Pane, ...actions: PaneAction[]) => actions.reduce(paneReducer, pane)
+
+  it('waits for a list that has the new item', () => {
+    const start = newPane({ place: place([1, 'Disk']), sort: { key: 'name', descending: false } })
+    const list = (request: number, ...names: string[]): PaneAction => ({
+      type: 'loaded',
+      place: 1,
+      request,
+      entries: names.map((name, i) => entry(request * 10 + i, name)),
+    })
+    // The folder was already being read when the new folder was created.
+    let pane = run(start, list(0, 'a'), { type: 'refresh' }, { type: 'changed', place: 1, name: 'caf\u00e9' })
+    pane = run(pane, list(1, 'a'))
+    expect(pane.selected.size).toBe(0)
+    pane = run(pane, list(2, 'a', 'cafe\u0301'))
+    expect([[...pane.selected], pane.focus, pane.reveal]).toEqual([[21], 21, 1])
+    // It's selected only once.
+    pane = run(pane, { type: 'select', selected: new Set(), focus: null, anchor: null }, { type: 'refresh' })
+    pane = run(pane, list(3, 'a', 'cafe\u0301'))
+    expect(pane.selected.size).toBe(0)
+    // A change in a folder the user has left is ignored.
+    expect(run(pane, { type: 'changed', place: 9, name: 'x' })).toBe(pane)
+  })
   const opened = (at = home) => newPane({ place: at, sort: { key: 'name', descending: false } })
   const loaded = (pane: Pane, entries = [entry(10, 'a'), entry(11, 'b')]): PaneAction => ({
     type: 'loaded',

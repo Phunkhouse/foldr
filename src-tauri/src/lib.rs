@@ -2,6 +2,7 @@ mod access;
 mod browse;
 mod commands;
 mod error;
+mod file_ops;
 mod library;
 mod platform;
 mod registry;
@@ -110,6 +111,8 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::open_entry,
         commands::go_to_path,
         commands::list_volumes,
+        commands::create_folder,
+        commands::rename_entry,
         commands::watch_folder,
         commands::start,
         commands::open_pair,

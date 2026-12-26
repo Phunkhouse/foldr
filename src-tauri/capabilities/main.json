@@ -9,6 +9,8 @@
     "allow-open-entry",
     "allow-go-to-path",
     "allow-list-volumes",
+    "allow-create-folder",
+    "allow-rename-entry",
     "allow-watch-folder",
     "allow-start",
     "allow-open-pair",

@@ -30,6 +30,11 @@ export const en = {
   emptyFolder: 'This folder is empty',
   onlyHidden: 'This folder contains only hidden items',
   retry: 'Try again',
+  newFolder: 'New folder',
+  newFolderName: 'New folder name',
+  create: 'Create',
+  newNameFor: (name: string) => `New name for ${name}`,
+  nowHidden: (name: string) => `“${name}” is hidden, because its name starts with a dot.`,
   otherPath: 'Enter another path',
   pairsUnchanged: 'Your saved pairs haven’t changed.',
   savedPairs: 'Saved pairs',
@@ -61,6 +66,14 @@ export const en = {
     changed: 'This item has changed or no longer exists. The list has been refreshed.',
     openFailed: 'macOS couldn’t open this file. There may be no app for this file type.',
     nameRequired: 'Enter a name.',
+    nameInvalid: 'This name can’t be used here. For example, a name can’t contain “/”.',
+    nameTooLong: 'This name is too long.',
+    nameTaken: 'This folder already has an item with this name. Choose another one.',
+    notAllowed:
+      'macOS didn’t allow this change. The item may be locked, or you may not have permission to change this folder.',
+    readOnly: 'This disk is read-only, so nothing was changed.',
+    renameUnsupported:
+      'Foldr can’t safely rename items on this disk, so nothing was changed. exFAT and FAT disks have this limit.',
     pathNotSupported: 'Foldr can’t save this folder because its path contains unsupported characters.',
     saveFailed: 'Foldr couldn’t save its settings. Check that your startup disk has free space.',
     settingsLocked:

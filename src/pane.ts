@@ -22,8 +22,12 @@ export type Pane = {
   /** Changes when the user goes to another folder, so the list can animate once. */
   moves: number
   direction: -1 | 0 | 1
-  /** After going to a parent folder, select the folder the user came from. */
+  /** Select this item once it's listed: the folder the user came from, or a new or renamed item. */
   choose: string | null
+  /** Changes when a new or renamed item is selected, so the list can scroll to it. */
+  reveal: number
+  /** The item whose name is being edited. */
+  renaming: number | null
 }
 
 export type PaneAction =
@@ -31,6 +35,9 @@ export type PaneAction =
   | { type: 'back' }
   | { type: 'forward' }
   | { type: 'refresh' }
+  | { type: 'rename'; id: number | null }
+  /** Foldr created an item in this place, or renamed the one with this ID. */
+  | { type: 'changed'; place: number; name: string; id?: number }
   | { type: 'loaded'; place: number; request: number; entries: Entry[] }
   | { type: 'failed'; place: number; request: number; error: AppError }
   | { type: 'sort'; sort: Sort }
@@ -52,6 +59,8 @@ export const newPane = ({ place, sort }: { place: Place; sort: Sort }): Pane => 
   moves: 0,
   direction: 0,
   choose: null,
+  reveal: 0,
+  renaming: null,
 })
 
 function moveTo(
@@ -83,6 +92,9 @@ function keepIds(old: readonly Entry[], now: readonly Entry[]) {
     return (name === undefined ? null : byName.get(name)) ?? null
   }
 }
+
+/** Some disks store accented letters differently from how they were typed. */
+const sameName = (a: string, b: string) => a.normalize() === b.normalize()
 
 /** Let the current read finish. On a slow disk, constant changes could otherwise cancel every read. */
 const refresh = (pane: Pane): Pane =>
@@ -120,14 +132,25 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       return refresh(pane)
     case 'loaded': {
       if (action.place !== pane.place.id || action.request !== pane.request) return pane
-      const loaded = { ...finish(pane), entries: action.entries, error: null, choose: null }
-      if (pane.entries === null) {
-        const id = action.entries.find((e) => e.name === pane.choose)?.id ?? null
-        return { ...loaded, selected: new Set(id === null ? [] : [id]), focus: id, anchor: id }
+      const { choose } = pane
+      const id = action.entries.find((e) => choose !== null && sameName(e.name, choose))?.id ?? null
+      // This list may be from before the change. If it's about to be read again, look for the item then.
+      const later = id === null && pane.again ? choose : null
+      const loaded = { ...finish(pane), entries: action.entries, error: null, choose: later }
+      if (pane.entries === null || id !== null) {
+        const reveal = pane.entries === null ? pane.reveal : pane.reveal + 1
+        const selected = new Set(id === null ? [] : [id])
+        return { ...loaded, selected, focus: id, anchor: id, reveal, renaming: null }
       }
       const keep = keepIds(pane.entries, action.entries)
       const selected = new Set([...pane.selected].map(keep).filter((id) => id !== null))
-      return { ...loaded, selected, focus: keep(pane.focus), anchor: keep(pane.anchor) }
+      return {
+        ...loaded,
+        selected,
+        focus: keep(pane.focus),
+        anchor: keep(pane.anchor),
+        renaming: keep(pane.renaming),
+      }
     }
     case 'failed':
       if (action.place !== pane.place.id || action.request !== pane.request) return pane
@@ -138,7 +161,18 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
         selected: new Set(),
         focus: null,
         anchor: null,
+        renaming: null,
       }
+    case 'rename':
+      return { ...pane, renaming: action.id }
+    case 'changed': {
+      if (action.place !== pane.place.id) return pane
+      // Show the new name now, so the old one doesn't flash while the folder is read again.
+      const entries = pane.entries?.map((e) => (e.id === action.id ? { ...e, name: action.name } : e)) ?? null
+      // If the user has already selected something else, leave it selected.
+      const choose = action.id === undefined || pane.selected.has(action.id) ? action.name : pane.choose
+      return { ...refresh(pane), entries, choose, renaming: null }
+    }
     case 'sort':
       return { ...pane, sort: action.sort }
     case 'select':
