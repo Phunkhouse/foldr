@@ -1,0 +1,80 @@
+use serde::Serialize;
+use std::{io, path::Path};
+
+/// Errors the UI can explain in the user's language. They contain no paths except a disk's name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "code", content = "detail", rename_all = "camelCase")]
+pub enum AppError {
+    NotFound,
+    NoAccess,
+    NotFolder,
+    /// The disk with this name isn't connected.
+    DiskOff(String),
+    /// The text isn't a full path.
+    InvalidPath,
+    /// The item changed or disappeared after it was listed.
+    Changed,
+    OpenFailed,
+    Internal(String),
+}
+
+pub type Result<T> = std::result::Result<T, AppError>;
+
+impl From<io::Error> for AppError {
+    fn from(e: io::Error) -> Self {
+        match e.kind() {
+            io::ErrorKind::NotFound => Self::NotFound,
+            io::ErrorKind::PermissionDenied => Self::NoAccess,
+            io::ErrorKind::NotADirectory => Self::NotFolder,
+            kind => Self::Internal(kind.to_string()),
+        }
+    }
+}
+
+/// If a path is missing because its disk isn't connected, say so.
+pub fn explain(path: &Path, error: AppError) -> AppError {
+    if error != AppError::NotFound {
+        return error;
+    }
+    let mut parts = path.components();
+    let on_disk =
+        parts.next().is_some() && parts.next().is_some_and(|p| p.as_os_str() == "Volumes");
+    match parts.next() {
+        Some(disk) if on_disk && !Path::new("/Volumes").join(disk).exists() => {
+            AppError::DiskOff(disk.as_os_str().to_string_lossy().into_owned())
+        }
+        _ => error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_a_disconnected_disk() {
+        let off = explain(
+            Path::new("/Volumes/No Such Disk 42/Work"),
+            AppError::NotFound,
+        );
+        assert_eq!(off, AppError::DiskOff("No Such Disk 42".into()));
+        assert_eq!(
+            explain(Path::new("/no/such/folder"), AppError::NotFound),
+            AppError::NotFound
+        );
+        assert_eq!(
+            explain(Path::new("/Volumes/No Such Disk 42"), AppError::NoAccess),
+            AppError::NoAccess
+        );
+    }
+
+    #[test]
+    fn errors_have_stable_codes_for_the_ui() {
+        let json = serde_json::to_string(&AppError::DiskOff("USB".into())).unwrap();
+        assert_eq!(json, r#"{"code":"diskOff","detail":"USB"}"#);
+        assert_eq!(
+            serde_json::to_string(&AppError::NotFound).unwrap(),
+            r#"{"code":"notFound"}"#
+        );
+    }
+}

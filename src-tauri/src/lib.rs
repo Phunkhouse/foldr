@@ -1,4 +1,13 @@
-use tauri::{App, Url, WebviewUrl, WebviewWindowBuilder};
+mod browse;
+mod commands;
+mod error;
+mod platform;
+mod registry;
+mod watch;
+
+use commands::{Foldr, Shared};
+use std::{path::PathBuf, sync::Arc};
+use tauri::{App, Builder, Context, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// The app may show only its own built-in UI. Development builds may also use the local dev server.
 fn may_open(url: &Url, dev: bool) -> bool {
@@ -27,12 +36,33 @@ fn open_window(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The settings, permissions and UI built into the app.
+fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
+/// Add Foldr's commands and state.
+fn prepare<R: Runtime>(builder: Builder<R>, home: PathBuf) -> Builder<R> {
+    let foldr: Shared = Arc::new(Foldr::new(home));
+    builder
+        .manage(foldr)
+        .invoke_handler(tauri::generate_handler![
+            commands::list_folder,
+            commands::open_entry,
+            commands::go_to_path,
+            commands::list_volumes,
+            commands::watch_folder,
+        ])
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let home = std::env::home_dir().expect("Foldr couldn't find the home folder");
+    prepare(Builder::default(), home)
         .setup(|app| Ok(open_window(app)?))
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("Foldr couldn't start");
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
