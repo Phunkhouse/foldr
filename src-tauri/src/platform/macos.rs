@@ -54,7 +54,7 @@ pub fn mounted_volumes() -> Vec<PathBuf> {
     if found <= 0 {
         return vec![PathBuf::from("/")];
     }
-    // macOS filled in exactly this many entries.
+    // macOS filled in this many entries. `bytes` stops it from writing more than there is room for.
     unsafe { stats.set_len((found as usize).min(room)) };
     let mut volumes: Vec<PathBuf> = stats
         .iter()

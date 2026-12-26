@@ -3,7 +3,7 @@ use crate::error::{AppError, Result};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use std::{
     path::Path,
-    sync::mpsc,
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
     time::{Duration, Instant},
 };
 
@@ -29,14 +29,24 @@ impl FolderWatch {
         watcher
             .watch(folder, RecursiveMode::NonRecursive)
             .map_err(fail)?;
-        std::thread::spawn(move || {
-            while rx.recv().is_ok() {
-                let start = Instant::now();
-                while start.elapsed() < LONGEST_WAIT && rx.recv_timeout(QUIET).is_ok() {}
-                changed();
-            }
-        });
+        std::thread::spawn(move || report(&rx, changed));
         Ok(Self(watcher))
+    }
+}
+
+/// Group changes that arrive close together. Stop without a last update once the watch is dropped,
+/// because the pane has moved on.
+fn report(events: &Receiver<()>, changed: impl Fn()) {
+    while events.recv().is_ok() {
+        let start = Instant::now();
+        while start.elapsed() < LONGEST_WAIT {
+            match events.recv_timeout(QUIET) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+        changed();
     }
 }
 
@@ -73,6 +83,14 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(5)),
             Err(mpsc::RecvTimeoutError::Disconnected)
         ));
+    }
+
+    #[test]
+    fn a_dropped_watch_sends_no_last_update() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(()).unwrap();
+        drop(tx);
+        report(&rx, || panic!("the pane has moved on"));
     }
 
     #[test]

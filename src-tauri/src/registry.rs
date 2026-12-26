@@ -62,7 +62,8 @@ impl Registry {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The same location always gets the same ID while Foldr is running.
+    /// The same location always gets the same ID while Foldr is running. These IDs are kept until
+    /// Foldr quits, because there is only one for each folder the user visits and its parents.
     pub fn place(&self, path: &Path) -> u64 {
         let mut inner = self.lock();
         if let Some(id) = inner.places.get(path) {
