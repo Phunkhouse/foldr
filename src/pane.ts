@@ -39,7 +39,7 @@ export type PaneAction =
   /** Foldr created an item in this place, or renamed the one with this ID. */
   | { type: 'changed'; place: number; name: string; id?: number }
   /** These items are in the Trash. `next` is the name of the item to continue from. */
-  | { type: 'trashed'; place: number; ids: ReadonlySet<number>; next: string | null }
+  | { type: 'removed'; place: number; ids: ReadonlySet<number>; next: string | null }
   | { type: 'loaded'; place: number; request: number; entries: Entry[] }
   | { type: 'failed'; place: number; request: number; error: AppError }
   | { type: 'sort'; sort: Sort }
@@ -175,11 +175,11 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       const choose = action.id === undefined || pane.selected.has(action.id) ? action.name : pane.choose
       return { ...refresh(pane), entries, choose, renaming: null }
     }
-    case 'trashed': {
+    case 'removed': {
       if (action.place !== pane.place.id) return pane
       const entries = pane.entries?.filter((e) => !action.ids.has(e.id)) ?? null
       const left = new Set(entries?.map((e) => e.id))
-      // Move only the keyboard position. Selecting the next item could send it to the Trash by mistake.
+      // Move only the keyboard position. Selecting the next item could trash or move it by mistake.
       const next = entries?.find((e) => e.name === action.next)?.id ?? null
       const focus = pane.focus !== null && left.has(pane.focus) ? pane.focus : next
       const selected = new Set([...pane.selected].filter((id) => left.has(id)))

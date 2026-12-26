@@ -6,6 +6,9 @@ pub mod copy;
 mod copy_tests;
 #[cfg(target_os = "macos")]
 mod macos;
+pub mod moving;
+#[cfg(test)]
+mod moving_tests;
 #[cfg(test)]
 mod test_disk;
 #[cfg(target_os = "macos")]

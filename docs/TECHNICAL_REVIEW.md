@@ -134,7 +134,7 @@ For conflicts, offer **Skip**, **Keep both** and **Cancel**. Don't merge folders
 | Verification fails | Don't publish the copy. Keep the source. |
 | The source changes after verification | Keep the source. If the copy was already published, keep both and say that they may differ. |
 | The copy is published but the source can't be removed | Keep the verified copy and everything left in the source. List what was removed and what remains. |
-| Cancelled after source removal starts | Stop before the next item. Keep the verified copy and report exactly what remains. Don't try to undo it automatically. |
+| Cancelled after source removal starts | Finish removing the current selected item, because stopping halfway would leave only a part of a folder. Stop before the next selected item and report the result. |
 | Foldr stops unexpectedly | Never resume removal automatically. Check the recovery record against the disk and show the result. |
 | Trash fails or isn't supported | Never permanently delete the item. Report where it is, or say that its state is unknown. |
 | A folder can't be read | Never remove unread source items. Report which items were completed, failed and not started. |

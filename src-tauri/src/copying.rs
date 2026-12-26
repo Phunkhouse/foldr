@@ -1,9 +1,12 @@
-//! Copies the selected items one by one: names, conflicts, progress and the result. The files
+//! Copies or moves the selected items one by one: names, conflicts, progress and the result. The files
 //! themselves are changed only in `file_ops`.
 use crate::{
     browse::existing_folder,
     error::{AppError, Result},
-    file_ops::copy::{can_copy_to, copy, hidden_prefix, Control, Progress, Step},
+    file_ops::{
+        copy::{can_copy_to, copy, hidden_prefix, Control, Progress, Step},
+        moving::{can_move, move_item, original_prefix, Kept, Moved},
+    },
     platform,
     registry::Identity,
     store::{Notice, Store, Versioned},
@@ -43,7 +46,7 @@ pub enum Event {
         /// Starts at 1.
         item: usize,
         items: usize,
-        checking: bool,
+        step: Step,
         done: u64,
         total: u64,
     },
@@ -64,7 +67,7 @@ pub struct Failed {
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
-    /// Names of the copies.
+    /// Names of the finished items in the new folder.
     pub copied: Vec<String>,
     pub skipped: usize,
     pub failed: Vec<Failed>,
@@ -74,6 +77,12 @@ pub struct Report {
     pub details_lost: bool,
     /// A hidden folder with an unfinished copy is, or may still be, at the destination.
     pub leftover: bool,
+    /// Items that were copied instead of moved, because the original couldn't be removed.
+    pub kept: Vec<Failed>,
+    /// Some of the contents of a kept original were removed.
+    pub partly_removed: bool,
+    /// An original, or a part of it, is in a hidden folder beside its old place.
+    pub aside: bool,
 }
 
 pub struct Item {
@@ -112,11 +121,12 @@ fn free_name(item: &Item, folder: &Path) -> String {
     }
 }
 
-/// Copy items into a folder. Items are independent: if one fails, the others are still copied.
+/// Copy or move items into a folder. Items are independent: if one fails, the others are still copied.
 /// `id` is part of the name of the hidden folders, so leftovers can be found later.
 pub fn copy_all(
     items: &[Item],
     folder: &Path,
+    moving: bool,
     id: &str,
     cancel: &AtomicBool,
     ask: &dyn Fn(Event) -> Answer,
@@ -124,7 +134,18 @@ pub fn copy_all(
 ) -> Result<Report> {
     let folder = existing_folder(folder)?;
     // Don't ask about names if nothing can be copied here.
-    can_copy_to(&folder)?;
+    if moving {
+        let to = Identity::of(&fs::metadata(&folder)?);
+        for item in items {
+            let parent = item.path.parent().unwrap_or(&item.path);
+            if to.check(&existing_folder(parent)?).is_ok() {
+                return Err(AppError::SameFolder);
+            }
+            can_move(parent, &folder)?;
+        }
+    } else {
+        can_copy_to(&folder)?;
+    }
     let taken = |item: &Item| fs::symlink_metadata(folder.join(item.name())).is_ok();
     let conflict = |name, count| Event::Conflict {
         name,
@@ -171,7 +192,7 @@ pub fn copy_all(
                     name: name.clone(),
                     item: at + 1,
                     items: items.len(),
-                    checking: p.step != Step::Copying,
+                    step: p.step,
                     done: p.done,
                     total: p.total,
                 });
@@ -181,10 +202,26 @@ pub fn copy_all(
                 cancel,
                 report: &on_progress,
             };
-            match copy(&item.path, item.identity, &folder, &wanted, &control) {
+            let result = if moving {
+                move_item(&item.path, item.identity, &folder, &wanted, &control)
+            } else {
+                copy(&item.path, item.identity, &folder, &wanted, &control).map(|done| Moved {
+                    lost: done.lost,
+                    kept: None,
+                    leftover: done.leftover,
+                    aside: None,
+                })
+            };
+            match result {
                 Ok(done) => {
                     report.details_lost |= !done.lost.is_empty();
                     report.leftover |= done.leftover.is_some();
+                    report.aside |= done.aside.is_some();
+                    if let Some(Kept { error, partly }) = done.kept {
+                        report.partly_removed |= partly;
+                        let name = name.clone();
+                        report.kept.push(Failed { name, error });
+                    }
                     report.copied.push(wanted);
                     break None;
                 }
@@ -226,6 +263,18 @@ pub struct Unfinished {
 struct Started {
     id: String,
     folder: PathBuf,
+    /// The folder that items are moved from. An original can be left there.
+    #[serde(default)]
+    from: Option<PathBuf>,
+}
+
+/// A hidden folder that an earlier copy or move left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leftover {
+    pub path: PathBuf,
+    pub identity: Identity,
+    /// It holds an original whose copy was finished, not an unfinished copy.
+    pub original: bool,
 }
 
 impl Versioned for Unfinished {
@@ -269,8 +318,14 @@ impl Copying {
         (copying, notice)
     }
 
-    /// Copy items, and wait for `answer` when names are taken.
-    pub fn run(&self, items: &[Item], folder: &Path, tell: &dyn Fn(Event)) -> Result<Report> {
+    /// Copy or move items from one folder, and wait for `answer` when names are taken.
+    pub fn run(
+        &self,
+        items: &[Item],
+        folder: &Path,
+        moving: bool,
+        tell: &dyn Fn(Event),
+    ) -> Result<Report> {
         let (answers, answered) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         {
@@ -290,6 +345,10 @@ impl Copying {
         let started = Started {
             id: format!("{}-{time}", std::process::id()),
             folder: folder.to_path_buf(),
+            from: items
+                .first()
+                .filter(|_| moving)
+                .and_then(|i| Some(i.path.parent()?.to_path_buf())),
         };
         // If this can't be saved, copy anyway. A full startup disk must not stop a copy to
         // another disk. Then Foldr just can't find an unfinished copy later.
@@ -303,8 +362,8 @@ impl Copying {
             tell(event);
             answered.recv().unwrap_or(Answer::Cancel)
         };
-        let result = copy_all(items, folder, &started.id, &cancel, &ask, tell);
-        if !result.as_ref().is_ok_and(|r| r.leftover) {
+        let result = copy_all(items, folder, moving, &started.id, &cancel, &ask, tell);
+        if !result.as_ref().is_ok_and(|r| r.leftover || r.aside) {
             self.change(|copies| copies.retain(|c| *c != started));
         }
         result
@@ -342,26 +401,38 @@ impl Copying {
 
     /// Hidden folders left by earlier copies. Forgets copies that left nothing, but not those on
     /// a disk that isn't connected.
-    pub fn leftovers(&self) -> Vec<(PathBuf, Identity)> {
+    pub fn leftovers(&self) -> Vec<Leftover> {
         if lock(&self.unfinished).get().copies.is_empty() || lock(&self.running).is_some() {
             return Vec::new();
         }
         let mut found = Vec::new();
         let mut empty = Vec::new();
         for started in &lock(&self.unfinished).get().copies {
-            let Ok(entries) = fs::read_dir(&started.folder) else {
-                continue;
-            };
-            let prefix = hidden_prefix(&started.id);
-            let before = found.len();
-            for entry in entries.flatten() {
-                let ours = entry.file_name().to_string_lossy().starts_with(&prefix);
-                match fs::symlink_metadata(entry.path()) {
-                    Ok(m) if ours && m.is_dir() => found.push((entry.path(), Identity::of(&m))),
-                    _ => {}
+            let copies = (Some(&started.folder), hidden_prefix(&started.id), false);
+            let originals = (started.from.as_ref(), original_prefix(&started.id), true);
+            let mut done = true;
+            for (folder, prefix, original) in [copies, originals] {
+                let Some(folder) = folder else { continue };
+                let Ok(entries) = fs::read_dir(folder) else {
+                    done = false;
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let ours = entry.file_name().to_string_lossy().starts_with(&prefix);
+                    match fs::symlink_metadata(entry.path()) {
+                        Ok(m) if ours && m.is_dir() => {
+                            done = false;
+                            found.push(Leftover {
+                                path: entry.path(),
+                                identity: Identity::of(&m),
+                                original,
+                            });
+                        }
+                        _ => {}
+                    }
                 }
             }
-            if found.len() == before {
+            if done {
                 empty.push(started.clone());
             }
         }
@@ -372,12 +443,13 @@ impl Copying {
     }
 
     /// The user wants to keep these leftovers, so don't mention them again.
-    pub fn forget(&self, leftovers: &[(PathBuf, Identity)]) {
+    pub fn forget(&self, leftovers: &[Leftover]) {
         self.change(|copies| {
             copies.retain(|c| {
-                !leftovers
-                    .iter()
-                    .any(|(path, _)| path.parent() == Some(&c.folder))
+                !leftovers.iter().any(|left| {
+                    let folder = left.path.parent();
+                    folder == Some(&c.folder) || folder.is_some() && folder == c.from.as_deref()
+                })
             });
         });
     }
@@ -443,7 +515,7 @@ mod tests {
             answer
         };
         let go = AtomicBool::new(false);
-        let report = copy_all(&f.items(names), &f.to, "test", &go, &ask, &|_| {}).unwrap();
+        let report = copy_all(&f.items(names), &f.to, false, "test", &go, &ask, &|_| {}).unwrap();
         (report, asked.into_inner())
     }
 
@@ -522,7 +594,7 @@ mod tests {
         // Another app takes the name when the copy starts.
         let tell = |_| fs::write(f.to.join("a"), "other").unwrap();
         let go = AtomicBool::new(false);
-        let report = copy_all(&f.items(&["a"]), &f.to, "test", &go, &ask, &tell).unwrap();
+        let report = copy_all(&f.items(&["a"]), &f.to, false, "test", &go, &ask, &tell).unwrap();
         assert_eq!((report.copied, asked.get()), (vec!["a 2".into()], 1));
         assert_eq!(fs::read(f.to.join("a")).unwrap(), b"other");
         assert_eq!(fs::read(f.to.join("a 2")).unwrap(), b"new a");
@@ -535,7 +607,7 @@ mod tests {
         fs::remove_file(f.from.join("b")).unwrap();
         let go = AtomicBool::new(false);
         let no = |_| panic!("no names are taken");
-        let report = copy_all(&items, &f.to, "test", &go, &no, &|_| {}).unwrap();
+        let report = copy_all(&items, &f.to, false, "test", &go, &no, &|_| {}).unwrap();
         assert_eq!(report.copied, ["a", "c"]);
         let failed = Failed {
             name: "b".into(),
@@ -544,7 +616,7 @@ mod tests {
         assert_eq!(report.failed, [failed]);
 
         fs::remove_dir_all(&f.to).unwrap();
-        let gone = copy_all(&items, &f.to, "test", &go, &no, &|_| {});
+        let gone = copy_all(&items, &f.to, false, "test", &go, &no, &|_| {});
         assert_eq!(gone, Err(AppError::NotFound));
     }
 
@@ -558,18 +630,72 @@ mod tests {
         thread::scope(|s| {
             let first = s.spawn(|| {
                 let asked = asked;
-                copying.run(&items, &f.to, &|e| asked.send(e).unwrap())
+                copying.run(&items, &f.to, false, &|e| asked.send(e).unwrap())
             });
             assert!(matches!(question.recv().unwrap(), Event::Conflict { .. }));
-            assert_eq!(copying.run(&[], &f.to, &|_| {}), Err(AppError::Busy));
+            assert_eq!(copying.run(&[], &f.to, false, &|_| {}), Err(AppError::Busy));
             // Quitting also stops a copy that waits for an answer.
             copying.stop(Duration::from_secs(20));
             assert!(lock(&copying.running).is_none());
             assert!(first.join().unwrap().unwrap().cancelled);
         });
         // The next one can start.
-        assert!(copying.run(&[], &f.to, &|_| {}).is_ok());
+        assert!(copying.run(&[], &f.to, false, &|_| {}).is_ok());
         assert_eq!(f.names(), ["a"]);
+    }
+
+    #[test]
+    fn moves_items_and_never_replaces() {
+        let f = folders();
+        fs::write(f.to.join("b"), "old").unwrap();
+        let go = AtomicBool::new(false);
+        let run = |names: &[&str], to: &Path, answer| {
+            copy_all(&f.items(names), to, true, "test", &go, &|_| answer, &|_| {})
+        };
+        let report = run(&["a", "b"], &f.to, Answer::Skip).unwrap();
+        let expected = Report {
+            copied: vec!["a".into()],
+            skipped: 1,
+            ..Report::default()
+        };
+        assert_eq!(report, expected);
+        assert!(!f.from.join("a").exists() && f.from.join("b").exists());
+        let report = run(&["b"], &f.to, Answer::KeepBoth).unwrap();
+        assert_eq!(report.copied, ["b 2"]);
+        assert_eq!(fs::read(f.to.join("b")).unwrap(), b"old");
+        assert_eq!(fs::read(f.to.join("b 2")).unwrap(), b"new b");
+        assert!(!f.from.join("b").exists());
+        // Moving within a folder would only rename the item, so refuse it before asking.
+        let same = run(&["c"], &f.from, Answer::KeepBoth);
+        assert_eq!(same, Err(AppError::SameFolder));
+        assert!(f.from.join("c").exists());
+    }
+
+    #[test]
+    fn finds_an_original_that_was_left() {
+        let f = folders();
+        let data = f.from.join("settings");
+        let (copying, _) = Copying::new(&data);
+        copying.run(&f.items(&["a"]), &f.to, true, &|_| {}).unwrap();
+        assert!(lock(&copying.unfinished).get().copies.is_empty());
+        let started = Started {
+            id: "1-2".into(),
+            folder: f.to.join("disk that is off"),
+            from: Some(f.from.clone()),
+        };
+        copying.change(|c| c.push(started.clone()));
+        let left = f.from.join(format!("{}0", original_prefix("1-2")));
+        fs::create_dir(&left).unwrap();
+        let (copying, _) = Copying::new(&data);
+        let found = copying.leftovers();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].original && found[0].path == left);
+        // Without the leftover, the record stays until the other disk is back.
+        fs::remove_dir(&left).unwrap();
+        assert_eq!(copying.leftovers(), []);
+        assert_eq!(lock(&copying.unfinished).get().copies, [started]);
+        copying.forget(&found);
+        assert!(lock(&copying.unfinished).get().copies.is_empty());
     }
 
     #[test]
@@ -577,13 +703,16 @@ mod tests {
         let f = folders();
         let data = f.from.join("settings");
         let (copying, _) = Copying::new(&data);
-        copying.run(&f.items(&["a"]), &f.to, &|_| {}).unwrap();
+        copying
+            .run(&f.items(&["a"]), &f.to, false, &|_| {})
+            .unwrap();
         assert!(lock(&copying.unfinished).get().copies.is_empty());
 
         // As if Foldr stopped during a copy.
         let started = |folder: &str| Started {
             id: "1-2".into(),
             folder: f.to.join(folder),
+            from: None,
         };
         copying.change(|c| c.extend([started(""), started("disk that is off")]));
         let left = f.to.join(format!("{}0", hidden_prefix("1-2")));
@@ -593,7 +722,7 @@ mod tests {
         let (copying, _) = Copying::new(&data);
         let found = copying.leftovers();
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].0, left);
+        assert_eq!(found[0].path, left);
         // Keeping it means Foldr doesn't ask again, but it still remembers the other disk.
         copying.forget(&found);
         let (copying, _) = Copying::new(&data);
@@ -620,7 +749,7 @@ mod tests {
                     thread::sleep(Duration::from_secs(1));
                 }
             };
-            let _ = copying.run(&[item(folder.join("from/a"))], &to, &wait);
+            let _ = copying.run(&[item(folder.join("from/a"))], &to, false, &wait);
             return;
         }
         let f = folders();
@@ -642,7 +771,7 @@ mod tests {
         let (copying, _) = Copying::new(&folder.join("settings"));
         let found = copying.leftovers();
         assert_eq!(found.len(), 1);
-        assert_eq!(Some(&found[0].0), hidden(&f.to).as_ref());
+        assert_eq!(Some(&found[0].path), hidden(&f.to).as_ref());
         assert_eq!(fs::read(f.from.join("a")).unwrap(), b"new a");
         assert!(!f.to.join("a").exists());
     }

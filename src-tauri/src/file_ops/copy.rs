@@ -3,8 +3,9 @@
 use super::{
     check_name,
     macos::{
-        attributes, clear_access_list, clone_file, copy_access_list, rename_without_replacing,
-        send_to_disk, set_attribute, set_flags, skip_cache, volume, Volume,
+        attributes, can_change_folder, can_delete, clear_access_list, clone_file, copy_access_list,
+        rename_without_replacing, send_to_disk, set_attribute, set_flags, skip_cache, volume,
+        Volume,
     },
 };
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     error::{explain, AppError, Result},
     registry::Identity,
 };
+use serde::Serialize;
 use std::{
     collections::BTreeSet,
     fs::{self, DirBuilder, File, FileTimes, Metadata, OpenOptions, Permissions},
@@ -30,12 +32,15 @@ const LOCKED: u32 = libc::UF_IMMUTABLE | libc::UF_APPEND;
 /// Flags that belong to the item. The disk manages others, such as the one for compressed files.
 const FLAGS: u32 = LOCKED | libc::UF_HIDDEN | libc::UF_NODUMP | libc::UF_OPAQUE;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Step {
     Copying,
     Checking,
     /// Everything is checked. The copy is about to get its final name.
     Publishing,
+    /// The copy is done, and the original is being removed. This step counts items, not bytes.
+    Removing,
 }
 
 /// Bytes finished in the current step.
@@ -54,7 +59,7 @@ pub struct Control<'a> {
 }
 
 impl Control<'_> {
-    fn check(&self) -> Result<()> {
+    pub(super) fn check(&self) -> Result<()> {
         if self.cancel.load(Ordering::Relaxed) {
             Err(AppError::Cancelled)
         } else {
@@ -100,17 +105,17 @@ impl From<AppError> for Stopped {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     File,
     Folder,
     Link,
 }
 
-struct Item {
+pub(super) struct Item {
     /// Path inside the copied item. It's empty for the item itself.
     path: PathBuf,
-    kind: Kind,
-    meta: Metadata,
+    pub(super) kind: Kind,
+    pub(super) meta: Metadata,
 }
 
 impl Item {
@@ -130,7 +135,7 @@ impl Item {
         self.path.as_os_str().is_empty()
     }
 
-    fn at(&self, top: &Path) -> PathBuf {
+    pub(super) fn at(&self, top: &Path) -> PathBuf {
         if self.is_top() {
             top.to_path_buf()
         } else {
@@ -156,7 +161,7 @@ fn writing(e: io::Error) -> AppError {
 }
 
 /// List an item and everything in it, with each folder before its contents. Links aren't followed.
-fn list(top: &Path, apple_format: bool, control: &Control) -> Result<Vec<Item>> {
+pub(super) fn list(top: &Path, apple_format: bool, control: &Control) -> Result<Vec<Item>> {
     let mut items = Vec::new();
     let mut waiting = vec![PathBuf::new()];
     while let Some(path) = waiting.pop() {
@@ -232,8 +237,6 @@ struct Job<'a> {
     total: u64,
     /// Files can share their data with the original.
     clones: bool,
-    /// Whether the copy is on a disk with a Mac format.
-    apple_format: bool,
     control: &'a Control<'a>,
 }
 
@@ -413,26 +416,34 @@ impl Job<'_> {
             Err(_) => lost.extend([Detail::Permissions, Detail::Flags]),
         }
     }
+}
 
-    /// The copy must have the same names, folders, sizes and links as the original.
-    fn check_structure(&self) -> Result<()> {
-        let copy = list(self.to, self.apple_format, self.control)?;
-        let same = copy.len() == self.items.len()
-            && copy.iter().zip(self.items).all(|(a, b)| {
-                a.path == b.path
-                    && a.kind == b.kind
-                    && a.size() == b.size()
-                    && (a.kind != Kind::Link
-                        || matches!(
-                            (fs::read_link(a.at(self.to)), fs::read_link(b.at(self.from))),
-                            (Ok(a), Ok(b)) if a == b
-                        ))
-            });
-        if same {
-            Ok(())
-        } else {
-            Err(AppError::CopyDiffers)
-        }
+/// The copy must have the same names, folders, sizes and links as the original.
+pub(super) fn check_structure(
+    items: &[Item],
+    from: &Path,
+    to: &Path,
+    apple_format: bool,
+    control: &Control,
+) -> Result<()> {
+    let copy = list(to, apple_format, control)?;
+    let same_link = |a: &Item, b: &Item| {
+        matches!(
+            (fs::read_link(a.at(to)), fs::read_link(b.at(from))),
+            (Ok(a), Ok(b)) if a == b
+        )
+    };
+    let same = copy.len() == items.len()
+        && copy.iter().zip(items).all(|(a, b)| {
+            a.path == b.path
+                && a.kind == b.kind
+                && a.size() == b.size()
+                && (a.kind != Kind::Link || same_link(a, b))
+        });
+    if same {
+        Ok(())
+    } else {
+        Err(AppError::CopyDiffers)
     }
 }
 
@@ -450,7 +461,7 @@ fn keep_attributes(from: &Path, to: &Path) -> io::Result<bool> {
     Ok(attributes(to)? == wanted)
 }
 
-fn unchanged(before: &[Item], now: &[Item]) -> bool {
+pub(super) fn unchanged(before: &[Item], now: &[Item]) -> bool {
     before.len() == now.len()
         && before.iter().zip(now).all(|(a, b)| {
             a.path == b.path
@@ -466,10 +477,10 @@ pub fn hidden_prefix(id: &str) -> String {
 }
 
 /// A name that no other copy uses. Creating the folder fails if it exists anyway.
-fn hidden_name(id: &str) -> String {
+pub(super) fn hidden_name(prefix: &str) -> String {
     static COUNT: AtomicU64 = AtomicU64::new(0);
     let count = COUNT.fetch_add(1, Ordering::Relaxed);
-    format!("{}{count}", hidden_prefix(id))
+    format!("{prefix}{count}")
 }
 
 /// Remove the hidden folder and the unfinished copy in it. Returns false if something is left.
@@ -525,24 +536,84 @@ pub fn copy(
     name: &str,
     control: &Control,
 ) -> std::result::Result<Copied, Stopped> {
+    let place = prepare(from, identity, folder, name)?;
+    make(place, identity, control, false).map(|made| made.copied)
+}
+
+/// Where an item is and where it goes.
+pub(super) struct Prepared {
+    pub from: PathBuf,
+    pub folder: PathBuf,
+    pub target: PathBuf,
+}
+
+/// Check everything that doesn't need the item to be read.
+pub(super) fn prepare(
+    from: &Path,
+    identity: Identity,
+    folder: &Path,
+    name: &str,
+) -> Result<Prepared> {
     check_name(name)?;
     let folder = existing_folder(folder)?;
     let (Some(parent), Some(old)) = (from.parent(), from.file_name()) else {
-        return Err(AppError::NotAllowed.into());
+        return Err(AppError::NotAllowed);
     };
-    let from = &existing_folder(parent)?.join(old);
-    identity.check(from).map_err(|e| gone(from, e))?;
+    let from = existing_folder(parent)?.join(old);
+    identity.check(&from).map_err(|e| gone(&from, e))?;
     let target = folder.join(name);
     if fs::symlink_metadata(&target).is_ok() {
-        return Err(AppError::NameTaken.into());
+        return Err(AppError::NameTaken);
     }
     // Compare the folders themselves, because one folder can have several paths.
     for above in folder.ancestors() {
         if identity.check(above).is_ok() {
-            return Err(AppError::IntoItself.into());
+            return Err(AppError::IntoItself);
         }
     }
-    let disk = can_copy_to(&folder)?;
+    Ok(Prepared {
+        from,
+        folder,
+        target,
+    })
+}
+
+/// Check that the original can be removed later. Find that out before copying anything.
+fn can_remove(from: &Path, items: &[Item]) -> Result<()> {
+    if items.iter().any(|i| i.meta.st_flags() & LOCKED != 0) {
+        return Err(AppError::NotAllowed);
+    }
+    let inside = items.iter().filter(|i| i.kind == Kind::Folder);
+    let parent = from.parent().map(Path::to_path_buf);
+    for folder in parent.into_iter().chain(inside.map(|i| i.at(from))) {
+        can_change_folder(&folder).map_err(AppError::from_change)?;
+    }
+    for item in items {
+        can_delete(&item.at(from)).map_err(AppError::from_change)?;
+    }
+    Ok(())
+}
+
+/// A finished copy, and what it was made from.
+pub(super) struct Made {
+    pub copied: Copied,
+    pub place: Prepared,
+    pub items: Vec<Item>,
+}
+
+/// Make the copy. If the original will be removed, the copy must also keep its tags and dates.
+pub(super) fn make(
+    place: Prepared,
+    identity: Identity,
+    control: &Control,
+    moving: bool,
+) -> std::result::Result<Made, Stopped> {
+    let Prepared {
+        from,
+        folder,
+        target,
+    } = &place;
+    let disk = can_copy_to(folder)?;
     let apple_format = volume(from.parent().unwrap_or(from))
         .map_err(AppError::from)?
         .apple_format;
@@ -550,7 +621,10 @@ pub fn copy(
     if items.iter().any(|i| i.meta.dev() != identity.dev) {
         return Err(AppError::DiskInside.into());
     }
-    let folder_identity = Identity::of(&fs::metadata(&folder).map_err(AppError::from)?);
+    if moving {
+        can_remove(from, &items)?;
+    }
+    let folder_identity = Identity::of(&fs::metadata(folder).map_err(AppError::from)?);
     let same_disk = folder_identity.dev == identity.dev;
     // Files with empty parts and compressed files use less space than their size.
     let needed: u64 = items
@@ -562,12 +636,12 @@ pub fn copy(
         return Err(AppError::DiskFull.into());
     }
 
-    let hidden_name = hidden_name(control.id);
+    let hidden_name = hidden_name(&hidden_prefix(control.id));
     let hidden = folder.join(&hidden_name);
     DirBuilder::new()
         .mode(0o700)
         .create(&hidden)
-        .map_err(|e| explain(&folder, AppError::from_change(e)))?;
+        .map_err(|e| explain(folder, AppError::from_change(e)))?;
     let hidden_identity = fs::symlink_metadata(&hidden).map(|m| Identity::of(&m));
     let made = hidden.join("item");
     let job = Job {
@@ -576,7 +650,6 @@ pub fn copy(
         items: &items,
         total: items.iter().map(Item::size).sum(),
         clones,
-        apple_format: disk.apple_format,
         control,
     };
     let mut lost = BTreeSet::new();
@@ -589,7 +662,10 @@ pub fn copy(
             control.check()?;
             job.copy_details(item, &mut lost);
         }
-        job.check_structure()?;
+        if moving && (lost.contains(&Detail::Attributes) || lost.contains(&Detail::Dates)) {
+            return Err(AppError::DetailsLost);
+        }
+        check_structure(&items, from, &made, disk.apple_format, control)?;
         if !unchanged(&items, &list(from, apple_format, control)?) {
             return Err(AppError::Changed);
         }
@@ -600,33 +676,38 @@ pub fn copy(
             .map_err(writing)?;
         job.report(Step::Publishing, job.total);
         control.check()?;
-        rename_without_replacing(&made, &target).map_err(AppError::from_change)
+        rename_without_replacing(&made, target).map_err(AppError::from_change)
     })();
 
     if let Err(error) = result {
         // If the disk is gone, the hidden folder may still be on it.
-        let connected = folder_identity.check(&folder).is_ok();
+        let connected = folder_identity.check(folder).is_ok();
         let clean = connected && hidden_identity.is_ok_and(|id| discard(&hidden, id));
         return Err(Stopped {
             error: if connected {
                 gone(from, error)
             } else {
-                explain(&folder, AppError::NotFound)
+                explain(folder, AppError::NotFound)
             },
             leftover: (!clean).then_some(hidden_name),
         });
     }
     if let Some(top) = items.first() {
-        job.finish(top, &target, &mut lost);
+        job.finish(top, target, &mut lost);
     }
-    Ok(Copied {
+    let copied = Copied {
         lost,
         leftover: fs::remove_dir(&hidden).is_err().then_some(hidden_name),
+    };
+    Ok(Made {
+        copied,
+        place,
+        items,
     })
 }
 
 /// If the original's disk isn't connected any more, say so.
-fn gone(from: &Path, error: AppError) -> AppError {
+pub(super) fn gone(from: &Path, error: AppError) -> AppError {
     if error == AppError::Cancelled {
         return error;
     }

@@ -52,6 +52,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
   notices: [],
   accessIntro: null,
   unfinished: [],
+  originals: [],
   ...more,
 })
 
@@ -456,12 +457,15 @@ describe('copying', () => {
     cancelled: false,
     detailsLost: false,
     leftover: false,
+    kept: [],
+    partlyRemoved: false,
+    aside: false,
     ...more,
   })
   /** Start a copy that waits, so the test can send news and finish it. */
   const waiting = () => {
     const copy = { news: (_: api.CopyEvent) => {}, finish: (_: api.CopyReport) => {} }
-    mock.copyEntries.mockImplementation((_ids, _place, onNews) => {
+    mock.copyEntries.mockImplementation((_ids, _place, _moving, onNews) => {
       copy.news = (event) => act(() => onNews(event))
       return new Promise((resolve) => {
         copy.finish = resolve
@@ -485,7 +489,7 @@ describe('copying', () => {
     fireEvent.click(left().getByRole('button', { name: 'Copy to Photos' }))
     await row(right(), /notes/)
     folders[4] = [entry(40, 'hill.jpg'), entry(41, 'lake.jpg')]
-    expect(mock.copyEntries).toHaveBeenCalledWith([21], photos.id, expect.any(Function))
+    expect(mock.copyEntries).toHaveBeenCalledWith([21], photos.id, false, expect.any(Function))
     await waitFor(() => expect(selected(right())).toEqual(['notes.txt']))
     expect(selected(left())).toEqual(['notes.txt'])
     expect(screen.getByRole('status').textContent).toContain('Copied 1 item to Photos.')
@@ -525,7 +529,7 @@ describe('copying', () => {
       name: 'notes.txt',
       item: 1,
       items: 3,
-      checking: false,
+      step: 'copying',
       done: 50,
       total: 200,
     })
@@ -560,6 +564,49 @@ describe('copying', () => {
       expect(text).toContain(part)
   })
 
+  const startMove = () => fireEvent.keyDown(list(left()), { key: 'M', metaKey: true, shiftKey: true })
+
+  it('moves the selection away and continues from the next item', async () => {
+    mock.copyEntries.mockResolvedValue(report({ copied: ['Work'] }))
+    await open()
+    fireEvent.click(await row(left(), /^Work/))
+    mock.listFolder.mockResolvedValue([entry(50, 'notes.txt')])
+    fireEvent.click(left().getByRole('button', { name: 'Move to Photos' }))
+    expect((await screen.findByText(/Moved/)).textContent).toContain('Moved 1 item to Photos.')
+    expect(mock.copyEntries).toHaveBeenCalledWith([20], photos.id, true, expect.any(Function))
+    expect(left().queryByRole('option', { name: /^Work/ })).toBeNull()
+    // The next item isn't selected, so pressing the keys again does nothing.
+    expect(selected(left())).toEqual([])
+    startMove()
+    expect(mock.copyEntries).toHaveBeenCalledTimes(1)
+  })
+
+  it('says when an original stayed in its place', async () => {
+    mock.copyEntries.mockResolvedValue(
+      report({
+        copied: ['notes.txt'],
+        kept: [{ name: 'notes.txt', error: { code: 'changed' } }],
+        partlyRemoved: true,
+        aside: true,
+      }),
+    )
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    startMove()
+    const text = (await screen.findByRole('alert')).textContent
+    for (const part of ['copied to Photos', 'original stayed', 'already removed', 'hidden folder'])
+      expect(text).toContain(part)
+    expect(text).not.toContain('Moved')
+    // It's still there, so it stays selected.
+    expect(selected(left())).toEqual(['notes.txt'])
+  })
+
+  it('asks about an original that is left after a move', async () => {
+    await open({ originals: ['/Users/me/Work'] })
+    expect(screen.getByRole('alert').textContent).toContain('/Users/me/Work')
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Keep' })).toBeTruthy()
+  })
+
   it('can’t copy into a folder that isn’t available', async () => {
     render(<App start={{ ...appStart(), panes: [appStart().panes[0], { place: missing, sort }] }} />)
     fireEvent.click(await row(left(), /notes/))
@@ -579,7 +626,7 @@ describe('copying', () => {
     expect(screen.getByRole('alert').textContent).toContain('/Volumes/USB')
     fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Move to Trash' }))
     expect(mock.clearUnfinished).toHaveBeenCalledWith(true)
-    await screen.findByText('The unfinished copy is in the Trash.')
+    await screen.findByText('What was left is in the Trash.')
   })
 })
 

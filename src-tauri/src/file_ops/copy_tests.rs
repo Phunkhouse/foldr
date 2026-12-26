@@ -30,7 +30,7 @@ fn stopped(error: AppError) -> Outcome {
     Err(error.into())
 }
 
-fn run(program: &str, args: &[&str], last: &Path) -> String {
+pub(super) fn run(program: &str, args: &[&str], last: &Path) -> String {
     let out = Command::new(program).args(args).arg(last).output().unwrap();
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{program} {args:?}: {error}");
@@ -64,13 +64,13 @@ fn copy_and(from: &Path, folder: &Path, step: Step, act: impl Fn(&AtomicBool)) -
 }
 
 /// Data without empty parts.
-fn data(size: usize) -> Vec<u8> {
+pub(super) fn data(size: usize) -> Vec<u8> {
     (0..size as u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8 | 1)
         .collect()
 }
 
-fn names(folder: &Path) -> Vec<String> {
+pub(super) fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<_> = fs::read_dir(folder)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -82,7 +82,7 @@ fn names(folder: &Path) -> Vec<String> {
 }
 
 /// Everything that must be the same in the copy, read without the code being tested.
-fn describe(top: &Path) -> Vec<String> {
+pub(super) fn describe(top: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut waiting = vec![top.to_path_buf()];
     while let Some(path) = waiting.pop() {
@@ -127,13 +127,13 @@ fn attributes(path: &Path) -> String {
     text
 }
 
-fn tag(path: &Path) {
+pub(super) fn tag(path: &Path) {
     let name = "com.apple.metadata:_kMDItemUserTags";
     run("xattr", &["-w", name, "test tag"], path);
 }
 
 /// A folder with everything a copy must keep.
-fn full_folder(top: &Path) {
+pub(super) fn full_folder(top: &Path) {
     let at = |name: &str| top.join(name);
     fs::create_dir_all(at("nested/deep")).unwrap();
     fs::create_dir(at("empty folder")).unwrap();
