@@ -50,9 +50,9 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `407d4b8`
+- Revision: `1278b44`
 - Working tree: clean
-- Result: passed, with 2 UI tests and 18 Rust tests
+- Result: passed, with 2 UI tests and 19 Rust tests
 - Speed: listing 20,500 generated items took about 75 ms in an unoptimized build on the owner's Mac.
 - Hosted CI: passed on PR 6 at `6d744f3`. Results for the current PR are on GitHub.
 - Not run: `pnpm app`, dragging the window, opening a real file in its default app, and browsing exFAT disks
