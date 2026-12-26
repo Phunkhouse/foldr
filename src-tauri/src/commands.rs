@@ -1,6 +1,7 @@
 //! Everything the UI can ask Rust to do. In stage 1, none of these commands changes the user's files.
 //! The only files they write are Foldr's own settings.
 use crate::{
+    access::{self, Access, AccessChoice, Intro},
     browse::{self, Entry, Place},
     error::{explain, AppError, Result},
     library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
@@ -118,6 +119,7 @@ pub struct Start {
     split: f64,
     panes: [PaneStart; 2],
     notices: Vec<Notice>,
+    access_intro: Option<Intro>,
 }
 
 /// Everything the UI needs to show the last session. A folder may be missing, and its pane explains why.
@@ -125,6 +127,11 @@ pub struct Start {
 pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
     let foldr = foldr.inner().clone();
     background(move || {
+        // This must run before Foldr opens any folders, so this screen appears before macOS's folder prompts.
+        let access = access::check(&foldr.home);
+        let access_intro = access::intro(access, foldr.library().access_choice());
+        // If this can't be saved, Foldr still works. The screen just may not know that access was on before.
+        let _ = foldr.library().note_access(access);
         let (pairs, prefs, active_pane, split, tabs) = {
             let lib = foldr.library();
             let s = lib.session();
@@ -147,6 +154,7 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
             split,
             panes,
             notices: foldr.notices.clone(),
+            access_intro,
         })
     })
     .await
@@ -354,13 +362,49 @@ pub async fn save_session(view: View, foldr: State<'_, Shared>) -> Result<()> {
     .await
 }
 
+#[tauri::command]
+pub async fn access_status(foldr: State<'_, Shared>) -> Result<Access> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let access = access::check(&foldr.home);
+        let _ = foldr.library().note_access(access);
+        Ok(access)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn open_access_settings<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    background(move || on_main(&app, platform::open_access_settings)).await
+}
+
+/// Show the running Foldr app in Finder, so the user can add it in System Settings.
+#[tauri::command]
+pub async fn show_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    background(move || {
+        let program = std::env::current_exe()?;
+        let bundle = program
+            .ancestors()
+            .find(|p| p.extension().is_some_and(|e| e == "app"));
+        let path = bundle.unwrap_or(&program).to_path_buf();
+        on_main(&app, move || platform::show_in_finder(&path))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn skip_access(foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || foldr.library().save_access(AccessChoice::Skipped)).await
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
     use crate::browse::Kind;
     use serde_json::{json, Value};
-    use std::fs;
+    use std::{fs, os::unix::fs::PermissionsExt};
     use tauri::{
         ipc::{CallbackFn, InvokeBody},
         test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
@@ -459,6 +503,10 @@ mod tests {
             "move_pair",
             "save_prefs",
             "save_session",
+            "access_status",
+            "open_access_settings",
+            "show_app",
+            "skip_access",
         ] {
             let error = call(&other, cmd, json!({})).unwrap_err().to_string();
             assert!(error.contains("not allowed"), "{cmd}: {error}");
@@ -528,6 +576,39 @@ mod tests {
             call(&main, "save_pair", bad).unwrap_err()["code"],
             "changed"
         );
+    }
+
+    #[test]
+    fn the_access_screen_appears_once_and_again_only_if_access_is_lost() {
+        let home = tempfile::tempdir().unwrap();
+        let trash = home.path().join(".Trash");
+        fs::create_dir(&trash).unwrap();
+        let allow = |on: bool| {
+            let mode = if on { 0o700 } else { 0o000 };
+            fs::set_permissions(&trash, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // Each check restarts Foldr.
+        let restart = || {
+            let app = app(home.path());
+            let main = window(&app, "main");
+            let intro = call(&main, "start", json!({})).unwrap()["accessIntro"].clone();
+            (app, main, intro)
+        };
+
+        allow(false);
+        let (_app, main, intro) = restart();
+        assert_eq!(intro, "first");
+        assert_eq!(call(&main, "access_status", json!({})).unwrap(), "off");
+        call(&main, "skip_access", json!({})).unwrap();
+        let (_app, main, intro) = restart();
+        assert_eq!(intro, Value::Null);
+
+        allow(true);
+        assert_eq!(call(&main, "access_status", json!({})).unwrap(), "on");
+        allow(false);
+        let (_app, _main, intro) = restart();
+        allow(true);
+        assert_eq!(intro, "lost");
     }
 
     #[test]

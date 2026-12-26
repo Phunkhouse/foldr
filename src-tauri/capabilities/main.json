@@ -17,6 +17,10 @@
     "allow-delete-pair",
     "allow-move-pair",
     "allow-save-prefs",
-    "allow-save-session"
+    "allow-save-session",
+    "allow-access-status",
+    "allow-open-access-settings",
+    "allow-show-app",
+    "allow-skip-access"
   ]
 }

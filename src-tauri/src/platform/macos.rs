@@ -1,5 +1,5 @@
 use objc2_app_kit::NSWorkspace;
-use objc2_foundation::{NSFileManager, NSString, NSURL};
+use objc2_foundation::{NSArray, NSFileManager, NSString, NSURL};
 use std::{
     ffi::{CStr, OsStr},
     fs::Metadata,
@@ -38,6 +38,26 @@ pub fn open_file(path: &Path) -> bool {
         return false;
     };
     NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&NSString::from_str(path)))
+}
+
+/// Open Full Disk Access in System Settings. Some macOS versions open Privacy & Security instead.
+/// This address never changes and never includes input from the UI. Call this on the main thread.
+pub fn open_access_settings() -> bool {
+    let address = NSString::from_str(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+    );
+    NSURL::URLWithString(&address).is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
+}
+
+/// Select an item in Finder. Call this on the main thread.
+pub fn show_in_finder(path: &Path) -> bool {
+    let Some(path) = path.to_str() else {
+        return false;
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    NSWorkspace::sharedWorkspace()
+        .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+    true
 }
 
 /// Local disks that Finder shows. This leaves out network drives and hidden system volumes.

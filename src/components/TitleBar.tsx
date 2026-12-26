@@ -1,5 +1,6 @@
-import { type FormEvent, useLayoutEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Language, Pair, Place, Prefs, Theme, Two } from '../api'
+import * as api from '../api'
 import { useTexts } from '../i18n'
 import { Icon, Logo } from './icons'
 import { Popover } from './Popover'
@@ -254,6 +255,45 @@ function SettingsPanel({ prefs, onPrefs }: { prefs: Prefs; onPrefs: (prefs: Pref
         />
         {t.showHidden}
       </label>
+      <FileAccess />
     </div>
+  )
+}
+
+function FileAccess() {
+  const t = useTexts()
+  const [access, setAccess] = useState<api.Access | null>(null)
+
+  useEffect(() => {
+    let current = true
+    const check = () =>
+      api.accessStatus().then(
+        (found) => current && setAccess(found),
+        () => current && setAccess('unknown'),
+      )
+    void check()
+    window.addEventListener('focus', check)
+    return () => {
+      current = false
+      window.removeEventListener('focus', check)
+    }
+  }, [])
+
+  return (
+    <fieldset>
+      <legend>{t.access.section}</legend>
+      <div className="line">
+        <p className="access-state" role="status">
+          {access && t.access.states[access]}
+        </p>
+        <button
+          type="button"
+          className="button"
+          onClick={() => api.openAccessSettings().catch(() => setAccess('unknown'))}
+        >
+          {t.access.openSettings}
+        </button>
+      </div>
+    </fieldset>
   )
 }

@@ -13,6 +13,10 @@ const COMMANDS: &[&str] = &[
     "move_pair",
     "save_prefs",
     "save_session",
+    "access_status",
+    "open_access_settings",
+    "show_app",
+    "skip_access",
 ];
 
 fn main() {

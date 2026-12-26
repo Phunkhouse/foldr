@@ -827,6 +827,75 @@ legend {
   rotate: 45deg;
 }
 
+.access {
+  display: grid;
+  height: 100%;
+  padding: 48px 32px 24px;
+  overflow: auto;
+  place-items: center;
+}
+
+.access-content {
+  max-width: 560px;
+  animation: appear var(--mid) var(--ease);
+}
+
+.access-content > svg {
+  width: 44px;
+  height: 40px;
+}
+
+.access h1 {
+  margin: 12px 0 6px;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.access p,
+.access ol {
+  margin: 0 0 12px;
+}
+
+.access ol {
+  padding-left: 20px;
+}
+
+.access li + li {
+  margin-top: 6px;
+}
+
+.access-risk {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--chrome);
+}
+
+.access-risk p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.access .access-message {
+  min-height: 2.8em;
+  margin: 10px 0 4px;
+}
+
+.access .actions {
+  justify-content: flex-start;
+}
+
+.button.quiet {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.line .access-state {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
 .fatal {
   display: grid;
   height: 100%;

@@ -1,5 +1,6 @@
 //! Saved pairs, preferences and the last session. Portable settings never contain paths.
 use crate::{
+    access::{Access, AccessChoice},
     browse::saved_path,
     error::{AppError, Result},
     store::{Notice, Store, Versioned},
@@ -67,6 +68,7 @@ pub struct Mapping {
 #[serde(rename_all = "camelCase", default)]
 pub struct Device {
     pub mappings: BTreeMap<String, Mapping>,
+    pub access: AccessChoice,
 }
 impl Versioned for Device {
     const VERSION: u32 = 1;
@@ -282,6 +284,28 @@ impl Library {
         self.settings.save(settings)
     }
 
+    pub fn access_choice(&self) -> AccessChoice {
+        self.device.get().access
+    }
+
+    pub fn save_access(&mut self, access: AccessChoice) -> Result<()> {
+        if self.access_choice() == access {
+            return Ok(());
+        }
+        self.device.save(Device {
+            access,
+            ..self.device.get().clone()
+        })
+    }
+
+    /// Remember when access is on, so Foldr can explain if it's turned off later.
+    pub fn note_access(&mut self, access: Access) -> Result<()> {
+        match access {
+            Access::On => self.save_access(AccessChoice::WasOn),
+            Access::Off | Access::Unknown => Ok(()),
+        }
+    }
+
     pub fn session(&self) -> &Session {
         self.session.get()
     }
@@ -391,6 +415,35 @@ mod tests {
             Err(AppError::SettingsLocked)
         );
         assert!(!dir.path().join("device.json").exists());
+    }
+
+    #[test]
+    fn remembers_access_on_this_mac_without_changing_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        // This device file was saved before Foldr kept the access choice.
+        fs::write(
+            dir.path().join("device.json"),
+            r#"{"version":1,"mappings":{"p":{"left":"/a","right":"/b"}}}"#,
+        )
+        .unwrap();
+        let (mut lib, notices) = Library::load(dir.path());
+        assert_eq!(
+            (notices.len(), lib.access_choice()),
+            (0, AccessChoice::Unset)
+        );
+        lib.save_access(AccessChoice::Skipped).unwrap();
+        lib.note_access(Access::Off).unwrap();
+        assert_eq!(lib.access_choice(), AccessChoice::Skipped);
+        lib.note_access(Access::On).unwrap();
+        lib.note_access(Access::Off).unwrap();
+
+        let (lib, _) = Library::load(dir.path());
+        assert_eq!(lib.access_choice(), AccessChoice::WasOn);
+        assert!(lib.pair_paths("p").is_ok());
+        assert!(
+            !dir.path().join("settings.json").exists(),
+            "the access choice must not be portable"
+        );
     }
 
     #[test]

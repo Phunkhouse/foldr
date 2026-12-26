@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client'
-import { App, applyPrefs } from './App'
+import { applyPrefs } from './App'
 import { start } from './api'
 import { keepBrowserMenuInTextFields } from './contextMenu'
 import { dictionaries } from './i18n'
+import { Root } from './Root'
 import './styles.css'
 
 keepBrowserMenuInTextFields()
@@ -13,7 +14,7 @@ if (container) {
   start().then(
     (data) => {
       applyPrefs(data.prefs)
-      root.render(<App start={data} />)
+      root.render(<Root start={data} />)
     },
     () => root.render(<p className="fatal">{dictionaries.en.startFailed}</p>),
   )

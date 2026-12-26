@@ -18,6 +18,8 @@ vi.mock('./api', async (original) => ({
   movePair: vi.fn(),
   savePrefs: vi.fn(),
   saveSession: vi.fn(),
+  accessStatus: vi.fn(),
+  openAccessSettings: vi.fn(),
   watchFolder: vi.fn(),
 }))
 const mock = vi.mocked(api)
@@ -41,6 +43,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
     { place: photos, sort },
   ],
   notices: [],
+  accessIntro: null,
   ...more,
 })
 
@@ -81,6 +84,8 @@ beforeEach(() => {
   mock.watchFolder.mockResolvedValue(undefined)
   mock.saveSession.mockResolvedValue(undefined)
   mock.savePrefs.mockResolvedValue(undefined)
+  mock.accessStatus.mockResolvedValue('off')
+  mock.openAccessSettings.mockResolvedValue(undefined)
 })
 afterEach(() => {
   cleanup()
@@ -315,6 +320,16 @@ describe('settings and session', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect((await screen.findByRole('alert')).textContent).toContain('didn’t save this change')
+  })
+
+  it('shows whether access is on and opens System Settings', async () => {
+    await open()
+    expect(mock.accessStatus).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Settings' }))
+    await panel.findByText('Full Disk Access is off.')
+    fireEvent.click(panel.getByRole('button', { name: 'Open System Settings' }))
+    expect(mock.openAccessSettings).toHaveBeenCalledTimes(1)
   })
 
   it('closes settings with Escape and returns focus', async () => {

@@ -77,5 +77,35 @@ export const cs: Dict = {
     locked: (file) =>
       `Soubor ${file} nelze bezpečně přečíst nebo pochází z novější verze Foldru. Foldr ho nepřepíše, takže se změny v něm neuloží.`,
   },
+  access: {
+    section: 'Přístup k souborům',
+    title: 'Povolte Foldru přístup jednou',
+    lead: 'Zapněte pro Foldr plný přístup k disku, aby se macOS nemusel ptát na každou chráněnou složku.',
+    lostTitle: 'Foldr znovu potřebuje přístup',
+    lostLead:
+      'Plný přístup k disku byl dříve zapnutý, ale teď se zdá být vypnutý. Může se to stát, když ho vypnete, nebo po aktualizaci.',
+    steps: [
+      'Klikněte na Otevřít Nastavení systému. Pokud je to potřeba, vyberte Plný přístup k disku.',
+      'Foldr v seznamu nejspíš ještě nebude. Klikněte pod seznamem na +, otevřete Aplikace a vyberte Foldr. Pokud už v seznamu je, zapněte ho. macOS může požádat o heslo.',
+      'Pokud vás o to macOS požádá, Foldr ukončete a znovu otevřete.',
+    ],
+    riskTitle: 'Foldr tím získá přístup k velkému množství dat',
+    risk: 'Patří sem data z aplikací Mail, Zprávy a Safari i zálohy Time Machine. macOS se nebude ptát, než Foldr tato data přečte nebo změní. Přístup můžete kdykoli vypnout.',
+    narrow:
+      'V systému macOS 27.3 nebo novějším možná budete moct místo toho vybrat jen určité složky. Foldr pak může dál ukazovat, že je plný přístup k disku vypnutý.',
+    openSettings: 'Otevřít Nastavení systému',
+    showApp: 'Zobrazit Foldr ve Finderu',
+    check: 'Zkontrolovat znovu',
+    notNow: 'Teď ne',
+    stillOff:
+      'Plný přístup k disku se stále zdá být vypnutý. Pokud jste ho právě zapnuli, Foldr ukončete a znovu otevřete.',
+    unknown:
+      'Foldr nedokáže zjistit, zda je plný přístup k disku zapnutý. Pokračovat můžete tlačítkem Teď ne.',
+    states: {
+      on: 'Plný přístup k disku je zapnutý.',
+      off: 'Plný přístup k disku je vypnutý.',
+      unknown: 'Foldr nedokáže zjistit, zda je plný přístup k disku zapnutý.',
+    },
+  },
   startFailed: 'Foldr se nepodařilo spustit. Ukončete ho a znovu otevřete.',
 }
