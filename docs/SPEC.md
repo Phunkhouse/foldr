@@ -5,7 +5,7 @@
 
 This file is the only source for Foldr's requirements. It replaces `docs/DISCOVERY.md`, which is still in Git history, and keeps the same IDs.
 
-- **Decided** (owner, 2026-11-29): D-01–D-10.
+- **Decided** (owner, 2026-11-29): D-01–D-11.
 - **Confirmed requirements** (owner, 2026-11-29): R1–R13, R16–R17, AC-01–AC-13 and NFR-01–NFR-12. Text that says "evaluate" or "validate" describes work still to do, not a confirmed choice.
 - **Technical decisions** (owner, 2026-11-29): T-01 and the Mac approach for T-05 are covered by [decision 0002](decisions/0002-build-the-mac-app-with-tauri.md). T-05 still needs testing in the app.
 - **Proposal or open question:** T-02–T-04, and everything else in [the technical review](TECHNICAL_REVIEW.md) that the owner hasn't approved.
@@ -42,6 +42,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-08 | When sync is added, each person uses their own cloud storage, such as iCloud Drive or Google Drive. Sync must not rely on infrastructure run by the owner, so Foldr could be shared with a friend later. This replaces the dedicated backend. It does not change the current personal-use scope in D-05. |
 | D-09 | Add sorting by name, size and modified date (AC-02), and copy and paste with Finder (AC-13), to the MVP. Keep Quick Look and network drives out. |
 | D-10 | Accept the exFAT limits for the MVP because exFAT doesn't support the safe rename Foldr uses. Foldr must refuse to rename items on exFAT, move items to or from it, or copy items onto it. It must explain why before changing anything. Copying from exFAT and browsing it must be tested before they are supported. |
+| D-11 | Before opening any folders, offer to set up Full Disk Access once, so macOS doesn't ask about each folder. The user turns it on in System Settings. Explain what it includes, and let the user skip it and still use Foldr. Sign installed versions with the same free local certificate. See [decision 0004](decisions/0004-general-file-access-and-local-signing.md). |
 
 ### Outside the MVP
 
@@ -272,7 +273,9 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 
 - Proof-of-concept file-safety tests passed on APFS. VoiceOver and the other gaps in the [results](POC_RESULTS.md#known-gaps) remain untested.
 - exFAT has the limits in D-10.
-- With ad-hoc signing, changing the code made macOS ask for Downloads access again. This may also happen with other protected folders. Copy and paste with Finder wasn't part of the proof of concept.
+- With ad-hoc signing, changing the code made macOS ask for Downloads access again. Installed versions now use a local certificate (D-11), but whether access stays on after an update hasn't been tested (O-11).
+- Full Disk Access covers more than the user's regular files. Foldr's file safety rules matter even more when it is on.
+- Copy and paste with Finder wasn't part of the proof of concept.
 - No cloud provider or Windows behavior has been tested.
 
 ## Planning and open questions

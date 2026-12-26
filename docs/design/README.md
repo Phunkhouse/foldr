@@ -11,6 +11,7 @@ Decided by the owner on 2026-11-29:
 - Dragging between panes copies by default, and a modifier key moves instead. Show the action and destination before drop (D-04).
 - Let people sort by name, size and modified date (D-09).
 - Use English by default, with Czech as an option in settings (D-07).
+- Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).
 
 ## Visual system

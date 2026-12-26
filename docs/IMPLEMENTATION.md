@@ -37,7 +37,7 @@ Proposed for the MVP. Prepare for later releases without building Windows featur
 
 **Confirmed with the proof-of-concept app (2026-11-29).** Each app version built from different code had a new ad-hoc signature identity. macOS asked for Downloads access for the first build and again after the code change. Running the same build again didn't cause another prompt. Other protected folders weren't tested.
 
-**Proposal.** Accept these prompts for personal use. If they become annoying, separately approve a test of an Apple development signing identity. It would need an Apple account, and whether it prevents repeat prompts is untested. Don't ask for Full Disk Access to avoid prompts.
+**Decided (2026-11-29).** The owner asked to give access once. Foldr offers Full Disk Access setup before opening folders, and installed versions use a local certificate (D-11). See [decision 0004](decisions/0004-general-file-access-and-local-signing.md). Access still needs to be checked after an update (O-11). This replaces the earlier plan to accept the prompts and avoid Full Disk Access.
 
 ## Platform validation matrix
 
