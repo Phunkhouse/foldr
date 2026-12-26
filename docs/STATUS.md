@@ -13,7 +13,8 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 - `main` has the project setup, a basic window, Standard CI and the Claude review workflow (PRs 1–4, merged). It has no file browsing yet.
 - The repository is public under PolyForm Strict ([decision 0003](decisions/0003-publish-the-source-under-polyform-strict.md)).
 - The `protect-main` ruleset has been active since 2026-11-29. It requires a PR and passing `web`, `rust` and `check` jobs, allows only squash merges, and blocks force pushes and deleting `main`.
-- The current PR fixes gaps found when Foldr was compared with the starter pack's MVP profile on 2026-12-26.
+- Claude review works. `@claude review` was tested on PR 5 on 2026-12-26 and replied in under a minute. FLD-2 is waiting for the owner to mark it Done.
+- PR 5 fixes gaps found when Foldr was compared with the starter pack's MVP profile on 2026-12-26.
 - A complete stage 1 version is on the local branch `feat/stage-1-browsing`. **Never push it**, because its commits include a personal email. Use it only as a source for the smaller PRs. Its `docs/STATUS.md` and `docs/assumptions.md` list its open checks. Its decision 0003, about file access and signing, needs the next free number when it is brought over.
 - `backup/main-before-noreply` is a local backup of `main` from before its commits were changed to the GitHub noreply email. **Never push it.**
 
@@ -29,7 +30,7 @@ Open one at a time. Group changes that make sense to review together. Size is on
 
 ## Next step
 
-Test `@claude review` on the current PR (FLD-2). After the owner merges it, start FLD-3 unless the owner names another task.
+After the owner merges the current PR, start FLD-3 unless the owner names another task.
 
 ## Blockers and open questions
 
