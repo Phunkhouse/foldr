@@ -1,0 +1,65 @@
+name: Retry Mac job
+
+# GitHub sometimes has no free Mac. The `rust` job then waits about 15 minutes, never starts, and CI
+# fails. This starts it again. A `rust` job that did start is never retried, so a real failure stays
+# visible.
+#
+# It runs by itself after CI, up to MAX_ATTEMPTS. To try again at any time, without that limit, open
+# Actions > Retry Mac job > Run workflow.
+#
+# This workflow can restart jobs, so it must never check out or run code from a pull request.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: mac-retry
+
+jobs:
+  retry:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Restart Mac jobs that never started
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MAX_ATTEMPTS: 8
+        run: |
+          set -euo pipefail
+          # Only the newest commit of open pull requests from this repository, not from forks.
+          prs=$(gh pr list --limit 100 --json number,headRefOid,isCrossRepository \
+            --jq '.[] | select(.isCrossRepository | not) | "\(.number) \(.headRefOid)"')
+          while read -r pr sha; do
+            [ -n "$pr" ] || continue
+            run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=1" \
+              --jq '.workflow_runs[0] // empty | "\(.id) \(.run_attempt) \(.conclusion)"')
+            read -r id attempt conclusion <<< "$run" || true
+            if [ "${conclusion:-}" != failure ]; then
+              echo "PR $pr: CI hasn't failed"
+              continue
+            fi
+            # No runner took `rust`, and nothing else failed except `check`, which needs it.
+            waiting=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" --jq '
+              (.jobs | any(.name == "rust" and .conclusion == "cancelled"
+                and (.runner_id // 0) == 0 and (.steps | length) == 0))
+              and (.jobs | all(.name == "rust" or .name == "check"
+                or .conclusion == "success" or .conclusion == "skipped"))')
+            if [ "$waiting" != true ]; then
+              echo "PR $pr: CI failed for another reason"
+            elif [ "$MANUAL" != true ] && [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::PR $pr: no free Mac after $attempt attempts. Use Run workflow to try again."
+            else
+              echo "PR $pr: no Mac was free in attempt $attempt, trying again"
+              gh run rerun "$id" --failed
+            fi
+          done <<< "$prs"
