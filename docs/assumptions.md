@@ -20,6 +20,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | C-10 | Two test files with different code had the same identity when signed with the local certificate. The second matched the first one's identity requirement. This doesn't prove that macOS keeps file access after an update. | Signing test, 2026-11-29 | D-11 |
 | C-11 | Foldr wasn't in the owner's Full Disk Access list. The screen now tells the user to click + and choose Foldr. | Owner's screenshot, 2026-11-29 | D-11 |
 | C-12 | The Trash check found access off before the owner turned it on, and on afterwards. After following the setup steps, the owner said it worked. | Owner, screenshot and Foldr's saved state, 2026-11-29 | D-11 |
+| C-13 | Full Disk Access stayed on after a Foldr update with changed code, signed with the same local certificate. This was one update on one macOS version. It was O-11. | Owner's screenshot of Settings after installing `4971450`, 2026-12-26 | D-11 |
 
 ## Open
 
@@ -32,7 +33,6 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | O-07 | Foldr can replace ForkLift without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |
 | O-09 | Foldr and Finder can copy and paste files with each other through the macOS clipboard. Rust can read and validate paths copied from Finder only when the user pastes. | D-09, AC-13 | Small test with generated files before building this feature |
 | O-10 | The settings panel closing during automated clicks was probably caused by the testing tool, not Foldr. It stayed open when the owner clicked it. The recorded input couldn't be read, so this isn't proven. | Stage 1 UI | Owner's stage 1 check |
-| O-11 | Full Disk Access stays on after a Foldr update signed with the same local certificate. | D-11 | Install the next version with a code change, then check access **without changing the setting**. The first attempt on 2026-11-29 doesn't count because the owner removed access and added it again. |
 
 ## Disproved
 
