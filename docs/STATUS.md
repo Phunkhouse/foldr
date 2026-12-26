@@ -44,7 +44,7 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `f76a39e`
+- Revision: `02eb72f`
 - Working tree: clean
 - Result: passed, with 58 UI tests and 52 Rust tests. They cover 500 races for the same name, letter case and accents, locked items, and temporary exFAT, read-only and case-sensitive disks.
 - Rename and new folder: seen in a browser with made-up files, in both languages and themes. **Not tried by hand in the real app yet**, because the test window was on another Space.
