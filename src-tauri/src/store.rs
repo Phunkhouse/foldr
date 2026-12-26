@@ -1,4 +1,4 @@
-//! Safe saving for Foldr's own settings. This is the only module that may write files.
+//! Safe saving for Foldr's own settings. Only this module and `file_ops` may change files.
 #![allow(clippy::disallowed_methods)]
 
 use crate::error::{AppError, Result};
