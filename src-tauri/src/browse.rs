@@ -1,0 +1,305 @@
+//! Read-only browsing: folder contents, locations and paths typed by the user.
+use crate::{
+    error::{explain, AppError, Result},
+    platform,
+    registry::{Identity, Registry},
+};
+use serde::Serialize;
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Folder,
+    /// A folder that Finder treats as a single file, such as an app.
+    Package,
+    File,
+}
+
+#[derive(Debug)]
+pub struct Found {
+    pub name: OsString,
+    pub path: PathBuf,
+    pub identity: Identity,
+    pub kind: Kind,
+    pub link: bool,
+    pub hidden: bool,
+    pub size: Option<u64>,
+    pub modified: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: u64,
+    pub name: String,
+    pub kind: Kind,
+    pub link: bool,
+    pub hidden: bool,
+    pub size: Option<u64>,
+    pub modified: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Crumb {
+    pub id: u64,
+    pub name: String,
+}
+
+/// A location shown in a pane. The path is only for display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Place {
+    pub id: u64,
+    pub name: String,
+    pub path: String,
+    /// From the disk to this folder.
+    pub crumbs: Vec<Crumb>,
+}
+
+pub fn read_folder(path: &Path) -> Result<Vec<Found>> {
+    let fail = |e| explain(path, AppError::from(e));
+    let mut found = Vec::new();
+    for item in fs::read_dir(path).map_err(fail)? {
+        let item = item.map_err(fail)?;
+        // An item can disappear while its folder is being read, so skip it.
+        let Ok(meta) = item.metadata() else { continue };
+        let (name, path) = (item.file_name(), item.path());
+        let link = meta.is_symlink();
+        // Show a link as a folder if it leads to one. A broken link is shown as a file.
+        let folder = if link {
+            fs::metadata(&path).is_ok_and(|m| m.is_dir())
+        } else {
+            meta.is_dir()
+        };
+        let kind = match folder {
+            true if platform::is_package(&path) => Kind::Package,
+            true => Kind::Folder,
+            false => Kind::File,
+        };
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| match t.duration_since(UNIX_EPOCH) {
+                Ok(d) => i64::try_from(d.as_millis()).ok(),
+                Err(e) => i64::try_from(e.duration().as_millis()).ok().map(|ms| -ms),
+            });
+        found.push(Found {
+            hidden: platform::is_hidden(&name, &meta),
+            identity: Identity::of(&meta),
+            size: (kind == Kind::File).then_some(meta.len()),
+            name,
+            path,
+            kind,
+            link,
+            modified,
+        });
+    }
+    Ok(found)
+}
+
+/// Give listed items temporary IDs for one pane.
+pub fn register(registry: &Registry, slot: u8, found: Vec<Found>) -> Vec<Entry> {
+    let ids = registry.replace_entries(slot, found.iter().map(|f| (f.path.clone(), f.identity)));
+    found
+        .into_iter()
+        .zip(ids)
+        .map(|(f, id)| Entry {
+            id,
+            name: f.name.to_string_lossy().into_owned(),
+            kind: f.kind,
+            link: f.link,
+            hidden: f.hidden,
+            size: f.size,
+            modified: f.modified,
+        })
+        .collect()
+}
+
+/// Describe a location even if it isn't available right now.
+pub fn describe(registry: &Registry, volumes: &[PathBuf], path: &Path) -> Place {
+    let root = Path::new("/");
+    let volume = volumes
+        .iter()
+        .filter(|v| path.starts_with(v))
+        .max_by_key(|v| v.components().count())
+        .map_or(root, PathBuf::as_path);
+    let name = |p: &Path| {
+        let plain = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        if p == volume {
+            platform::display_name(p)
+                .or(plain)
+                .unwrap_or_else(|| "/".into())
+        } else {
+            plain.unwrap_or_else(|| "/".into())
+        }
+    };
+    let mut crumbs: Vec<Crumb> = path
+        .ancestors()
+        .take_while(|p| p.starts_with(volume))
+        .map(|p| Crumb {
+            id: registry.place(p),
+            name: name(p),
+        })
+        .collect();
+    crumbs.reverse();
+    Place {
+        id: registry.place(path),
+        name: name(path),
+        path: path.to_string_lossy().into_owned(),
+        crumbs,
+    }
+}
+
+/// Check a path typed by the user and return the real folder it leads to.
+pub fn typed_path(text: &str, home: &Path) -> Result<PathBuf> {
+    let text = text.trim();
+    let path = match text.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) if rest.starts_with('/') => home.join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(text),
+    };
+    if !path.is_absolute() || text.contains('\0') {
+        return Err(AppError::InvalidPath);
+    }
+    existing_folder(&path)
+}
+
+/// Follow any links to a real folder.
+pub fn existing_folder(path: &Path) -> Result<PathBuf> {
+    let real = fs::canonicalize(path).map_err(|e| explain(path, e.into()))?;
+    if fs::metadata(&real)
+        .map_err(|e| explain(&real, e.into()))?
+        .is_dir()
+    {
+        Ok(real)
+    } else {
+        Err(AppError::NotFolder)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    fn find<'a>(found: &'a [Found], name: &str) -> &'a Found {
+        found
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("{name} is missing"))
+    }
+
+    #[test]
+    fn lists_files_folders_links_and_hidden_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        fs::write(p.join("file.txt"), "hello").unwrap();
+        fs::write(p.join(".secret"), "").unwrap();
+        fs::create_dir(p.join("folder")).unwrap();
+        fs::create_dir(p.join("Tool.app")).unwrap();
+        symlink(p.join("folder"), p.join("to-folder")).unwrap();
+        symlink("/no/such/place", p.join("broken")).unwrap();
+
+        let found = read_folder(p).unwrap();
+        assert_eq!(found.len(), 6);
+        let file = find(&found, "file.txt");
+        assert_eq!(
+            (file.kind, file.size, file.hidden, file.link),
+            (Kind::File, Some(5), false, false)
+        );
+        assert!(file.modified.is_some_and(|ms| ms > 1_600_000_000_000));
+        assert!(find(&found, ".secret").hidden);
+        assert_eq!(
+            (find(&found, "folder").kind, find(&found, "folder").size),
+            (Kind::Folder, None)
+        );
+        assert_eq!(find(&found, "Tool.app").kind, Kind::Package);
+        assert_eq!(
+            (
+                find(&found, "to-folder").kind,
+                find(&found, "to-folder").link
+            ),
+            (Kind::Folder, true)
+        );
+        assert_eq!(
+            (find(&found, "broken").kind, find(&found, "broken").link),
+            (Kind::File, true)
+        );
+    }
+
+    #[test]
+    fn explains_why_a_folder_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, locked) = (dir.path().join("file"), dir.path().join("locked"));
+        fs::write(&file, "").unwrap();
+        fs::create_dir(&locked).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        let denied = read_folder(&locked).map(|_| ());
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+
+        assert_eq!(denied, Err(AppError::NoAccess));
+        assert_eq!(read_folder(&file).map(|_| ()), Err(AppError::NotFolder));
+        assert_eq!(
+            read_folder(&dir.path().join("missing")).map(|_| ()),
+            Err(AppError::NotFound)
+        );
+        let off = read_folder(Path::new("/Volumes/No Such Disk 42/x")).map(|_| ());
+        assert_eq!(off, Err(AppError::DiskOff("No Such Disk 42".into())));
+    }
+
+    #[test]
+    fn checks_typed_paths() {
+        let home = tempfile::tempdir().unwrap();
+        let real_home = fs::canonicalize(home.path()).unwrap();
+        fs::create_dir(home.path().join("Work")).unwrap();
+        fs::write(home.path().join("file"), "").unwrap();
+        symlink(home.path().join("Work"), home.path().join("link")).unwrap();
+
+        assert_eq!(typed_path("  ~ ", home.path()), Ok(real_home.clone()));
+        assert_eq!(
+            typed_path("~/Work/", home.path()),
+            Ok(real_home.join("Work"))
+        );
+        assert_eq!(
+            typed_path("~/Work/../Work", home.path()),
+            Ok(real_home.join("Work"))
+        );
+        assert_eq!(
+            typed_path("~/link", home.path()),
+            Ok(real_home.join("Work"))
+        );
+        assert_eq!(typed_path("~/file", home.path()), Err(AppError::NotFolder));
+        assert_eq!(typed_path("~/none", home.path()), Err(AppError::NotFound));
+        for bad in ["", "Work", "./Work", "~other/Work", "/tmp\0/x"] {
+            assert_eq!(
+                typed_path(bad, home.path()),
+                Err(AppError::InvalidPath),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn describes_places_from_their_disk() {
+        let registry = Registry::default();
+        let volumes = [PathBuf::from("/"), PathBuf::from("/Volumes/USB")];
+        let names = |p: &Place| p.crumbs.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+
+        let usb = describe(&registry, &volumes, Path::new("/Volumes/USB/Photos"));
+        assert_eq!((usb.crumbs.len(), usb.name.as_str()), (2, "Photos"));
+        assert_eq!(usb.crumbs[1].id, usb.id);
+        // This isn't on the USB disk, even though the names start the same way.
+        let other = describe(&registry, &volumes, Path::new("/Volumes/USB 2/Photos"));
+        assert_eq!(names(&other)[1..], ["Volumes", "USB 2", "Photos"]);
+        assert_eq!(
+            describe(&registry, &volumes, Path::new("/")).crumbs.len(),
+            1
+        );
+    }
+}

@@ -1,5 +1,11 @@
 /// Every command must be listed here. A command then works only if a capability allows it.
-const COMMANDS: &[&str] = &[];
+const COMMANDS: &[&str] = &[
+    "list_folder",
+    "open_entry",
+    "go_to_path",
+    "list_volumes",
+    "watch_folder",
+];
 
 fn main() {
     tauri_build::try_build(

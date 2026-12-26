@@ -1,6 +1,14 @@
 {
   "identifier": "main",
-  "description": "Only the main window may be moved or zoomed by its title bar. It has no file or shell access.",
+  "description": "Only the main window may use Foldr's commands and move the window by its title bar.",
   "windows": ["main"],
-  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-list-folder",
+    "allow-open-entry",
+    "allow-go-to-path",
+    "allow-list-volumes",
+    "allow-watch-folder"
+  ]
 }

@@ -11,7 +11,19 @@ name = "foldr_lib"
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
+libc = "=0.2.191"
+notify = "=9.0.0"
+serde = { version = "=1.0.229", features = ["derive"] }
 tauri = { version = "=2.12.7", features = [] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = "=0.3.2"
+objc2-foundation = "=0.3.2"
+
+[dev-dependencies]
+serde_json = "=1.0.154"
+tauri = { version = "=2.12.7", features = ["test"] }
+tempfile = "=3.27.0"
 
 [lints.clippy]
 disallowed_methods = "deny"
