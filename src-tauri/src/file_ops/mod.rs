@@ -1,8 +1,16 @@
 //! The only code that may change the user's files. Nothing here replaces an existing item.
 #![allow(clippy::disallowed_methods)]
 
+// Copying isn't in the app yet, so only tests use it. Remove this when a command does.
+#[cfg_attr(not(test), allow(dead_code))]
+mod copy;
+#[cfg(test)]
+mod copy_tests;
 #[cfg(target_os = "macos")]
+#[cfg_attr(not(test), allow(dead_code))]
 mod macos;
+#[cfg(test)]
+mod test_disk;
 #[cfg(target_os = "macos")]
 use macos::{move_to_trash, rename_without_replacing};
 
@@ -74,7 +82,7 @@ pub fn trash(path: &Path, identity: Identity) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{test_disk::Disk, *};
     use std::{
         ffi::OsString,
         os::unix::fs::{symlink, MetadataExt, PermissionsExt},
@@ -260,64 +268,6 @@ mod tests {
             [Err(AppError::NotAllowed), Err(AppError::NotAllowed)]
         );
         assert_eq!(names(dir.path()), ["locked"]);
-    }
-
-    /// A small temporary disk. It's hidden from Finder and removed at the end.
-    struct Disk {
-        dir: tempfile::TempDir,
-    }
-
-    impl Disk {
-        fn new(kind: &str) -> Self {
-            let dir = tempfile::tempdir().unwrap();
-            fs::create_dir(dir.path().join("disk")).unwrap();
-            let disk = Self { dir };
-            let image = disk.image();
-            disk.run(
-                &["create", "-size", "20m", "-fs", kind, "-volname", "Test"],
-                &image,
-            );
-            disk.attach(&[]);
-            disk
-        }
-
-        fn image(&self) -> PathBuf {
-            self.dir.path().join("test.dmg")
-        }
-
-        fn path(&self) -> PathBuf {
-            self.dir.path().join("disk")
-        }
-
-        fn run(&self, args: &[&str], last: &Path) {
-            let out = Command::new("hdiutil").args(args).arg(last).output();
-            let out = out.unwrap();
-            assert!(
-                out.status.success(),
-                "{}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-        }
-
-        fn attach(&self, more: &[&str]) {
-            let path = self.path();
-            let mut args = vec!["attach", "-nobrowse", "-mountpoint", path.to_str().unwrap()];
-            args.extend(more);
-            self.run(&args, &self.image());
-        }
-
-        fn detach(&self) {
-            self.run(&["detach", "-force"], &self.path());
-        }
-    }
-
-    impl Drop for Disk {
-        fn drop(&mut self) {
-            let _ = Command::new("hdiutil")
-                .args(["detach", "-force"])
-                .arg(self.path())
-                .output();
-        }
     }
 
     #[test]

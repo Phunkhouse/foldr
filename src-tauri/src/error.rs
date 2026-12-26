@@ -32,6 +32,20 @@ pub enum AppError {
     TrashFailed,
     /// The item isn't in its folder, but macOS didn't confirm that it's in the Trash.
     WhereUnknown,
+    Cancelled,
+    DiskFull,
+    /// A folder can't be copied into itself or a folder inside it.
+    IntoItself,
+    /// The item is or contains something that isn't a file, folder or link, such as a socket.
+    SpecialItem,
+    /// Another disk is connected inside the folder.
+    DiskInside,
+    /// The disk can't take a copy without a risk of replacing another item.
+    CopyUnsupported,
+    /// Two names in the folder are the same name on the other disk, such as `a` and `A`.
+    NamesClash,
+    /// The copy isn't the same as the original.
+    CopyDiffers,
     /// Foldr can't save this path because it isn't valid Unicode.
     PathNotSupported,
     /// Foldr's settings couldn't be saved.
@@ -64,6 +78,7 @@ impl AppError {
             Some(libc::EPERM | libc::EACCES) => Self::NotAllowed,
             Some(libc::EROFS) => Self::ReadOnly,
             Some(libc::ENOTSUP) => Self::RenameUnsupported,
+            Some(libc::ENOSPC | libc::EDQUOT) => Self::DiskFull,
             // A folder in the path was replaced with a link.
             Some(libc::ELOOP) => Self::Changed,
             _ => e.into(),
