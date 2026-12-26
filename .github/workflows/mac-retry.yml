@@ -5,7 +5,9 @@ name: Retry Mac job
 # visible.
 #
 # It runs by itself after CI, up to MAX_ATTEMPTS. To try again at any time, without that limit, open
-# Actions > Retry Mac job > Run workflow.
+# Actions > Retry Mac job > Run workflow. That also restarts a `rust` job that is still waiting:
+# on 2026-12-26, waiting jobs got a Mac only when they started or 5 or 10 minutes later, so a new
+# start can find a free Mac sooner.
 #
 # This workflow can restart jobs, so it must never check out or run code from a pull request.
 
@@ -44,6 +46,26 @@ jobs:
             run=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=1" \
               --jq '.workflow_runs[0] // empty | "\(.id) \(.run_attempt) \(.conclusion)"')
             read -r id attempt conclusion <<< "$run" || true
+            if [ "$MANUAL" = true ] && [ "${conclusion:-}" = null ]; then
+              # Everything else must be done, so that only `rust` is restarted.
+              queued=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs" --jq '
+                (.jobs | any(.name == "rust" and .status == "queued" and (.runner_id // 0) == 0))
+                and (.jobs | all(.name == "rust" or .name == "check"
+                  or .conclusion == "success" or .conclusion == "skipped"))')
+              if [ "$queued" != true ]; then
+                echo "PR $pr: CI is running and isn't waiting for a Mac"
+                continue
+              fi
+              echo "PR $pr: still waiting for a Mac, starting again"
+              gh run cancel "$id"
+              for _ in $(seq 30); do
+                state=$(gh api "repos/$GH_REPO/actions/runs/$id" --jq .status)
+                [ "$state" != completed ] || break
+                sleep 4
+              done
+              gh run rerun "$id" --failed
+              continue
+            fi
             if [ "${conclusion:-}" != failure ]; then
               echo "PR $pr: CI hasn't failed"
               continue
