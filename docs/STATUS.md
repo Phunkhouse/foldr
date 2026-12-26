@@ -10,11 +10,12 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 
 ## State
 
-- `main` has the project setup, a basic window, Standard CI and the Claude review workflow (PRs 1–4, merged). It has no file browsing yet.
+- `main` has the project setup, a basic window, Standard CI and the Claude review workflow (PRs 1–5, merged). It has no file browsing yet.
 - The repository is public under PolyForm Strict ([decision 0003](decisions/0003-publish-the-source-under-polyform-strict.md)).
 - The `protect-main` ruleset has been active since 2026-11-29. It requires a PR and passing `web`, `rust` and `check` jobs, allows only squash merges, and blocks force pushes and deleting `main`.
 - Claude review works. `@claude review` was tested on PR 5 on 2026-12-26 and replied in under a minute. FLD-2 is waiting for the owner to mark it Done.
-- PR 5 fixes gaps found when Foldr was compared with the starter pack's MVP profile on 2026-12-26.
+- The current PR lets documentation-only changes skip the `web` and `rust` CI jobs, as the owner asked on 2026-12-26.
+- On 2026-12-26 the owner turned on secret scanning and push protection, subscribed to the Foldr project in Vikunja, and confirmed that December's Actions usage was billed at $0.
 - A complete stage 1 version is on the local branch `feat/stage-1-browsing`. **Never push it**, because its commits include a personal email. Use it only as a source for the smaller PRs. Its `docs/STATUS.md` and `docs/assumptions.md` list its open checks. Its decision 0003, about file access and signing, needs the next free number when it is brought over.
 - `backup/main-before-noreply` is a local backup of `main` from before its commits were changed to the GitHub noreply email. **Never push it.**
 
@@ -36,14 +37,12 @@ After the owner merges the current PR, start FLD-3 unless the owner names anothe
 
 Owner actions, not confirmed yet:
 
-- **Vikunja:** subscribe to the Foldr project (**⋯** → **Subscribe**), decide whether to use email reminders, and test a reminder on a task the agent created.
-- **GitHub security:** turn on secret scanning and push protection. Both were off on 2026-12-26.
-- **Billing:** check that Foldr's December Actions usage shows $0.
+- **Vikunja:** decide whether to use email reminders, and test a reminder on a task the agent created.
 - **FLD-9:** the ruleset already requires `check`, so decide whether to mark the task Done.
 
 Open questions:
 
-- **CI failures:** a failing or canceled job hasn't been tested yet.
+- **CI:** a canceled Mac job made `check` fail, as it should (PR 5). A failing job hasn't been tested yet. Skipping for documentation-only changes was tested locally, but the first documentation-only PR will be its first test on GitHub.
 - **Before stage 2:** merge all stage 1 PRs, finish the stage 1 checks, and replace the file-changing lint rule with a similar limit for the approved file operation code.
 - **Before stage 3:** should moving items between Foldr and Finder with the clipboard stay out of the MVP? This is a proposal. AC-13 covers copying only.
 
