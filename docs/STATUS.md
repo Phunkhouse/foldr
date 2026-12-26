@@ -23,10 +23,9 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 
 ## Next step
 
-Finish the stage 1 checks in the installed app:
+Finish the last stage 1 checks in the installed app: browsing an exFAT disk, unplugging a disk, VoiceOver and Reduce Motion.
 
-- With the owner: opening a real file in its default app, renaming, reordering and deleting pairs, quitting with ⌘Q and reopening, trackpad scrolling and large-folder speed.
-- Later, but before stage 2: browsing exFAT disks, unplugging a real disk, VoiceOver and Reduce Motion.
+On 2026-12-26 the owner confirmed that these work in the installed app: opening a file in its default app, changing pairs, quitting with ⌘Q and reopening, and scrolling a large folder. Speed wasn't measured.
 
 ## Blockers and open questions
 
