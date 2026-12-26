@@ -21,6 +21,8 @@ export type Prefs = { theme: Theme; language: Language; showHidden: boolean }
 export type Pair = { id: string; name: string }
 export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
+export type Access = 'on' | 'off' | 'unknown'
+export type AccessIntro = 'first' | 'lost'
 export type Start = {
   pairs: Pair[]
   prefs: Prefs
@@ -28,6 +30,8 @@ export type Start = {
   split: number
   panes: Two<{ place: Place; sort: Sort }>
   notices: Notice[]
+  /** Null if the access screen isn't needed. */
+  accessIntro: AccessIntro | null
 }
 export type View = { activePane: number; split: number; panes: Two<{ place: number; sort: Sort }> }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
@@ -94,6 +98,12 @@ export const deletePair = (id: string) => save<Pair[]>('delete_pair', { id })
 export const movePair = (id: string, to: number) => save<Pair[]>('move_pair', { id, to })
 export const savePrefs = (prefs: Prefs) => save<void>('save_prefs', { prefs })
 export const saveSession = (view: View) => save<void>('save_session', { view })
+
+/** This is only a hint. macOS has no official way to check. */
+export const accessStatus = () => invoke<Access>('access_status')
+export const openAccessSettings = () => invoke<void>('open_access_settings')
+export const showApp = () => invoke<void>('show_app')
+export const skipAccess = () => save<void>('skip_access', {})
 
 export function watchFolder(slot: number, place: number, changed: () => void) {
   const onChange = new Channel<null>()

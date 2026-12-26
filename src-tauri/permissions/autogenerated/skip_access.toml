@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-skip-access"
+description = "Enables the skip_access command without any pre-configured scope."
+commands.allow = ["skip_access"]
+
+[[permission]]
+identifier = "deny-skip-access"
+description = "Denies the skip_access command without any pre-configured scope."
+commands.deny = ["skip_access"]

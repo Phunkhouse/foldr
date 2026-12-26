@@ -75,6 +75,34 @@ export const en = {
     locked: (file: string) =>
       `${file} can’t be read safely or comes from a newer Foldr version. Foldr won’t overwrite it, so changes saved there won’t be kept.`,
   },
+  access: {
+    section: 'File access',
+    title: 'Give Foldr access once',
+    lead: 'Turn on Full Disk Access for Foldr, so macOS doesn’t need to ask about each protected folder.',
+    lostTitle: 'Foldr needs access again',
+    lostLead:
+      'Full Disk Access was on before, but now it seems to be off. This can happen if you turn it off or after an update.',
+    steps: [
+      'Click Open System Settings. If needed, choose Full Disk Access.',
+      'Foldr probably won’t be in the list yet. Click + below the list, open Applications and choose Foldr. If it’s already there, turn it on. macOS may ask for your password.',
+      'If macOS asks, quit and reopen Foldr.',
+    ],
+    riskTitle: 'This gives Foldr access to a lot of data',
+    risk: 'It includes data from Mail, Messages, Safari and Time Machine backups. macOS won’t ask before Foldr reads or changes this data. You can turn access off at any time.',
+    narrow:
+      'On macOS 27.3 or later, you may be able to choose specific folders instead. If you do, Foldr may still say that Full Disk Access is off.',
+    openSettings: 'Open System Settings',
+    showApp: 'Show Foldr in Finder',
+    check: 'Check again',
+    notNow: 'Not now',
+    stillOff: 'Full Disk Access still seems to be off. If you’ve just turned it on, quit and reopen Foldr.',
+    unknown: 'Foldr can’t tell whether Full Disk Access is on. You can still continue by choosing Not now.',
+    states: {
+      on: 'Full Disk Access is on.',
+      off: 'Full Disk Access is off.',
+      unknown: 'Foldr can’t tell whether Full Disk Access is on.',
+    },
+  },
   startFailed: 'Foldr couldn’t start. Quit and open it again.',
 }
 

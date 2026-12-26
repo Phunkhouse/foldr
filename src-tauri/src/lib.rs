@@ -1,3 +1,4 @@
+mod access;
 mod browse;
 mod commands;
 mod error;
@@ -118,6 +119,10 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::move_pair,
         commands::save_prefs,
         commands::save_session,
+        commands::access_status,
+        commands::open_access_settings,
+        commands::show_app,
+        commands::skip_access,
     ])
 }
 

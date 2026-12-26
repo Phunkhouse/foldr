@@ -2,7 +2,7 @@
 
 Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets macOS on Apple Silicon. Windows 11 x64 and cloud sync are planned for later releases. It is designed for quick navigation, saved directory pairs and safe everyday file operations. The product goal is to replace ForkLift in David Křapka’s daily workflow.
 
-**Status** Product discovery and the Mac technical review are complete. The Mac proof of concept is complete, with some known gaps. The owner approved building the Mac MVP with Tauri. Stage 1, the browsing-only version, is being added in small pull requests. The first one adds the project setup and a basic window.
+**Status** Product discovery and the Mac technical review are complete. The Mac proof of concept is complete, with some known gaps. The owner approved building the Mac MVP with Tauri. Stage 1, the browsing-only version, is complete except for a few checks. It can't change your files.
 
 - Independent panes and tabs, named workspaces, and local session restoration.
 - Copy, move, rename, create folders, native Trash, and open in the default application.
@@ -21,7 +21,7 @@ pnpm verify
 pnpm app
 ```
 
-`pnpm verify` runs every check. `pnpm app` opens Foldr for development. For progress, see the [current status](docs/STATUS.md).
+`pnpm verify` runs every check. `pnpm app` opens Foldr for development. To build and install the app, see the [runbook](docs/runbook.md). For progress, see the [current status](docs/STATUS.md).
 
 ## Documentation
 
@@ -33,7 +33,7 @@ pnpm app
 - [Mac technical review](docs/TECHNICAL_REVIEW.md): evidence, recommendation and proof-of-concept plan
 - [Proof-of-concept results](docs/POC_RESULTS.md): test results, decisions, gaps and recommendation
 - [Implementation plan](docs/IMPLEMENTATION.md): proposed architecture and delivery stages
-- [Runbook](docs/runbook.md): how to run and release Foldr once there is an app
+- [Runbook](docs/runbook.md): how to run, install and roll back Foldr
 - [Project instructions](AGENTS.md): rules for coding agents, including the Vikunja task queue
 
 ## License

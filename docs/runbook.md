@@ -1,10 +1,10 @@
 # Runbook
 
-Foldr has a basic app window, but no release to install yet. Add only commands that have been tested, and mark anything untested as unverified.
+How to run, build and install Foldr. Add only commands that have been tested, and mark anything untested as unverified.
 
 ## Environments
 
-The MVP will run only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). Foldr saves its settings in `~/Library/Application Support/app.foldr.desktop`. Development and installed copies share that folder, so give a development copy its own one with `FOLDR_DATA_DIR`:
+The MVP runs only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). Foldr saves its settings in `~/Library/Application Support/app.foldr.desktop`. Development and installed copies share that folder, so give a development copy its own one with `FOLDR_DATA_DIR`:
 
 ```sh
 FOLDR_DATA_DIR="$(mktemp -d)" pnpm app
@@ -14,15 +14,28 @@ The throwaway proof of concept in `foldr-poc` is not a Foldr release.
 
 ## Deploy
 
-Not decided yet. The review proposes building the `.app` locally and installing it manually. This is unverified.
+Install only from an up-to-date `main`.
+
+1. Run `. "$HOME/.cargo/env"` if Cargo isn't on the command path, then run `pnpm verify`.
+2. Quit every copy of Foldr, then run `pnpm app:install`. It builds Foldr, signs it, installs it in Applications and keeps the earlier version in `.local/previous`. If macOS asks to use the "Foldr Local Signing" key, check that `codesign` is asking. Then enter your Mac password and choose Always Allow.
+3. Open Foldr from Applications. The first time, it offers to set up Full Disk Access: open System Settings, click **+** and choose Foldr from Applications. Then quit and reopen Foldr. This access includes data from Mail, Messages, Safari and Time Machine backups. It's optional.
+4. After an update, access should stay on because the certificate is the same, but this is **unverified** (O-11).
+
+To test the installer without touching Applications, set `FOLDR_INSTALL_DIR` to a temporary folder. `FOLDR_SKIP_BUILD=1` uses the app that is already built. The certificate and access are explained in [decision 0004](decisions/0004-general-file-access-and-local-signing.md).
 
 ## Roll back
 
-Not decided yet. Before the first personal release, decide how to return to an earlier app and handle any changes to its saved data.
+This process is **unverified**. Quit Foldr, then replace `/Applications/Foldr.app` with `.local/previous/Foldr.app`. Each update replaces that saved version.
+
+If the Mac loses power during an install, Foldr may be missing from Applications. Use the same saved version, or run `pnpm app:install` again. Then delete any hidden `.Foldr-old-*.app` or `.Foldr-new-*.app` left in Applications.
+
+An older app doesn't overwrite settings saved in a newer format. It uses default settings and shows a warning.
 
 ## Secrets
 
 The app has none, because the MVP has no accounts or cloud credentials.
+
+The private key for the "Foldr Local Signing" certificate is in the owner's login keychain and can't be exported. The certificate expires on 2036-11-26. If it's lost, don't create another one without the owner's approval. A new one will probably require turning on access again.
 
 CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.github/workflows/claude.yml`. It is set in the GitHub repository under Settings → Secrets and variables → Actions. To replace it, the owner runs `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN -R Phunkhouse/foldr`, and pastes the token when asked. Never put its value in a file, commit, pull request or chat.
 
@@ -35,4 +48,4 @@ CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.githu
 
 ## Incidents
 
-Not decided yet. If a test may have affected a real file, stop all file operations. Don't clean up or retry. Record the exact state and tell the owner.
+Stage 1 must never change the user's files. If a test or the app may have affected a real file, stop all file operations and quit Foldr. Don't clean up or retry. Record the exact state and tell the owner.

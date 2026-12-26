@@ -34,7 +34,7 @@
 - `pnpm install`: install the web packages. Versions released in the last seven days are not used.
 - `pnpm verify`: run every check without changing source files: Biome, TypeScript, the web build, UI tests, Rust formatting, Clippy and Rust tests. `pnpm verify:web` and `pnpm verify:rust` run each half. Rust needs `dist/`, so run `pnpm build` before `verify:rust` alone.
 - `pnpm format`: format the app code and apply safe lint fixes. Biome doesn't format the docs.
-- `pnpm app`: run Foldr for development. `pnpm app:build`: build `src-tauri/target/release/bundle/macos/Foldr.app`.
+- `pnpm app`: run Foldr for development. `pnpm app:build`: build `src-tauri/target/release/bundle/macos/Foldr.app`. `pnpm app:install`: build Foldr, sign it with the local certificate and install it in Applications. Only the owner decides when to install.
 
 ## Changes
 
