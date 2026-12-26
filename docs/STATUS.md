@@ -50,9 +50,9 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `b1e67d6`
+- Revision: `31fd2cc`
 - Working tree: clean
-- Result: passed, with 29 UI tests and 34 Rust tests
+- Result: passed, with 29 UI tests and 35 Rust tests
 - Real app: in a test copy showing only generated files, these worked: opening a folder, going back, selecting with the mouse and keyboard, sorting, the disk list, dragging the divider, an invalid path, live updates, and scrolling a folder of 10,000 files.
-- Hosted CI: passed on PR 7 at `b3bb50b`. Results for the current PR are on GitHub.
+- Hosted CI: passed on PR 8 at `5bdfb3f`. Results for the current PR are on GitHub.
 - Not run: `pnpm app`, dragging the window, opening a real file in its default app, and browsing exFAT disks
