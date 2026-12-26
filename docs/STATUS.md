@@ -23,7 +23,12 @@ Deliver stage 1 of the approved Mac MVP, which lets the user browse but doesn't 
 
 ## Next step
 
-Finish the last stage 1 checks in the installed app: browsing an exFAT disk, unplugging a disk, VoiceOver and Reduce Motion.
+1. Fix the disconnected disk problem below, then repeat that check.
+2. Check VoiceOver and Reduce Motion in the installed app with the owner.
+
+**Problem found on 2026-12-26:** when a disk disappears while a pane shows a folder inside it, the pane keeps listing the old files until it is refreshed or Foldr's window becomes active again. macOS reports the removal only for the disk's top folder, and Foldr watches only the folder it shows. A pane on the top folder updates correctly.
+
+Tested with the release build, a separate settings folder and a 64 MB exFAT disk image, both ejected and forced off. Browsing, Czech names, a folder of 1,500 files, live updates, the "isn't connected" message and reconnecting worked. After reconnecting, a pane also needs a refresh or an active window. A real USB drive wasn't tested.
 
 On 2026-12-26 the owner confirmed that these work in the installed app: opening a file in its default app, changing pairs, quitting with ⌘Q and reopening, and scrolling a large folder. Speed wasn't measured.
 
@@ -37,7 +42,7 @@ Open questions:
 
 - **CI:** a canceled Mac job made `check` fail, as it should (PR 5). A failing job hasn't been tested yet. Skipping for documentation-only changes was tested locally, and the current PR is its first test on GitHub.
 - **Mac runners:** on 2026-12-26 several CI jobs waited minutes for a GitHub Mac, and three never got one. The owner decided the same day to stay on GitHub's Macs. If `rust` fails with "not acquired by Runner", rerun the failed jobs. Interface-only PRs skip `rust` since PR 10. The first one will be the first test of this on GitHub.
-- **Before stage 2:** finish the stage 1 checks above, and replace the file-changing lint rule with a similar limit for the approved file operation code.
+- **Before stage 2:** fix the disk problem and finish the stage 1 checks above, and replace the file-changing lint rule with a similar limit for the approved file operation code.
 - **Before stage 3:** should moving items between Foldr and Finder with the clipboard stay out of the MVP? This is a proposal. AC-13 covers copying only.
 
 ## Last verified
