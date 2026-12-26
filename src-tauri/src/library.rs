@@ -1,0 +1,492 @@
+//! Saved pairs, preferences and the last session. Portable settings never contain paths.
+use crate::{
+    browse::saved_path,
+    error::{AppError, Result},
+    store::{Notice, Store, Versioned},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const MAX_NAME: usize = 80;
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Language {
+    #[default]
+    En,
+    Cs,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Prefs {
+    pub theme: Theme,
+    pub language: Language,
+    pub show_hidden: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pair {
+    pub id: String,
+    pub name: String,
+}
+
+/// Portable settings, which could be synced later.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub pairs: Vec<Pair>,
+    pub prefs: Prefs,
+}
+impl Versioned for Settings {
+    const VERSION: u32 = 1;
+    const FILE: &'static str = "settings.json";
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mapping {
+    pub left: String,
+    pub right: String,
+}
+
+/// Each pair's folders on this Mac. This is never synced.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Device {
+    pub mappings: BTreeMap<String, Mapping>,
+}
+impl Versioned for Device {
+    const VERSION: u32 = 1;
+    const FILE: &'static str = "device.json";
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SortKey {
+    #[default]
+    Name,
+    Size,
+    Modified,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sort {
+    pub key: SortKey,
+    pub descending: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TabState {
+    pub path: String,
+    #[serde(default)]
+    pub sort: Sort,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PaneState {
+    pub active_tab: usize,
+    pub tabs: Vec<TabState>,
+}
+
+/// In logical points, so it also works with Retina displays.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WindowBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Temporary state for this Mac. This is never synced.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Session {
+    pub active_pane: u8,
+    pub split: f64,
+    pub panes: [PaneState; 2],
+    pub window: Option<WindowBox>,
+}
+impl Default for Session {
+    fn default() -> Self {
+        Self {
+            active_pane: 0,
+            split: 50.0,
+            panes: Default::default(),
+            window: None,
+        }
+    }
+}
+impl Versioned for Session {
+    const VERSION: u32 = 1;
+    const FILE: &'static str = "session.json";
+}
+
+pub struct Library {
+    settings: Store<Settings>,
+    device: Store<Device>,
+    session: Store<Session>,
+}
+
+fn clean_name(name: &str) -> Result<String> {
+    let name: String = name
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect();
+    if name.is_empty() {
+        Err(AppError::NameRequired)
+    } else {
+        Ok(name)
+    }
+}
+
+fn path_text(path: &Path) -> Result<String> {
+    path.to_str()
+        .map(str::to_owned)
+        .ok_or(AppError::PathNotSupported)
+}
+
+/// A permanent random ID, which doesn't depend on the pair's name or folders.
+fn new_id() -> Result<String> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub fn clean_split(split: f64) -> f64 {
+    if split.is_finite() {
+        split.clamp(25.0, 75.0)
+    } else {
+        50.0
+    }
+}
+
+impl Library {
+    pub fn load(folder: &Path) -> (Self, Vec<Notice>) {
+        let (settings, a) = Store::load(folder);
+        let (device, b) = Store::load(folder);
+        let (session, c) = Store::load(folder);
+        (
+            Self {
+                settings,
+                device,
+                session,
+            },
+            [a, b, c].into_iter().flatten().collect(),
+        )
+    }
+
+    pub fn pairs(&self) -> &[Pair] {
+        &self.settings.get().pairs
+    }
+
+    pub fn prefs(&self) -> &Prefs {
+        &self.settings.get().prefs
+    }
+
+    pub fn save_prefs(&mut self, prefs: Prefs) -> Result<()> {
+        self.settings.save(Settings {
+            prefs,
+            ..self.settings.get().clone()
+        })
+    }
+
+    pub fn pair_paths(&self, id: &str) -> Result<[PathBuf; 2]> {
+        let mapping = self
+            .device
+            .get()
+            .mappings
+            .get(id)
+            .ok_or(AppError::NotFound)?;
+        match (saved_path(&mapping.left), saved_path(&mapping.right)) {
+            (Some(left), Some(right)) => Ok([left, right]),
+            _ => Err(AppError::InvalidPath),
+        }
+    }
+
+    /// Save the folders first. If the next save fails, all that can remain is an unused mapping.
+    pub fn add_pair(&mut self, name: &str, left: &Path, right: &Path) -> Result<()> {
+        let pair = Pair {
+            id: new_id()?,
+            name: clean_name(name)?,
+        };
+        let mut device = self.device.get().clone();
+        device.mappings.insert(
+            pair.id.clone(),
+            Mapping {
+                left: path_text(left)?,
+                right: path_text(right)?,
+            },
+        );
+        let mut settings = self.settings.get().clone();
+        settings.pairs.push(pair);
+        self.device.save(device)?;
+        self.settings.save(settings)
+    }
+
+    pub fn rename_pair(&mut self, id: &str, name: &str) -> Result<()> {
+        let name = clean_name(name)?;
+        let mut settings = self.settings.get().clone();
+        settings
+            .pairs
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(AppError::Changed)?
+            .name = name;
+        self.settings.save(settings)
+    }
+
+    /// Delete the pair first. If the next save fails, all that can remain is an unused mapping.
+    pub fn delete_pair(&mut self, id: &str) -> Result<()> {
+        let mut settings = self.settings.get().clone();
+        let at = settings
+            .pairs
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or(AppError::Changed)?;
+        settings.pairs.remove(at);
+        self.settings.save(settings)?;
+        let mut device = self.device.get().clone();
+        device.mappings.remove(id);
+        // The pair is already deleted. An unused mapping does no harm.
+        let _ = self.device.save(device);
+        Ok(())
+    }
+
+    pub fn move_pair(&mut self, id: &str, to: usize) -> Result<()> {
+        let mut settings = self.settings.get().clone();
+        let at = settings
+            .pairs
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or(AppError::Changed)?;
+        let pair = settings.pairs.remove(at);
+        settings.pairs.insert(to.min(settings.pairs.len()), pair);
+        self.settings.save(settings)
+    }
+
+    pub fn session(&self) -> &Session {
+        self.session.get()
+    }
+
+    /// Each pane's active folder and sort order. If nothing usable was saved, use the home folder.
+    pub fn active_tabs(&self, home: &Path) -> [(PathBuf, Sort); 2] {
+        std::array::from_fn(|i| {
+            let pane = &self.session.get().panes[i];
+            pane.tabs
+                .get(pane.active_tab)
+                .or(pane.tabs.first())
+                .and_then(|t| saved_path(&t.path).map(|p| (p, t.sort)))
+                .unwrap_or_else(|| (home.to_path_buf(), Sort::default()))
+        })
+    }
+
+    /// Update only the active tabs, so any other saved tabs are kept.
+    pub fn save_view(
+        &mut self,
+        active_pane: u8,
+        split: f64,
+        tabs: [(PathBuf, Sort); 2],
+    ) -> Result<()> {
+        let mut session = self.session.get().clone();
+        session.active_pane = active_pane.min(1);
+        session.split = clean_split(split);
+        for (pane, (path, sort)) in session.panes.iter_mut().zip(tabs) {
+            let tab = TabState {
+                path: path_text(&path)?,
+                sort,
+            };
+            pane.active_tab = pane.active_tab.min(pane.tabs.len().saturating_sub(1));
+            match pane.tabs.get_mut(pane.active_tab) {
+                Some(current) => *current = tab,
+                None => pane.tabs.push(tab),
+            }
+        }
+        if session == *self.session.get() {
+            return Ok(());
+        }
+        self.session.save(session)
+    }
+
+    pub fn save_window(&mut self, window: WindowBox) -> Result<()> {
+        if self.session.get().window == Some(window) {
+            return Ok(());
+        }
+        self.session.save(Session {
+            window: Some(window),
+            ..self.session.get().clone()
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn names(lib: &Library) -> Vec<&str> {
+        lib.pairs().iter().map(|p| p.name.as_str()).collect()
+    }
+
+    #[test]
+    fn pairs_survive_a_restart_and_keep_their_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, notices) = Library::load(dir.path());
+        assert!(notices.is_empty());
+        lib.add_pair("  Work ", Path::new("/a"), Path::new("/Volumes/Off/b"))
+            .unwrap();
+        lib.add_pair("Photos", Path::new("/c"), Path::new("/d"))
+            .unwrap();
+        lib.add_pair("Backup", Path::new("/e"), Path::new("/f"))
+            .unwrap();
+        let work = lib.pairs()[0].id.clone();
+        assert_eq!(work.len(), 32);
+
+        lib.rename_pair(&work, "Projects").unwrap();
+        lib.move_pair(&work, 99).unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(names(&lib), ["Photos", "Backup", "Projects"]);
+        assert_eq!(lib.pairs()[2].id, work);
+        // A disconnected disk doesn't remove a pair.
+        assert_eq!(
+            lib.pair_paths(&work),
+            Ok([PathBuf::from("/a"), PathBuf::from("/Volumes/Off/b")])
+        );
+
+        lib.delete_pair(&work).unwrap();
+        assert_eq!(names(&lib), ["Photos", "Backup"]);
+        assert_eq!(lib.pair_paths(&work), Err(AppError::NotFound));
+        assert_eq!(lib.delete_pair(&work), Err(AppError::Changed));
+        assert_eq!(
+            lib.add_pair(" \n ", Path::new("/a"), Path::new("/b")),
+            Err(AppError::NameRequired)
+        );
+    }
+
+    #[test]
+    fn portable_settings_contain_no_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        lib.add_pair(
+            "Work",
+            Path::new("/private-left"),
+            Path::new("/private-right"),
+        )
+        .unwrap();
+        lib.save_view(
+            1,
+            60.0,
+            [
+                (PathBuf::from("/private-open"), Sort::default()),
+                (PathBuf::from("/x"), Sort::default()),
+            ],
+        )
+        .unwrap();
+        let settings = fs::read_to_string(dir.path().join("settings.json")).unwrap();
+        assert!(!settings.contains("private"), "{settings}");
+        assert!(fs::read_to_string(dir.path().join("device.json"))
+            .unwrap()
+            .contains("/private-left"));
+    }
+
+    #[test]
+    fn unsafe_saved_folders_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let device = r#"{"version":1,"mappings":{"p":{"left":"../x","right":"/ok"}}}"#;
+        fs::write(dir.path().join("device.json"), device).unwrap();
+        let session = r#"{"version":1,"split":1e999,"panes":[{"activeTab":7,"tabs":[{"path":"/kept"}]},{"tabs":[{"path":"bad"}]}]}"#;
+        fs::write(
+            dir.path().join("session.json"),
+            session.replace("1e999", "999"),
+        )
+        .unwrap();
+        let (lib, notices) = Library::load(dir.path());
+        assert!(notices.is_empty(), "{notices:?}");
+        assert_eq!(lib.pair_paths("p"), Err(AppError::InvalidPath));
+        let [left, right] = lib.active_tabs(Path::new("/home"));
+        assert_eq!(
+            (left.0, right.0),
+            (PathBuf::from("/kept"), PathBuf::from("/home"))
+        );
+        assert_eq!(clean_split(lib.session().split), 75.0);
+        assert_eq!(clean_split(f64::NAN), 50.0);
+    }
+
+    #[test]
+    fn saving_the_view_keeps_other_tabs_and_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let session = r#"{"version":1,"panes":[{"activeTab":1,"tabs":[{"path":"/one"},{"path":"/two"}]},{}]}"#;
+        fs::write(dir.path().join("session.json"), session).unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        let window = WindowBox {
+            x: 10.0,
+            y: 20.0,
+            width: 900.0,
+            height: 600.0,
+        };
+        lib.save_window(window).unwrap();
+        let sort = Sort {
+            key: SortKey::Size,
+            descending: true,
+        };
+        lib.save_view(
+            1,
+            40.0,
+            [
+                (PathBuf::from("/new"), sort),
+                (PathBuf::from("/right"), Sort::default()),
+            ],
+        )
+        .unwrap();
+
+        let (lib, _) = Library::load(dir.path());
+        let paths: Vec<_> = lib.session().panes[0]
+            .tabs
+            .iter()
+            .map(|t| t.path.as_str())
+            .collect();
+        assert_eq!(paths, ["/one", "/new"]);
+        assert_eq!(
+            lib.active_tabs(Path::new("/home"))[0],
+            (PathBuf::from("/new"), sort)
+        );
+        assert_eq!(
+            (lib.session().window, lib.session().active_pane),
+            (Some(window), 1)
+        );
+    }
+
+    #[test]
+    fn preferences_do_not_change_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(lib.prefs().language, Language::En);
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+            .unwrap();
+        let prefs = Prefs {
+            theme: Theme::Dark,
+            language: Language::Cs,
+            show_hidden: true,
+        };
+        lib.save_prefs(prefs.clone()).unwrap();
+        let (lib, _) = Library::load(dir.path());
+        assert_eq!((lib.prefs(), names(&lib)), (&prefs, vec!["Work"]));
+    }
+}

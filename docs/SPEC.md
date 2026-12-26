@@ -266,7 +266,7 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 - [Implementation plan](IMPLEMENTATION.md): approved delivery stages, plus architecture and checks.
 - [Mac technical review](TECHNICAL_REVIEW.md): evidence, safety rules and the proof-of-concept plan. The owner approved the proof of concept on 2026-11-29, then separately approved building the app after seeing the results.
 - [Proof-of-concept results](POC_RESULTS.md): test results, gaps, recommendation and the remaining owner checks.
-- The app uses Tauri 2, Rust, React, TypeScript, Vite and pnpm. The commands are in [AGENTS.md](../AGENTS.md). The proof of concept is throwaway code in a separate `foldr-poc` folder.
+- The app uses Tauri 2, Rust, React, TypeScript, Vite and pnpm. The commands are in [AGENTS.md](../AGENTS.md). Settings are stored in three versioned files: `settings.json` (portable pairs and preferences), `device.json` (this Mac's folder paths) and `session.json` (open folders and window position). The proof of concept is throwaway code in a separate `foldr-poc` folder.
 
 ## Known limitations and risks
 

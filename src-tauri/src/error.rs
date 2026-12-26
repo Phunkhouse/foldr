@@ -15,6 +15,13 @@ pub enum AppError {
     /// The item changed or disappeared after it was listed.
     Changed,
     OpenFailed,
+    NameRequired,
+    /// Foldr can't save this path because it isn't valid Unicode.
+    PathNotSupported,
+    /// Foldr's settings couldn't be saved.
+    SaveFailed,
+    /// A newer Foldr version saved this file, or Foldr can't read it. Foldr won't overwrite it.
+    SettingsLocked,
     Internal(String),
 }
 

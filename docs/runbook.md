@@ -4,7 +4,13 @@ Foldr has a basic app window, but no release to install yet. Add only commands t
 
 ## Environments
 
-The MVP will run only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). The throwaway proof of concept in `foldr-poc` is not a Foldr release.
+The MVP will run only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). Foldr saves its settings in `~/Library/Application Support/app.foldr.desktop`. Development and installed copies share that folder, so give a development copy its own one with `FOLDR_DATA_DIR`:
+
+```sh
+FOLDR_DATA_DIR="$(mktemp -d)" pnpm app
+```
+
+The throwaway proof of concept in `foldr-poc` is not a Foldr release.
 
 ## Deploy
 
@@ -22,7 +28,10 @@ CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.githu
 
 ## Backup and restore
 
-Not applicable yet because the app doesn't save any data. The proposed recovery plan for settings and interrupted file operations is in [the technical review](TECHNICAL_REVIEW.md#4-file-safety). It is unverified.
+- Foldr saves three files: `settings.json` (preferences and pair names, without paths), `device.json` (each pair's folders on this Mac) and `session.json` (open folders and window position).
+- Before replacing a valid file, Foldr copies it to a `.bak` file. If a file is damaged, Foldr keeps a copy of it and uses the backup. If there is no usable backup, it uses default settings. Automated tests cover these cases.
+- Foldr never overwrites a file saved by a newer version. It uses default settings and doesn't save changes to that file.
+- Restoring settings by hand is **unverified**. Quit Foldr and copy the whole settings folder before changing anything.
 
 ## Incidents
 

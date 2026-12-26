@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::{
     ffi::OsString,
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
@@ -182,6 +182,15 @@ pub fn existing_folder(path: &Path) -> Result<PathBuf> {
     }
 }
 
+/// Only plain, full paths are accepted from Foldr's saved files.
+pub fn saved_path(text: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(text);
+    let plain = path
+        .components()
+        .all(|c| matches!(c, Component::RootDir | Component::Normal(_)));
+    (path.is_absolute() && plain && !text.contains('\0')).then_some(path)
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
@@ -301,5 +310,16 @@ mod tests {
             describe(&registry, &volumes, Path::new("/")).crumbs.len(),
             1
         );
+    }
+
+    #[test]
+    fn rejects_unsafe_saved_paths() {
+        assert_eq!(
+            saved_path("/Users/me/Work"),
+            Some(PathBuf::from("/Users/me/Work"))
+        );
+        for bad in ["", "Work", "../x", "/a/../b", "/a\0b"] {
+            assert_eq!(saved_path(bad), None, "{bad:?}");
+        }
     }
 }
