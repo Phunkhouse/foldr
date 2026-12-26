@@ -5,7 +5,7 @@ use super::{
         check_structure, gone, hidden_name, list, make, prepare, unchanged, Control, Detail, Item,
         Kind, Made, Progress, Step, Stopped,
     },
-    macos::{rename_without_replacing, volume},
+    macos::{attributes, rename_without_replacing, volume},
 };
 use crate::{
     error::{AppError, Result},
@@ -158,8 +158,12 @@ fn remove_original(made: &Made, control: &Control) -> Removed {
         cancel: &never,
         ..*control
     };
+    report(0);
+    // Setting it aside changed the top item's status time, so compare its tags with the copy's.
+    let same_tags =
+        || matches!((attributes(&item), attributes(&made.place.target)), (Ok(a), Ok(b)) if a == b);
     match list(&item, true, &control) {
-        Ok(now) if unchanged(items, &now) && same_files(items, &now) => {}
+        Ok(now) if unchanged(items, &now) && same_files(items, &now) && same_tags() => {}
         Ok(_) => return put_back(AppError::Changed, false),
         Err(error) => return put_back(error, false),
     }
@@ -187,8 +191,7 @@ fn check_copy(made: &Made, control: &Control) -> Result<()> {
     }
 }
 
-/// The same items, without new tags or permissions. Setting the original aside changes the status
-/// time of the top item, which was checked right before that.
+/// The same items inside, without new tags or permissions. The top item is checked separately.
 fn same_files(before: &[Item], now: &[Item]) -> bool {
     let mut inside = before.iter().zip(now).skip(1);
     inside.all(|(a, b)| untouched(&a.meta, &b.meta))

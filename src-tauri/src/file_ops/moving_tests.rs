@@ -263,6 +263,26 @@ fn keeps_an_original_that_changes() {
 }
 
 #[test]
+fn keeps_an_original_that_gets_a_tag_while_it_is_set_aside() {
+    let (one, two) = (Disk::new("APFS"), Disk::new("APFS"));
+    fs::write(one.path().join("file"), "text").unwrap();
+    for from in [one.path().join("file"), small_folder(&one)] {
+        let to = two.path().join(from.file_name().unwrap());
+        fs::create_dir(&to).unwrap();
+        let tagged = Cell::new(false);
+        let result = move_with(&from, &to, &AtomicBool::new(false), &|_| {
+            if let Some(hidden) = aside(&one.path()).filter(|_| !tagged.get()) {
+                tagged.set(true);
+                tag(&hidden.join("item"));
+            }
+        });
+        assert_eq!(result, kept(AppError::Changed, false));
+        assert!(run("xattr", &[], &from).contains("_kMDItemUserTags"));
+    }
+    assert_eq!(names(&one.path()), ["file", "folder"]);
+}
+
+#[test]
 fn keeps_the_original_if_the_copy_disappears() {
     let (one, two) = (Disk::new("APFS"), Disk::new("APFS"));
     let from = small_folder(&one);
