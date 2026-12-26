@@ -28,7 +28,7 @@ While testing stage 1, the owner asked to give Foldr general file access once, w
 ## Consequences
 
 - Full Disk Access includes data from Mail, Messages, Safari and Time Machine backups. [Apple warns](https://support.apple.com/en-us/149699) that apps with this access can read, change, delete and export data without asking. From stage 2, Foldr can change files, so the file safety rules matter even more.
-- Two test files with different code had the same identity when signed with the certificate. This doesn't prove that Full Disk Access stays on after an update. That needs a separate test (O-11).
+- Two test files with different code had the same identity when signed with the certificate. This doesn't prove that Full Disk Access stays on after an update. That needed a separate test. **Update, 2026-12-26:** access stayed on after the first real update (C-13).
 - If the certificate is lost or expires on 2036-11-26, the owner will probably need to turn on access again. Don't create a new certificate without the owner's approval.
 - Starting with macOS 27.3, Apple describes access to chosen folders for some apps. This hasn't been tested with Foldr. The Settings link may also open Privacy & Security instead of Full Disk Access.
 - This certificate doesn't replace notarization. Review signing and access again before sharing Foldr.

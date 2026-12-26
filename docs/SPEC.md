@@ -273,7 +273,7 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 
 - Proof-of-concept file-safety tests passed on APFS. VoiceOver and the other gaps in the [results](POC_RESULTS.md#known-gaps) remain untested.
 - exFAT has the limits in D-10.
-- With ad-hoc signing, changing the code made macOS ask for Downloads access again. Installed versions now use a local certificate (D-11), but whether access stays on after an update hasn't been tested (O-11).
+- With ad-hoc signing, changing the code made macOS ask for Downloads access again. Installed versions now use a local certificate (D-11), and access stayed on after the first update (C-13).
 - Full Disk Access covers more than the user's regular files. Foldr's file safety rules matter even more when it is on.
 - Copy and paste with Finder wasn't part of the proof of concept.
 - No cloud provider or Windows behavior has been tested.

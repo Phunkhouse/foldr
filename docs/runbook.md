@@ -19,7 +19,7 @@ Install only from an up-to-date `main`.
 1. Run `. "$HOME/.cargo/env"` if Cargo isn't on the command path, then run `pnpm verify`.
 2. Quit every copy of Foldr, then run `pnpm app:install`. It builds Foldr, signs it, installs it in Applications and keeps the earlier version in `.local/previous`. If macOS asks to use the "Foldr Local Signing" key, check that `codesign` is asking. Then enter your Mac password and choose Always Allow.
 3. Open Foldr from Applications. The first time, it offers to set up Full Disk Access: open System Settings, click **+** and choose Foldr from Applications. Then quit and reopen Foldr. This access includes data from Mail, Messages, Safari and Time Machine backups. It's optional.
-4. After an update, access should stay on because the certificate is the same, but this is **unverified** (O-11).
+4. After an update, access should stay on because the certificate is the same. It did after the first update, on 2026-12-26 (C-13).
 
 To test the installer without touching Applications, set `FOLDR_INSTALL_DIR` to a temporary folder. `FOLDR_SKIP_BUILD=1` uses the app that is already built. The certificate and access are explained in [decision 0004](decisions/0004-general-file-access-and-local-signing.md).
 
