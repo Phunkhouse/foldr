@@ -60,8 +60,11 @@ codesign --verify --strict --deep "$NEW"
 stop_if_open
 if [[ -e "$APP" ]]; then
   mkdir -p "$(dirname "$PREVIOUS")"
+  # Keep the older backup until the new one is complete.
+  rm -rf "$PREVIOUS.new"
+  ditto "$APP" "$PREVIOUS.new"
   rm -rf "$PREVIOUS"
-  ditto "$APP" "$PREVIOUS"
+  mv "$PREVIOUS.new" "$PREVIOUS"
   mv "$APP" "$OLD_APP"
   mv "$NEW" "$APP" || fail "the new version couldn't be moved into place. The earlier version is put back."
   rm -rf "$OLD_APP"

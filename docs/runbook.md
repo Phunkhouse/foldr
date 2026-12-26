@@ -25,7 +25,11 @@ To test the installer without touching Applications, set `FOLDR_INSTALL_DIR` to 
 
 ## Roll back
 
-This process is **unverified**. Quit Foldr, then replace `/Applications/Foldr.app` with `.local/previous/Foldr.app`. Each update replaces that saved version. An older app doesn't overwrite settings saved in a newer format. It uses default settings and shows a warning.
+This process is **unverified**. Quit Foldr, then replace `/Applications/Foldr.app` with `.local/previous/Foldr.app`. Each update replaces that saved version.
+
+If the Mac loses power during an install, Foldr may be missing from Applications. Use the same saved version, or run `pnpm app:install` again. Then delete any hidden `.Foldr-old-*.app` or `.Foldr-new-*.app` left in Applications.
+
+An older app doesn't overwrite settings saved in a newer format. It uses default settings and shows a warning.
 
 ## Secrets
 
