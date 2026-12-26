@@ -217,6 +217,23 @@ describe('browsing', () => {
     expect(selected(left())).toEqual(['notes.txt'])
   })
 
+  it('updates by itself when a disk disconnects and connects again', async () => {
+    const watches = () => mock.watchFolder.mock.calls.filter(([slot]) => slot === 0)
+    await open()
+    await row(left(), /notes/)
+    expect(watches()).toHaveLength(1)
+
+    mock.listFolder.mockRejectedValueOnce({ code: 'diskOff', detail: 'USB' })
+    act(() => watches()[0]?.[2]())
+    await left().findByText(/“USB” isn’t connected/)
+    await waitFor(() => expect(watches()).toHaveLength(2))
+
+    act(() => watches()[1]?.[2]())
+    await row(left(), /notes/)
+    // The folder itself needs a new watch, because the old one ended with the disk.
+    await waitFor(() => expect(watches()).toHaveLength(3))
+  })
+
   it('goes to a parent folder and lists disks', async () => {
     await open()
     fireEvent.click(left().getByRole('button', { name: 'Parent folder' }))
