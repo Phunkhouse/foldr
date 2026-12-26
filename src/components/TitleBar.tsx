@@ -162,7 +162,7 @@ function PairsPanel({ pairs, places, actions, onSaved }: PanelProps) {
         <div key={pair.id} className="line">
           <input
             type="text"
-            // Show the saved name again after a successful or failed rename.
+            // Show the saved name after a rename. If it fails, onBlur puts the old name back.
             key={pair.name}
             defaultValue={pair.name}
             maxLength={80}
