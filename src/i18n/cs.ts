@@ -75,7 +75,7 @@ export const cs: Dict = {
       'macOS tuto změnu nepovolil. Položka může být uzamčená nebo nemáte oprávnění tuto složku měnit.',
     readOnly: 'Disk je jen pro čtení, takže se nic nezměnilo.',
     renameUnsupported:
-      'Na tomto disku Foldr nedokáže položky bezpečně přejmenovat, takže se nic nezměnilo. Toto omezení mají disky exFAT.',
+      'Na tomto disku Foldr nedokáže položky bezpečně přejmenovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
     pathNotSupported: 'Tuto složku nelze uložit, protože její cesta obsahuje nepodporované znaky.',
     saveFailed: 'Nastavení se nepodařilo uložit. Zkontrolujte volné místo na spouštěcím disku.',
     settingsLocked:

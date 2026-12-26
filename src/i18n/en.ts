@@ -73,7 +73,7 @@ export const en = {
       'macOS didn’t allow this change. The item may be locked, or you may not have permission to change this folder.',
     readOnly: 'This disk is read-only, so nothing was changed.',
     renameUnsupported:
-      'Foldr can’t safely rename items on this disk, so nothing was changed. exFAT disks have this limit.',
+      'Foldr can’t safely rename items on this disk, so nothing was changed. exFAT and FAT disks have this limit.',
     pathNotSupported: 'Foldr can’t save this folder because its path contains unsupported characters.',
     saveFailed: 'Foldr couldn’t save its settings. Check that your startup disk has free space.',
     settingsLocked:
