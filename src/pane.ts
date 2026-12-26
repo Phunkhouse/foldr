@@ -152,6 +152,8 @@ export function usePane(slot: number, start: { place: Place; sort: Sort }): [Pan
   const { request } = pane
   const place = pane.place.id
   const available = pane.error === null
+  // The disk may be connected again. While it's connecting, the folder can be missing for a moment.
+  const mayReturn = pane.error?.code === 'diskOff' || pane.error?.code === 'notFound'
 
   useEffect(() => {
     api.listFolder(slot, place).then(
@@ -161,14 +163,14 @@ export function usePane(slot: number, start: { place: Place; sort: Sort }): [Pan
   }, [slot, place, request])
 
   useEffect(() => {
-    if (!available) return
+    if (!available && !mayReturn) return
     let current = true
     // If watching doesn't work, the user can still refresh. Foldr also refreshes when its window becomes active.
     api.watchFolder(slot, place, () => current && dispatch({ type: 'refresh' })).catch(() => {})
     return () => {
       current = false
     }
-  }, [slot, place, available])
+  }, [slot, place, available, mayReturn])
 
   useEffect(() => {
     const refresh = () => dispatch({ type: 'refresh' })
