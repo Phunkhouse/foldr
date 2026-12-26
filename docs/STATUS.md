@@ -50,10 +50,10 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `c4149ef`
+- Revision: `793ce24`
 - Working tree: only this file changed
-- Result: passed, with 72 UI tests and 94 Rust tests. The copy and move tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. The 11 move tests cover contents and all details; refusals before any change; canceling at every step; originals and copies that change or disappear at each step; new items with the old name; a disk that can't keep an attribute; and a separate process stopped by force at six points, always with one complete copy left. Removing any of seven protections made a test fail.
-- Moving in the real app: the release build, with temporary files and a disk image. ⇧⌘M, the button, Keep both, a tag, and a 1.6 GB file worked. The app was stopped by force while it removed a folder of 6,000 files: all 6,000 were in the copy, and 3,034 originals were still in the hidden folder. The message about that when Foldr opens again wasn't seen on screen, because the Mac was in a full-screen app. Automated tests cover it.
+- Result: passed, with 72 UI tests and 95 Rust tests. The copy and move tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. The 12 move tests cover contents and all details; refusals before any change; canceling at every step; originals and copies that change or disappear at each step; new items with the old name; a disk that can't keep an attribute; and a separate process stopped by force at six points, always with one complete copy left. Removing any of eight protections made a test fail.
+- Moving in the real app: the release build of `c4149ef`, before a small review fix, with temporary files and a disk image. ⇧⌘M, the button, Keep both, a tag, and a 1.6 GB file worked. The app was stopped by force while it removed a folder of 6,000 files: all 6,000 were in the copy, and 3,034 originals were still in the hidden folder. The message about that when Foldr opens again wasn't seen on screen, because the Mac was in a full-screen app. Automated tests cover it.
 - **Moving not tested:** real disks, files over 4 GB, cloud files that aren't downloaded, and power cuts. An app that has a file open could still write to it at the last moment, and Foldr can't prevent that.
 - Copy speed, in a debug build with disk images: 1,500 small files took 0.3 seconds on the same disk and 0.6 seconds to another one.
 - **Copying not tested:** real disks, files over 4 GB, very large folders, cloud files that aren't downloaded, and power cuts.
