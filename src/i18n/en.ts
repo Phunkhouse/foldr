@@ -30,6 +30,11 @@ export const en = {
   emptyFolder: 'This folder is empty',
   onlyHidden: 'This folder contains only hidden items',
   retry: 'Try again',
+  moveToTrash: 'Move to Trash',
+  trashed: (n: number) => `Moved ${items(n)} to the Trash.`,
+  notTrashed: (name: string, reason: string) => `“${name}” wasn’t moved to the Trash. ${reason}`,
+  someNotTrashed: (failed: number, total: number, name: string, reason: string) =>
+    `${count(failed)} of ${items(total)} weren’t moved to the Trash. The first is “${name}”. ${reason}`,
   newFolder: 'New folder',
   newFolderName: 'New folder name',
   create: 'Create',
@@ -78,6 +83,9 @@ export const en = {
     saveFailed: 'Foldr couldn’t save its settings. Check that your startup disk has free space.',
     settingsLocked:
       'Foldr didn’t save this change because its settings can’t be read safely or come from a newer version.',
+    trashUnsupported: 'This disk doesn’t have a Trash. Foldr didn’t delete anything.',
+    trashFailed: 'macOS couldn’t use the Trash. Foldr didn’t delete anything.',
+    whereUnknown: 'It’s no longer in this folder, but macOS didn’t say where it is. Check the Trash.',
     internal: 'Something unexpected went wrong. Try again.',
   },
   notices: {

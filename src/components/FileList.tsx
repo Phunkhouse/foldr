@@ -18,11 +18,23 @@ type Props = {
   dispatch: (action: PaneAction) => void
   onOpen: (entry: Entry) => void
   onRename: (entry: Entry, name: string) => Promise<boolean>
+  onTrash: () => void
   onParent: () => void
   onSwitch: (slot: number) => void
 }
 
-export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, onParent, onSwitch }: Props) {
+export function FileList({
+  slot,
+  label,
+  pane,
+  rows,
+  dispatch,
+  onOpen,
+  onRename,
+  onTrash,
+  onParent,
+  onSwitch,
+}: Props) {
   const t = useTexts()
   const list = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLDivElement>(null)
@@ -102,7 +114,9 @@ export function FileList({ slot, label, pane, rows, dispatch, onOpen, onRename, 
     if (key === '⌘ArrowDown') {
       if (focused) onOpen(focused)
     } else if (key === '⌘ArrowUp') onParent()
-    else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
+    else if (key === '⌘Backspace' && !e.shiftKey) {
+      if (!e.repeat) onTrash()
+    } else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
       // Caps Lock can make this a capital A.
       const all = new Set(rows.map((r) => r.id))
       dispatch({

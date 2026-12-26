@@ -32,6 +32,11 @@ export const cs: Dict = {
   emptyFolder: 'Složka je prázdná',
   onlyHidden: 'Složka obsahuje jen skryté položky',
   retry: 'Zkusit znovu',
+  moveToTrash: 'Přesunout do koše',
+  trashed: (n) => `Přesunuto do koše: ${items(n)}.`,
+  notTrashed: (name, reason) => `Položka „${name}“ se nepřesunula do koše. ${reason}`,
+  someNotTrashed: (failed, total, name, reason) =>
+    `Do koše se nepřesunulo: ${count(failed)} z ${count(total)}. První je „${name}“. ${reason}`,
   newFolder: 'Nová složka',
   newFolderName: 'Název nové složky',
   create: 'Vytvořit',
@@ -80,6 +85,9 @@ export const cs: Dict = {
     saveFailed: 'Nastavení se nepodařilo uložit. Zkontrolujte volné místo na spouštěcím disku.',
     settingsLocked:
       'Foldr tuto změnu neuložil, protože nastavení nelze bezpečně přečíst nebo pochází z novější verze.',
+    trashUnsupported: 'Tento disk nemá koš. Foldr nic nesmazal.',
+    trashFailed: 'macOS nemohl použít koš. Foldr nic nesmazal.',
+    whereUnknown: 'V této složce už není, ale macOS nesdělil, kde je. Zkontrolujte koš.',
     internal: 'Došlo k neočekávané chybě. Zkuste to znovu.',
   },
   notices: {

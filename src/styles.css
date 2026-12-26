@@ -700,16 +700,27 @@ svg {
 }
 
 .status {
+  display: flex;
   flex: none;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
   height: 32px;
-  padding: 7px 18px;
-  overflow: hidden;
+  padding: 0 10px 0 18px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.status > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.status .tool {
+  height: 26px;
 }
 
 .popover {

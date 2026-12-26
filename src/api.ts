@@ -51,6 +51,9 @@ const CODES = [
   'notAllowed',
   'readOnly',
   'renameUnsupported',
+  'trashUnsupported',
+  'trashFailed',
+  'whereUnknown',
   'pathNotSupported',
   'saveFailed',
   'settingsLocked',
@@ -85,6 +88,9 @@ export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
 export const createFolder = (place: number, name: string) => invoke<void>('create_folder', { place, name })
+/** Returns the items that weren't moved, and why. */
+export const trashEntries = (entries: number[]) =>
+  invoke<{ entry: number; error: AppError }[]>('trash_entries', { entries })
 export const renameEntry = (entry: number, name: string) => invoke<void>('rename_entry', { entry, name })
 let lastSave: Promise<unknown> = Promise.resolve()
 

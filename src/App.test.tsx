@@ -13,6 +13,7 @@ vi.mock('./api', async (original) => ({
   listVolumes: vi.fn(),
   createFolder: vi.fn(),
   renameEntry: vi.fn(),
+  trashEntries: vi.fn(),
   openPair: vi.fn(),
   savePair: vi.fn(),
   renamePair: vi.fn(),
@@ -365,6 +366,63 @@ describe('changing files', () => {
     fireEvent.change(input, { target: { value: '.notes' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect((await screen.findByText(/is hidden/)).textContent).toContain('.notes')
+  })
+})
+
+describe('Trash', () => {
+  const trash = () => fireEvent.keyDown(list(left()), { key: 'Backspace', metaKey: true })
+
+  it('moves the selected items and continues from the next one', async () => {
+    mock.trashEntries.mockResolvedValue([])
+    await open()
+    fireEvent.click(await row(left(), /^Work/))
+    mock.listFolder.mockResolvedValueOnce([entry(50, 'notes.txt')])
+    trash()
+    expect((await screen.findByText(/Moved 1 item to the Trash/)).textContent).toBeTruthy()
+    expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([20])
+    expect(left().queryByRole('option', { name: /^Work/ })).toBeNull()
+    // The next item isn't selected, so pressing the keys again does nothing.
+    expect(selected(left())).toEqual([])
+    trash()
+    expect(mock.trashEntries).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      const active = list(left()).getAttribute('aria-activedescendant')
+      expect(document.getElementById(active ?? '')?.getAttribute('aria-label')).toContain('notes.txt')
+    })
+  })
+
+  it('says which items stayed and keeps them selected', async () => {
+    mock.trashEntries.mockResolvedValue([{ entry: 21, error: { code: 'notAllowed' } }])
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    mock.listFolder.mockResolvedValueOnce([entry(50, 'notes.txt')])
+    fireEvent.click(left().getByRole('button', { name: 'Move to Trash' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('1 of 2 items weren’t moved to the Trash. The first is “notes.txt”.')
+    expect(alert.textContent).toContain('may be locked')
+    expect(selected(left())).toEqual(['notes.txt'])
+    expect(document.activeElement).toBe(list(left()))
+  })
+
+  it('never includes hidden items and ignores repeated keys', async () => {
+    mock.trashEntries.mockReturnValue(new Promise(() => {}))
+    await open()
+    trash()
+    expect(mock.trashEntries).not.toHaveBeenCalled()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    fireEvent.keyDown(list(left()), { key: 'Backspace', metaKey: true, repeat: true })
+    expect(mock.trashEntries).not.toHaveBeenCalled()
+    trash()
+    trash()
+    expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([20, 21])
+  })
+
+  it('deletes text, not files, while a name is being edited', async () => {
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    fireEvent.keyDown(left().getByRole('textbox'), { key: 'Backspace', metaKey: true })
+    expect(mock.trashEntries).not.toHaveBeenCalled()
   })
 })
 
