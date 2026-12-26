@@ -236,6 +236,7 @@ impl Library {
         );
         let mut settings = self.settings.get().clone();
         settings.pairs.push(pair);
+        self.settings.check_unlocked()?;
         self.device.save(device)?;
         self.settings.save(settings)
     }
@@ -378,6 +379,18 @@ mod tests {
             lib.add_pair(" \n ", Path::new("/a"), Path::new("/b")),
             Err(AppError::NameRequired)
         );
+    }
+
+    #[test]
+    fn a_pair_that_cannot_be_saved_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("settings.json"), r#"{"version":2}"#).unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(
+            lib.add_pair("Work", Path::new("/a"), Path::new("/b")),
+            Err(AppError::SettingsLocked)
+        );
+        assert!(!dir.path().join("device.json").exists());
     }
 
     #[test]

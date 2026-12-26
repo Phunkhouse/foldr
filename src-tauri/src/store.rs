@@ -113,11 +113,17 @@ impl<T: Versioned> Store<T> {
         &self.value
     }
 
-    /// Save to disk first. If saving fails, the current value doesn't change.
-    pub fn save(&mut self, value: T) -> Result<()> {
+    /// Check this before saving another file that depends on this one.
+    pub fn check_unlocked(&self) -> Result<()> {
         if self.locked {
             return Err(AppError::SettingsLocked);
         }
+        Ok(())
+    }
+
+    /// Save to disk first. If saving fails, the current value doesn't change.
+    pub fn save(&mut self, value: T) -> Result<()> {
+        self.check_unlocked()?;
         self.write(&value).map_err(|_| AppError::SaveFailed)?;
         self.value = value;
         self.main_is_good = true;
@@ -146,15 +152,32 @@ impl<T: Versioned> Store<T> {
 }
 
 /// Keep a copy of a damaged file, never replacing an earlier copy.
+/// The file stays damaged until the next save, so don't copy it again each time Foldr opens.
 fn keep_damaged(path: &Path) -> io::Result<()> {
+    let bytes = fs::read(path)?;
+    if has_copy(path, &bytes) {
+        return Ok(());
+    }
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let copy = path.with_extension(format!("damaged-{time}.json"));
-    let bytes = fs::read(path)?;
     let mut file = File::create_new(copy)?;
     file.write_all(&bytes)?;
     file.sync_all()
+}
+
+fn has_copy(path: &Path, bytes: &[u8]) -> bool {
+    let (Some(folder), Some(stem)) = (path.parent(), path.file_stem()) else {
+        return false;
+    };
+    let start = format!("{}.damaged-", stem.to_string_lossy());
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&start))
+        .any(|e| fs::read(e.path()).is_ok_and(|copy| copy == bytes))
 }
 
 #[cfg(test)]
@@ -241,6 +264,9 @@ mod tests {
                 (&data(""), Some(Notice::Reset("data.json"))),
                 "{bad}"
             );
+            assert_eq!(damaged_copies(dir.path()), n + 1);
+            // Opening Foldr again before anything is saved doesn't add another copy.
+            Store::<Data>::load(dir.path());
             assert_eq!(damaged_copies(dir.path()), n + 1);
         }
     }

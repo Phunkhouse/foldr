@@ -1,0 +1,151 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { Entry, SortKey } from '../api'
+import { formatSize } from '../format'
+import { errorText, useTexts } from '../i18n'
+import type { Pane, PaneAction } from '../pane'
+import { sortEntries } from '../sort'
+import { FileList } from './FileList'
+import { PathBar } from './PathBar'
+
+const COLUMNS: SortKey[] = ['name', 'size', 'modified']
+
+type Props = {
+  slot: number
+  active: boolean
+  pane: Pane
+  showHidden: boolean
+  dispatch: (action: PaneAction) => void
+  onActive: () => void
+  onOpen: (entry: Entry) => void
+  onCrumb: (id: number) => void
+  onSwitch: (slot: number) => void
+}
+
+export const focusList = (slot: number) =>
+  document.querySelector<HTMLElement>(`[data-list="${slot}"]`)?.focus({ preventScroll: true })
+
+export function PaneView({
+  slot,
+  active,
+  pane,
+  showHidden,
+  dispatch,
+  onActive,
+  onOpen,
+  onCrumb,
+  onSwitch,
+}: Props) {
+  const t = useTexts()
+  const [editing, setEditing] = useState(false)
+  const { entries, error, sort, selected } = pane
+  const rows = useMemo(
+    () =>
+      sortEntries(
+        (entries ?? []).filter((e) => showHidden || !e.hidden),
+        sort,
+        t.locale,
+      ),
+    [entries, showHidden, sort, t.locale],
+  )
+  const chosen = rows.filter((e) => selected.has(e.id))
+  const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
+  const paneName = slot ? t.rightPane : t.leftPane
+  const parent = pane.place.crumbs.at(-2)
+  const goUp = () => parent && onCrumb(parent.id)
+  const slow = useSlow(entries === null && !error, pane.moves)
+
+  return (
+    <section
+      className={active ? 'pane active' : 'pane'}
+      aria-label={paneName}
+      onFocusCapture={onActive}
+      onPointerDownCapture={onActive}
+    >
+      <PathBar
+        slot={slot}
+        pane={pane}
+        dispatch={dispatch}
+        onParent={goUp}
+        editing={editing}
+        setEditing={setEditing}
+        onCrumb={onCrumb}
+        onDone={() => focusList(slot)}
+      />
+      <div className="columns">
+        {COLUMNS.map((key) => {
+          const on = sort.key === key
+          const state = on ? (sort.descending ? 'down' : 'up') : 'none'
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`column ${key}`}
+              aria-pressed={on}
+              aria-label={t.sortBy(t[key], state)}
+              // Start with the largest or newest first, but with A to Z for names.
+              onClick={() =>
+                dispatch({ type: 'sort', sort: { key, descending: on ? !sort.descending : key !== 'name' } })
+              }
+            >
+              {t[key]}
+              {on && <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>}
+            </button>
+          )
+        })}
+      </div>
+      <div className="content">
+        <FileList
+          slot={slot}
+          label={`${t.files}, ${pane.place.name}`}
+          pane={pane}
+          rows={rows}
+          dispatch={dispatch}
+          onOpen={onOpen}
+          onParent={goUp}
+          onSwitch={onSwitch}
+        />
+        {error && (
+          <div className="message" role="alert">
+            <strong>{t.unavailable}</strong>
+            <p>{errorText(t, error)}</p>
+            <code>{pane.place.path}</code>
+            <div className="actions">
+              <button type="button" className="button" onClick={() => dispatch({ type: 'refresh' })}>
+                {t.retry}
+              </button>
+              <button type="button" className="button" onClick={() => setEditing(true)}>
+                {t.otherPath}
+              </button>
+            </div>
+          </div>
+        )}
+        {entries && !rows.length && (
+          <div className="message empty">
+            <p>{entries.length ? t.onlyHidden : t.emptyFolder}</p>
+          </div>
+        )}
+      </div>
+      <footer className="status">
+        {error
+          ? t.unavailable
+          : slow
+            ? t.loading
+            : entries && (chosen.length ? t.selected(chosen.length, rows.length) : t.items(rows.length))}
+        {bytes > 0 && ` · ${formatSize(bytes, t)}`}
+      </footer>
+    </section>
+  )
+}
+
+/** Show "Loading…" only if it takes long enough to notice. */
+function useSlow(waiting: boolean, move: number): boolean {
+  const [slow, setSlow] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start the timer again for each folder
+  useEffect(() => {
+    setSlow(false)
+    if (!waiting) return
+    const timer = setTimeout(() => setSlow(true), 250)
+    return () => clearTimeout(timer)
+  }, [waiting, move])
+  return slow
+}
