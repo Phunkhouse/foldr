@@ -113,6 +113,7 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::list_volumes,
         commands::create_folder,
         commands::rename_entry,
+        commands::trash_entries,
         commands::watch_folder,
         commands::start,
         commands::open_pair,

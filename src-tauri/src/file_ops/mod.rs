@@ -4,11 +4,12 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-use macos::rename_without_replacing;
+use macos::{move_to_trash, rename_without_replacing};
 
 use crate::{
     browse::existing_folder,
     error::{explain, AppError, Result},
+    registry::Identity,
 };
 use std::{fs, path::Path};
 
@@ -47,6 +48,28 @@ pub fn rename(path: &Path, name: &str) -> Result<()> {
             other => other,
         }
     })
+}
+
+/// Move an item to the Trash. If that fails, never delete the item instead.
+///
+/// macOS takes a path. If another app replaces the item right after the check, that other item goes
+/// to the Trash, where the user can still get it back.
+pub fn trash(path: &Path, identity: Identity) -> Result<()> {
+    identity.check(path).map_err(|e| {
+        if e == AppError::Changed {
+            explain(path, e)
+        } else {
+            e
+        }
+    })?;
+    let moved = move_to_trash(path);
+    // Report what is on the disk, whatever macOS says.
+    match (moved, identity.check(path)) {
+        (Ok(()), Ok(())) => Err(AppError::TrashFailed),
+        (Ok(()), Err(_)) => Ok(()),
+        (Err(e), Ok(())) => Err(e),
+        (Err(_), Err(_)) => Err(explain(path, AppError::WhereUnknown)),
+    }
 }
 
 #[cfg(test)]
@@ -317,6 +340,134 @@ mod tests {
         disk.detach();
         disk.attach(&["-readonly"]);
         assert_eq!(create_folder(&disk.path(), "x"), Err(AppError::ReadOnly));
+    }
+
+    fn put_in_trash(path: &Path) -> Result<()> {
+        trash(path, Identity::of(&fs::symlink_metadata(path).unwrap()))
+    }
+
+    /// Everything in a test disk's own Trash. These tests never use the user's Trash.
+    fn trashed(disk: &Disk) -> Vec<PathBuf> {
+        let user = unsafe { libc::getuid() }.to_string();
+        let folder = disk.path().join(".Trashes").join(user);
+        if !folder.exists() {
+            return Vec::new();
+        }
+        let mut items: Vec<_> = names(&folder)
+            .into_iter()
+            // macOS adds these. On exFAT, `._` files hold details that the disk can't store.
+            .filter(|n| n != ".DS_Store" && !n.as_encoded_bytes().starts_with(b"._"))
+            .map(|n| folder.join(n))
+            .collect();
+        items.sort();
+        items
+    }
+
+    #[test]
+    fn moves_items_to_the_trash_unchanged() {
+        for kind in ["APFS", "ExFAT"] {
+            let disk = Disk::new(kind);
+            let at = |name: &str| disk.path().join(name);
+            for (folder, text) in [("one", "first"), ("two", "second")] {
+                fs::create_dir(at(folder)).unwrap();
+                fs::write(at(folder).join("Žluťoučký kůň.txt"), text).unwrap();
+                put_in_trash(&at(folder).join("Žluťoučký kůň.txt")).unwrap();
+                assert_eq!(names(&at(folder)), Vec::<OsString>::new());
+            }
+            // Two items with the same name must both survive.
+            let mut texts: Vec<_> = trashed(&disk)
+                .iter()
+                .map(|p| fs::read_to_string(p).unwrap())
+                .collect();
+            texts.sort();
+            assert_eq!(texts, ["first", "second"], "{kind}");
+
+            fs::write(at("two/inside"), "deep").unwrap();
+            put_in_trash(&at("two")).unwrap();
+            let found = trashed(&disk).into_iter().find(|p| p.is_dir()).unwrap();
+            assert_eq!(fs::read(found.join("inside")).unwrap(), b"deep");
+        }
+    }
+
+    #[test]
+    fn trashes_a_link_but_not_what_it_leads_to() {
+        let disk = Disk::new("APFS");
+        let at = |name: &str| disk.path().join(name);
+        fs::create_dir(at("folder")).unwrap();
+        fs::write(at("folder/inside"), "keep").unwrap();
+        symlink(at("folder"), at("link")).unwrap();
+        symlink("/no/such/item", at("broken")).unwrap();
+        put_in_trash(&at("link")).unwrap();
+        put_in_trash(&at("broken")).unwrap();
+        assert_eq!(fs::read(at("folder/inside")).unwrap(), b"keep");
+        let items = trashed(&disk);
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|p| p.is_symlink()));
+    }
+
+    #[test]
+    fn never_trashes_a_different_item_with_the_same_name() {
+        let disk = Disk::new("APFS");
+        let file = disk.path().join("a");
+        fs::write(&file, "old").unwrap();
+        let old = Identity::of(&fs::metadata(&file).unwrap());
+        fs::rename(&file, disk.path().join("b")).unwrap();
+        assert_eq!(trash(&file, old), Err(AppError::Changed));
+        fs::write(&file, "new").unwrap();
+        assert_eq!(trash(&file, old), Err(AppError::Changed));
+        assert_eq!(fs::read(&file).unwrap(), b"new");
+        assert_eq!(trashed(&disk), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn keeps_items_when_the_trash_fails() {
+        let disk = Disk::new("APFS");
+        let at = |name: &str| disk.path().join(name);
+        fs::create_dir(at("folder")).unwrap();
+        fs::write(at("folder/a"), "keep").unwrap();
+        fs::write(at("locked"), "keep").unwrap();
+
+        let mode = |m| fs::set_permissions(at("folder"), fs::Permissions::from_mode(m)).unwrap();
+        mode(0o500);
+        let result = put_in_trash(&at("folder/a"));
+        mode(0o700);
+        assert_eq!(result, Err(AppError::NotAllowed));
+
+        let lock = |flag: &str| {
+            let done = Command::new("chflags").arg(flag).arg(at("locked")).status();
+            assert!(done.unwrap().success());
+        };
+        lock("uchg");
+        let result = put_in_trash(&at("locked"));
+        lock("nouchg");
+        assert_eq!(result, Err(AppError::NotAllowed));
+
+        disk.detach();
+        disk.attach(&["-readonly"]);
+        let result = put_in_trash(&at("locked"));
+        assert!(
+            matches!(result, Err(AppError::ReadOnly | AppError::TrashUnsupported)),
+            "{result:?}"
+        );
+        for file in ["folder/a", "locked"] {
+            assert_eq!(fs::read(at(file)).unwrap(), b"keep");
+        }
+    }
+
+    #[test]
+    fn keeps_items_when_the_disk_has_no_usable_trash() {
+        let disk = Disk::new("APFS");
+        let file = disk.path().join("a");
+        fs::write(&file, "keep").unwrap();
+        // A file in place of the disk's Trash folder.
+        let folder = disk.path().join(".Trashes");
+        if folder.exists() {
+            fs::remove_dir_all(&folder).unwrap();
+        }
+        fs::write(&folder, "").unwrap();
+        let result = put_in_trash(&file);
+        assert_eq!(result, Err(AppError::TrashFailed));
+        assert_eq!(fs::read(&file).unwrap(), b"keep");
     }
 
     #[test]

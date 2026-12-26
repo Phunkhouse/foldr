@@ -11,6 +11,7 @@
     "allow-list-volumes",
     "allow-create-folder",
     "allow-rename-entry",
+    "allow-trash-entries",
     "allow-watch-folder",
     "allow-start",
     "allow-open-pair",

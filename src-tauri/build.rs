@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "list_volumes",
     "create_folder",
     "rename_entry",
+    "trash_entries",
     "watch_folder",
     "start",
     "open_pair",
