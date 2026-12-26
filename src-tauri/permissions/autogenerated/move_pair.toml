@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-move-pair"
+description = "Enables the move_pair command without any pre-configured scope."
+commands.allow = ["move_pair"]
+
+[[permission]]
+identifier = "deny-move-pair"
+description = "Denies the move_pair command without any pre-configured scope."
+commands.deny = ["move_pair"]

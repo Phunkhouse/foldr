@@ -9,6 +9,14 @@
     "allow-open-entry",
     "allow-go-to-path",
     "allow-list-volumes",
-    "allow-watch-folder"
+    "allow-watch-folder",
+    "allow-start",
+    "allow-open-pair",
+    "allow-save-pair",
+    "allow-rename-pair",
+    "allow-delete-pair",
+    "allow-move-pair",
+    "allow-save-prefs",
+    "allow-save-session"
   ]
 }

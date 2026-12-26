@@ -5,6 +5,14 @@ const COMMANDS: &[&str] = &[
     "go_to_path",
     "list_volumes",
     "watch_folder",
+    "start",
+    "open_pair",
+    "save_pair",
+    "rename_pair",
+    "delete_pair",
+    "move_pair",
+    "save_prefs",
+    "save_session",
 ];
 
 fn main() {

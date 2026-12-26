@@ -1,15 +1,18 @@
 //! Everything the UI can ask Rust to do. In stage 1, none of these commands changes the user's files.
+//! The only files they write are Foldr's own settings.
 use crate::{
     browse::{self, Entry, Place},
     error::{explain, AppError, Result},
+    library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
     platform,
     registry::Registry,
+    store::Notice,
     watch::FolderWatch,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{mpsc, Arc, Mutex, MutexGuard},
 };
 use tauri::{ipc::Channel, AppHandle, Runtime, State};
 
@@ -19,17 +22,46 @@ const BATCH: usize = 1000;
 pub struct Foldr {
     home: PathBuf,
     registry: Registry,
+    library: Mutex<Library>,
+    /// Problems found while loading the settings, for the UI to explain.
+    notices: Vec<Notice>,
+    /// The window's latest position. It's saved when the app closes.
+    window: Mutex<Option<WindowBox>>,
     /// One watch for each pane.
     watches: Mutex<[Option<FolderWatch>; 2]>,
 }
 pub type Shared = Arc<Foldr>;
 
 impl Foldr {
-    pub fn new(home: PathBuf) -> Self {
+    pub fn new(home: PathBuf, data: &Path) -> Self {
+        let (library, notices) = Library::load(data);
         Self {
             home,
             registry: Registry::default(),
+            window: Mutex::new(library.session().window),
+            library: Mutex::new(library),
+            notices,
             watches: Mutex::default(),
+        }
+    }
+
+    fn library(&self) -> MutexGuard<'_, Library> {
+        self.library.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn saved_window(&self) -> Option<WindowBox> {
+        self.library().session().window
+    }
+
+    pub fn note_window(&self, window: WindowBox) {
+        *self.window.lock().unwrap_or_else(|e| e.into_inner()) = Some(window);
+    }
+
+    /// Save the window position when the app closes. A failure must not stop the app from closing.
+    pub fn save_window(&self) {
+        let current = *self.window.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(window) = current {
+            let _ = self.library().save_window(window);
         }
     }
 
@@ -69,6 +101,55 @@ fn pane(slot: u8) -> Result<usize> {
     } else {
         Err(AppError::Internal("pane".into()))
     }
+}
+
+#[derive(Serialize)]
+pub struct PaneStart {
+    place: Place,
+    sort: Sort,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Start {
+    pairs: Vec<Pair>,
+    prefs: Prefs,
+    active_pane: u8,
+    split: f64,
+    panes: [PaneStart; 2],
+    notices: Vec<Notice>,
+}
+
+/// Everything the UI needs to show the last session. A folder may be missing, and its pane explains why.
+#[tauri::command]
+pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let (pairs, prefs, active_pane, split, tabs) = {
+            let lib = foldr.library();
+            let s = lib.session();
+            (
+                lib.pairs().to_vec(),
+                lib.prefs().clone(),
+                s.active_pane.min(1),
+                clean_split(s.split),
+                lib.active_tabs(&foldr.home),
+            )
+        };
+        let panes = tabs.map(|(path, sort)| PaneStart {
+            place: foldr.describe(&path),
+            sort,
+        });
+        Ok(Start {
+            pairs,
+            prefs,
+            active_pane,
+            split,
+            panes,
+            notices: foldr.notices.clone(),
+        })
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -180,11 +261,104 @@ pub async fn watch_folder(
     .await
 }
 
+#[tauri::command]
+pub async fn open_pair(id: String, foldr: State<'_, Shared>) -> Result<[Place; 2]> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let paths = foldr.library().pair_paths(&id)?;
+        // Return the folders even if they're missing, so each pane can explain the problem.
+        Ok(paths.map(|p| foldr.describe(&p)))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_pair(
+    name: String,
+    left: u64,
+    right: u64,
+    foldr: State<'_, Shared>,
+) -> Result<Vec<Pair>> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let (left, right) = (
+            foldr.registry.place_path(left)?,
+            foldr.registry.place_path(right)?,
+        );
+        let mut lib = foldr.library();
+        lib.add_pair(&name, &left, &right)?;
+        Ok(lib.pairs().to_vec())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rename_pair(id: String, name: String, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
+    change_pairs(&foldr, move |lib| lib.rename_pair(&id, &name)).await
+}
+
+#[tauri::command]
+pub async fn delete_pair(id: String, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
+    change_pairs(&foldr, move |lib| lib.delete_pair(&id)).await
+}
+
+#[tauri::command]
+pub async fn move_pair(id: String, to: usize, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
+    change_pairs(&foldr, move |lib| lib.move_pair(&id, to)).await
+}
+
+async fn change_pairs(
+    foldr: &Shared,
+    change: impl FnOnce(&mut Library) -> Result<()> + Send + 'static,
+) -> Result<Vec<Pair>> {
+    let foldr = foldr.clone();
+    background(move || {
+        let mut lib = foldr.library();
+        change(&mut lib)?;
+        Ok(lib.pairs().to_vec())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_prefs(prefs: Prefs, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || foldr.library().save_prefs(prefs)).await
+}
+
+#[derive(Deserialize)]
+pub struct PaneView {
+    place: u64,
+    sort: Sort,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    active_pane: u8,
+    split: f64,
+    panes: [PaneView; 2],
+}
+
+#[tauri::command]
+pub async fn save_session(view: View, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let [left, right] = view.panes;
+        let tab = |p: PaneView| -> Result<_> { Ok((foldr.registry.place_path(p.place)?, p.sort)) };
+        let tabs = [tab(left)?, tab(right)?];
+        foldr
+            .library()
+            .save_view(view.active_pane, view.split, tabs)
+    })
+    .await
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
-    use crate::{browse::Kind, prepare};
+    use crate::browse::Kind;
     use serde_json::{json, Value};
     use std::fs;
     use tauri::{
@@ -194,10 +368,14 @@ mod tests {
         App, Manager, WebviewWindow, WebviewWindowBuilder,
     };
 
+    /// Settings go in a separate folder inside the temporary home folder.
     fn app(home: &Path) -> App<MockRuntime> {
-        prepare(mock_builder(), home.to_path_buf())
+        let app = crate::with_commands(mock_builder())
             .build(crate::context())
-            .unwrap()
+            .unwrap();
+        let foldr: Shared = Arc::new(Foldr::new(home.to_path_buf(), &home.join("settings")));
+        app.manage(foldr);
+        app
     }
 
     fn window(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
@@ -266,22 +444,90 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
         let other = window(&app, "other");
-        for (cmd, args) in [
-            ("go_to_path", json!({ "text": "~" })),
-            ("list_volumes", json!({})),
-            ("open_entry", json!({ "entry": 1 })),
-            (
-                "list_folder",
-                json!({ "slot": 0, "place": 1, "onBatch": "__CHANNEL__:7" }),
-            ),
-            (
-                "watch_folder",
-                json!({ "slot": 0, "place": 1, "onChange": "__CHANNEL__:7" }),
-            ),
+        // Permissions are checked before the arguments, so these don't need any.
+        for cmd in [
+            "list_folder",
+            "open_entry",
+            "go_to_path",
+            "list_volumes",
+            "watch_folder",
+            "start",
+            "open_pair",
+            "save_pair",
+            "rename_pair",
+            "delete_pair",
+            "move_pair",
+            "save_prefs",
+            "save_session",
         ] {
-            let error = call(&other, cmd, args).unwrap_err().to_string();
+            let error = call(&other, cmd, json!({})).unwrap_err().to_string();
             assert!(error.contains("not allowed"), "{cmd}: {error}");
         }
+    }
+
+    #[test]
+    fn the_last_session_and_pairs_come_back_after_a_restart() {
+        let home = tempfile::tempdir().unwrap();
+        for name in ["Left", "Right"] {
+            fs::create_dir(home.path().join(name)).unwrap();
+        }
+        let app1 = app(home.path());
+        let main = window(&app1, "main");
+        let first = call(&main, "start", json!({})).unwrap();
+        assert_eq!(
+            (&first["split"], &first["pairs"]),
+            (&json!(50.0), &json!([]))
+        );
+        assert_eq!(
+            first["panes"][0]["sort"],
+            json!({ "key": "name", "descending": false })
+        );
+        assert!(
+            !home.path().join("settings").exists(),
+            "starting must not write anything"
+        );
+
+        let go = |name: &str| {
+            let text = format!("~/{name}");
+            call(&main, "go_to_path", json!({ "text": text })).unwrap()["id"].clone()
+        };
+        let (left, right) = (go("Left"), go("Right"));
+        let args = json!({ "name": "Work", "left": left, "right": right });
+        let pairs = call(&main, "save_pair", args).unwrap();
+        let prefs = json!({ "theme": "dark", "language": "cs", "showHidden": true });
+        call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
+        let size = json!({ "key": "size", "descending": true });
+        let view = json!({ "activePane": 1, "split": 40, "panes": [
+            { "place": left, "sort": size },
+            { "place": right, "sort": { "key": "name", "descending": false } },
+        ] });
+        call(&main, "save_session", json!({ "view": view })).unwrap();
+        // A folder that has gone missing is kept, so its pane can explain the problem.
+        fs::remove_dir(home.path().join("Right")).unwrap();
+
+        let app2 = app(home.path());
+        let main = window(&app2, "main");
+        let again = call(&main, "start", json!({})).unwrap();
+        assert_eq!((&again["pairs"], &again["prefs"]), (&pairs, &prefs));
+        assert_eq!(
+            (&again["activePane"], &again["split"]),
+            (&json!(1), &json!(40.0))
+        );
+        assert_eq!(again["panes"][0]["sort"], size);
+        assert_eq!(again["panes"][0]["place"]["name"], "Left");
+        assert_eq!(again["panes"][1]["place"]["name"], "Right");
+        assert_eq!(again["notices"], json!([]));
+        let opened = call(&main, "open_pair", json!({ "id": pairs[0]["id"] })).unwrap();
+        assert_eq!(
+            (&opened[0]["name"], &opened[1]["name"]),
+            (&json!("Left"), &json!("Right"))
+        );
+        // The UI can't save a folder it doesn't have an ID for.
+        let bad = json!({ "name": "x", "left": 999_999, "right": 999_999 });
+        assert_eq!(
+            call(&main, "save_pair", bad).unwrap_err()["code"],
+            "changed"
+        );
     }
 
     #[test]
