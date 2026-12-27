@@ -25,6 +25,7 @@ pub enum Key {
     Paste,
     NewFolder,
     Info,
+    Duplicate,
     /// It has an icon but no shortcut.
     Share,
 }
@@ -75,6 +76,7 @@ impl Key {
             Self::Paste => ("v", cmd),
             Self::NewFolder => ("n", shift),
             Self::Info => ("i", cmd),
+            Self::Duplicate => ("d", cmd),
             Self::Share => ("", NSEventModifierFlags::empty()),
         }
     }

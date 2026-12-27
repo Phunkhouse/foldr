@@ -58,14 +58,21 @@ export const en = {
   working: (name: string, item: number, total: number, step: Step) => {
     const verb = {
       copying: 'Copying',
+      compressing: 'Creating',
+      extracting: 'Extracting',
       checking: 'Checking',
       publishing: 'Checking',
       removing: 'Removing original of',
     }
     return `${verb[step]} “${name}”${total > 1 ? ` (${count(item)} of ${count(total)})` : ''}`
   },
-  preparingMove: 'Preparing to move…',
-  preparingCopy: 'Preparing to copy…',
+  preparing: {
+    copy: 'Preparing to copy…',
+    move: 'Preparing to move…',
+    duplicate: 'Preparing to duplicate…',
+    compress: 'Preparing to compress…',
+    extract: 'Preparing to extract…',
+  },
   cancel: 'Cancel',
   skip: 'Skip',
   keepBoth: 'Keep both',
@@ -74,20 +81,46 @@ export const en = {
   namesTakenIn: (taken: number, total: number, name: string, folder: string) =>
     `${count(taken)} of ${items(total)}, including “${name}”, ${taken === 1 ? 'is' : 'are'} already in ${folder}.`,
   nothingReplaced: 'Nothing will be replaced.',
-  copyReport: {
-    done: (n: number, folder: string) => `Copied ${items(n)} to ${folder}.`,
-    stopped: (n: number, total: number) => `Copying was canceled. ${count(n)} of ${items(total)} copied.`,
-    problem: (name: string, reason: string) => `Problem copying “${name}”. ${reason}`,
-    problems: (failed: number, total: number, name: string, reason: string) =>
-      `Problem copying ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+  reports: {
+    copy: {
+      done: (n: number, folder: string, _: string) => `Copied ${items(n)} to ${folder}.`,
+      stopped: (n: number, total: number) => `Copying was canceled. ${count(n)} of ${items(total)} copied.`,
+      problem: (name: string, reason: string) => `Problem copying “${name}”. ${reason}`,
+      problems: (failed: number, total: number, name: string, reason: string) =>
+        `Problem copying ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+    },
+    move: {
+      done: (n: number, folder: string, _: string) => `Moved ${items(n)} to ${folder}.`,
+      stopped: (n: number, total: number) => `Moving was canceled. ${count(n)} of ${items(total)} moved.`,
+      problem: (name: string, reason: string) => `Problem moving “${name}”. ${reason}`,
+      problems: (failed: number, total: number, name: string, reason: string) =>
+        `Problem moving ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+    },
+    duplicate: {
+      done: (n: number, _: string, name: string) =>
+        n === 1 ? `Created “${name}”.` : `Duplicated ${items(n)}.`,
+      stopped: (n: number, total: number) =>
+        `Duplicating was canceled. ${count(n)} of ${items(total)} duplicated.`,
+      problem: (name: string, reason: string) => `Problem duplicating “${name}”. ${reason}`,
+      problems: (failed: number, total: number, name: string, reason: string) =>
+        `Problem duplicating ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
+    },
+    compress: {
+      done: (_: number, __: string, name: string) => `Created “${name}”.`,
+      stopped: () => 'Compressing was canceled. No archive was created.',
+      problem: (name: string, reason: string) => `Problem creating “${name}”. ${reason}`,
+      problems: (_: number, __: number, name: string, reason: string) =>
+        `Problem creating “${name}”. ${reason}`,
+    },
+    extract: {
+      done: (_: number, __: string, name: string) => `Extracted “${name}”.`,
+      stopped: () => 'Extracting was canceled. Nothing was extracted.',
+      problem: (name: string, reason: string) => `Problem extracting “${name}”. ${reason}`,
+      problems: (_: number, __: number, name: string, reason: string) =>
+        `Problem extracting “${name}”. ${reason}`,
+    },
   },
-  moveReport: {
-    done: (n: number, folder: string) => `Moved ${items(n)} to ${folder}.`,
-    stopped: (n: number, total: number) => `Moving was canceled. ${count(n)} of ${items(total)} moved.`,
-    problem: (name: string, reason: string) => `Problem moving “${name}”. ${reason}`,
-    problems: (failed: number, total: number, name: string, reason: string) =>
-      `Problem moving ${count(failed)} of ${items(total)}, including “${name}”. ${reason}`,
-  },
+  archiveDetailsLost: 'Zip archives can’t keep some details, such as tags. The originals still have them.',
   originalKept: (n: number, name: string, folder: string, reason: string) =>
     `${n === 1 ? `“${name}” was` : `${items(n)}, including “${name}”, were`} copied to ${folder}, but the original stayed in its place. ${reason}`,
   partlyRemoved: 'Some of the original’s contents were already removed. They are all in the copy.',
@@ -148,6 +181,12 @@ export const en = {
   addToFavorites: 'Add to Favorites',
   removeFromFavorites: 'Remove from Favorites',
   rename: 'Rename',
+  compress: (name: string) => `Compress “${name}”`,
+  compressAll: (n: number) => `Compress ${items(n)}`,
+  /** The name of an archive with several items, without “.zip”. */
+  archiveName: 'Archive',
+  extract: 'Extract',
+  duplicate: 'Duplicate',
   copy: 'Copy',
   paste: 'Paste',
   pasteInto: (folder: string) => `Paste into “${folder}”`,
@@ -205,7 +244,7 @@ export const en = {
     trashFailed: 'macOS couldn’t use the Trash. Foldr didn’t delete anything.',
     whereUnknown: 'It’s no longer in this folder, but macOS didn’t say where it is. Check the Trash.',
     cancelled: 'It was canceled.',
-    busy: 'Foldr is still copying or moving other items. Wait until it finishes.',
+    busy: 'Foldr is still working with other items. Wait until it finishes.',
     diskFull: 'There isn’t enough space on this disk.',
     intoItself: 'A folder can’t be copied or moved into itself.',
     specialItem: 'It is or contains something that can’t be copied, such as a pipe or socket.',
@@ -218,6 +257,11 @@ export const en = {
     detailsLost: 'The other disk can’t keep its tags, dates or other details. Copy it instead.',
     namesClash: 'It contains names that this disk treats as the same, such as “a” and “A”.',
     copyDiffers: 'The copy didn’t match the original, so Foldr removed it. Try again.',
+    archiveDamaged: 'This isn’t a complete zip archive, or it’s damaged. Nothing was extracted.',
+    archiveUnsupported:
+      'Foldr can’t extract archives that have a password or use a special format. Open it in another app.',
+    archiveUnsafe:
+      'This archive tries to put files outside its folder, which could be dangerous. Nothing was extracted.',
     internal: 'Something unexpected went wrong. Try again.',
   },
   notices: {

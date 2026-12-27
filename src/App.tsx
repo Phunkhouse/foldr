@@ -172,7 +172,7 @@ export function App({ start }: { start: Start }) {
   const [copy, setCopy] = useState<{
     slot: 0 | 1
     folder: string
-    moving: boolean
+    job: api.Job
     event: api.CopyEvent | null
   } | null>(null)
   const copying = useRef(false)
@@ -181,11 +181,11 @@ export function App({ start }: { start: Start }) {
   const lists = usePlaces(finished, fail)
   const shortcuts = [...lists.favorites, ...lists.locations]
   const [target, setTarget] = useState<Target | null>(null)
-  /** Runs one copy or move into a pane or place, and says what happened. `slot` is where the keyboard was. */
+  /** Runs one job that adds items to a pane or place, and says what happened. `slot` is where the keyboard was. */
   const transfer = async (
     slot: 0 | 1,
     to: 0 | 1 | Place,
-    moving: boolean,
+    job: api.Job,
     run: (place: Place, tell: (event: api.CopyEvent) => void) => Promise<api.CopyReport>,
     onDone?: (report: api.CopyReport) => boolean,
     /** A folder in that pane, if the items go inside it. */
@@ -199,9 +199,9 @@ export function App({ start }: { start: Start }) {
     const shown = typeof to !== 'object' ? to : places[beside].id === place.id ? beside : null
     const folder = inside?.name ?? place.name
     setMessages((all) => all.filter((m) => !m.change))
-    setCopy({ slot, folder, moving, event: null })
+    setCopy({ slot, folder, job, event: null })
     try {
-      const report = await run(place, (event) => copying.current && setCopy({ slot, folder, moving, event }))
+      const report = await run(place, (event) => copying.current && setCopy({ slot, folder, job, event }))
       const [only] = report.copied
       if (shown !== null) {
         if (only !== undefined && report.copied.length === 1 && !inside)
@@ -209,9 +209,9 @@ export function App({ start }: { start: Start }) {
         else panes[shown][1]({ type: 'refresh' })
       }
       const other = shown === null ? slot : shown ? 0 : 1
-      if (!onDone?.(report) && (moving || report.failed.length || place.id === places[other].id))
+      if (!onDone?.(report) && (job === 'move' || report.failed.length || place.id === places[other].id))
         panes[other][1]({ type: 'refresh' })
-      const text = copyText(t, report, folder, moving)
+      const text = copyText(t, report, folder, job)
       const { failed, kept, detailsLost, leftover, aside } = report
       if (failed.length || kept.length || detailsLost || leftover || aside)
         setMessages((all) => [...all, { kind: 'error', text, change: true }])
@@ -238,7 +238,7 @@ export function App({ start }: { start: Start }) {
     return transfer(
       slot,
       into.place ?? (slot ? 0 : 1),
-      moving,
+      moving ? 'move' : 'copy',
       (to, tell) => api.copyEntries(ids, to.id, moving, tell, into.entry?.id),
       (report) => {
         const all = moving && report.copied.length === ids.length && !report.kept.length
@@ -249,7 +249,17 @@ export function App({ start }: { start: Start }) {
     )
   }
   const pasteEntries = (slot: 0 | 1, moving: boolean, into: 0 | 1 | Place = slot) =>
-    transfer(slot, into, moving, (to, tell) => api.pasteEntries(to.id, moving, tell))
+    transfer(slot, into, moving ? 'move' : 'copy', (to, tell) => api.pasteEntries(to.id, moving, tell))
+  const duplicate = (slot: 0 | 1, entries: Entry[]) => {
+    const ids = entries.map((e) => e.id)
+    return transfer(slot, slot, 'duplicate', (_, tell) => api.duplicateEntries(ids, tell))
+  }
+  const compress = (slot: 0 | 1, entries: Entry[]) => {
+    const ids = entries.map((e) => e.id)
+    return transfer(slot, slot, 'compress', (_, tell) => api.compressEntries(ids, t.archiveName, tell))
+  }
+  const extract = (slot: 0 | 1, { id }: Entry) =>
+    transfer(slot, slot, 'extract', (_, tell) => api.extractEntry(id, tell))
   /** Opens nothing yet, only finds the folder. */
   const folderOf = async (slot: 0 | 1, entry: Entry) => {
     try {
@@ -506,6 +516,9 @@ export function App({ start }: { start: Start }) {
                       if (place) setFavorite(place, add)
                     }}
                     onClipboard={copyToClipboard}
+                    onDuplicate={(entries) => duplicate(slot, entries)}
+                    onCompress={(entries) => compress(slot, entries)}
+                    onExtract={(entry) => extract(slot, entry)}
                     onPaste={(moving) => pasteEntries(slot, moving)}
                     copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}
                     onCrumb={(id) => openCrumb(slot, id)}
@@ -527,7 +540,7 @@ export function App({ start }: { start: Start }) {
           <CopyBar
             event={copy.event}
             folder={copy.folder}
-            moving={copy.moving}
+            job={copy.job}
             onAnswer={answerCopy}
             onCancel={() => answerCopy(null)}
           />

@@ -15,6 +15,9 @@ vi.mock('./api', async (original) => ({
   renameEntry: vi.fn(),
   trashEntries: vi.fn(),
   copyEntries: vi.fn(),
+  duplicateEntries: vi.fn(),
+  compressEntries: vi.fn(),
+  extractEntry: vi.fn(),
   copyToClipboard: vi.fn(),
   pasteEntries: vi.fn(),
   answerCopy: vi.fn(),
@@ -554,7 +557,7 @@ describe('copying', () => {
     expect(screen.getByText('Copying “notes.txt” (1 of 3)')).toBeTruthy()
     // Only one copy at a time.
     start()
-    expect((await screen.findByRole('alert')).textContent).toContain('still copying')
+    expect((await screen.findByRole('alert')).textContent).toContain('still working')
     expect(mock.copyEntries).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mock.cancelCopy).toHaveBeenCalledTimes(1)
@@ -1319,7 +1322,7 @@ describe('right-click menus', () => {
       'Open, Open with',
       'Copy to Photos, Move to Photos',
       'Move to Trash',
-      'Get info, Rename, Copy, Paste',
+      'Get info, Rename, Compress “notes.txt”, Duplicate, Copy, Paste',
       'Share…',
       'Show in Finder',
     ])
@@ -1339,7 +1342,7 @@ describe('right-click menus', () => {
       'Open',
       'Copy to me, Move to me',
       'Move to Trash',
-      'Copy, Paste',
+      'Compress 2 items, Duplicate, Copy, Paste',
       'Share…',
       'Show in Finder',
     ])
@@ -1364,7 +1367,7 @@ describe('right-click menus', () => {
     await open()
     const menu = await choose(await row(left(), /Work/), 'Add to Favorites')
     expect(menu[0]).toBe('Open, Open in new tab, Add to Favorites')
-    expect(menu[3]).toBe('Get info, Rename, Copy, Paste into “Work”')
+    expect(menu[3]).toBe('Get info, Rename, Compress “Work”, Duplicate, Copy, Paste into “Work”')
     expect(mock.pinFolder).toHaveBeenCalledWith(work.id)
     await choose(await row(left(), /Work/), 'Paste into “Work”')
     await waitFor(() => expect(mock.pasteEntries).toHaveBeenCalledWith(work.id, false, expect.anything()))
@@ -1433,6 +1436,59 @@ describe('right-click menus', () => {
     expect(texts()).toEqual(['Folder', '2 items', 'Macintosh HD', '–'])
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('duplicates, compresses and extracts beside the items', async () => {
+    const news = expect.any(Function)
+    const made = (...copied: string[]): api.CopyReport => ({
+      copied,
+      skipped: 0,
+      failed: [],
+      notStarted: 0,
+      cancelled: false,
+      detailsLost: false,
+      leftover: false,
+      kept: [],
+      partlyRemoved: false,
+      aside: false,
+    })
+    const says = (text: string) =>
+      waitFor(() => expect(screen.getByRole('status').textContent).toContain(text))
+    mock.listFolder.mockImplementation(async (_slot, id) => [
+      ...(folders[id] ?? []),
+      ...(id === photos.id ? [entry(42, 'Trip.ZIP')] : []),
+    ])
+    await open()
+    mock.duplicateEntries.mockResolvedValue(made('notes 2.txt'))
+    fireEvent.click(await row(left(), /notes/))
+    fireEvent.keyDown(list(left()), { key: 'd', metaKey: true })
+    await says('Created “notes 2.txt”.')
+    expect(mock.duplicateEntries).toHaveBeenCalledExactlyOnceWith([21], news)
+
+    fireEvent.click(await row(right(), /hill/))
+    fireEvent.click(await row(right(), /lake/), { metaKey: true })
+    mock.compressEntries.mockResolvedValue(made('Archive.zip'))
+    await choose(await row(right(), /hill/), 'Compress 2 items')
+    expect(mock.compressEntries).toHaveBeenCalledWith([40, 41], 'Archive', news)
+    await says('Created “Archive.zip”.')
+    mock.compressEntries.mockResolvedValue({ ...made('hill.jpg.zip'), detailsLost: true })
+    await choose(await row(left(), /Work/), 'Compress “Work”')
+    expect((await screen.findByRole('alert')).textContent).toContain('can’t keep some details, such as tags')
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
+
+    mock.extractEntry.mockResolvedValueOnce(made('Trip'))
+    const menu = await choose(await row(right(), /Trip/), 'Extract')
+    expect(menu[3]).toBe('Get info, Rename, Extract, Duplicate, Copy, Paste')
+    expect(mock.extractEntry).toHaveBeenCalledWith(42, news)
+    await says('Extracted “Trip”.')
+    mock.extractEntry.mockResolvedValueOnce({
+      ...made(),
+      failed: [{ name: 'Trip.ZIP', error: { code: 'archiveUnsafe' } }],
+    })
+    await choose(await row(right(), /Trip/), 'Extract')
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /Problem extracting “Trip\.ZIP”.*outside its folder.*Nothing was extracted/,
+    )
   })
 
   it('has actions for favorites and disks', async () => {

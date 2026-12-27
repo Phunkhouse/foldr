@@ -374,15 +374,68 @@ pub async fn copy_entries(
             None => foldr.registry.place_path(place)?,
             Some(id) => listed_folder(&foldr.registry.entry_path(id)?)?,
         };
-        // Get all the paths first. The pane can be read again meanwhile, which replaces its IDs.
-        let item = |id| {
-            let (path, identity) = foldr.registry.entry(id)?;
-            Ok(Item { path, identity })
-        };
-        let items = entries.into_iter().map(item).collect::<Result<Vec<_>>>()?;
+        let items = listed_items(&foldr, entries)?;
         foldr
             .copying
             .run(&items, &folder, moving, &|event| drop(on_event.send(event)))
+    })
+    .await
+}
+
+/// Get all the paths first. The pane can be read again meanwhile, which replaces its IDs.
+fn listed_items(foldr: &Foldr, entries: Vec<u64>) -> Result<Vec<Item>> {
+    let item = |id| {
+        let (path, identity) = foldr.registry.entry(id)?;
+        Ok(Item { path, identity })
+    };
+    entries.into_iter().map(item).collect()
+}
+
+/// Copy items beside themselves, under free names.
+#[tauri::command]
+pub async fn duplicate_entries(
+    entries: Vec<u64>,
+    on_event: Channel<Event>,
+    foldr: State<'_, Shared>,
+) -> Result<Report> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let items = listed_items(&foldr, entries)?;
+        let tell = |event| drop(on_event.send(event));
+        foldr.copying.duplicate(&items, &tell)
+    })
+    .await
+}
+
+/// Make one zip archive of items, beside them. `name` is for an archive of several items.
+#[tauri::command]
+pub async fn compress_entries(
+    entries: Vec<u64>,
+    name: String,
+    on_event: Channel<Event>,
+    foldr: State<'_, Shared>,
+) -> Result<Report> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let items = listed_items(&foldr, entries)?;
+        let tell = |event| drop(on_event.send(event));
+        foldr.copying.compress(&items, &name, &tell)
+    })
+    .await
+}
+
+/// Extract a zip archive beside it.
+#[tauri::command]
+pub async fn extract_entry(
+    entry: u64,
+    on_event: Channel<Event>,
+    foldr: State<'_, Shared>,
+) -> Result<Report> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let (path, identity) = foldr.registry.entry(entry)?;
+        let tell = |event| drop(on_event.send(event));
+        foldr.copying.extract(&Item { path, identity }, &tell)
     })
     .await
 }
@@ -1113,6 +1166,66 @@ mod tests {
     }
 
     #[test]
+    fn duplicates_and_archives_items_beside_them() {
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        for name in ["a.txt", "b.txt"] {
+            fs::write(real.join(name), name).unwrap();
+        }
+        let app = app(&real);
+        let main = window(&app, "main");
+        let foldr = app.state::<Shared>();
+        // Every list gives new IDs.
+        let ids = || {
+            let found = browse::read_folder(&real).unwrap();
+            let listed = browse::register(&foldr.registry, 0, found).into_iter();
+            listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
+        };
+        let id = |name: &str| ids()[name];
+        let both = || {
+            let ids = ids();
+            json!([ids["a.txt"], ids["b.txt"]])
+        };
+        let run = |command: &str, mut args: Value| {
+            args["onEvent"] = json!("__CHANNEL__:9");
+            call(&main, command, args)
+        };
+        let made = |report: std::result::Result<Value, Value>| report.unwrap()["copied"].clone();
+        let entries = both();
+        assert_eq!(
+            made(run("duplicate_entries", json!({ "entries": entries }))),
+            json!(["a 2.txt", "b 2.txt"])
+        );
+        assert_eq!(fs::read(real.join("b 2.txt")).unwrap(), b"b.txt");
+        let entries = both();
+        let args = json!({ "entries": entries, "name": "Archiv" });
+        assert_eq!(made(run("compress_entries", args)), json!(["Archiv.zip"]));
+        let args = json!({ "entry": id("Archiv.zip") });
+        assert_eq!(made(run("extract_entry", args)), json!(["Archiv"]));
+        assert_eq!(fs::read(real.join("Archiv/a.txt")).unwrap(), b"a.txt");
+
+        // The name can't lead elsewhere, and one item ignores it.
+        let args = json!({ "entries": both(), "name": "../out" });
+        let report = run("compress_entries", args).unwrap();
+        assert_eq!(report["failed"][0]["error"]["code"], "nameInvalid");
+        let args = json!({ "entries": [id("a.txt")], "name": "../out" });
+        assert_eq!(made(run("compress_entries", args)), json!(["a.txt.zip"]));
+        let report = run("extract_entry", json!({ "entry": id("a.txt") })).unwrap();
+        assert_eq!(report["failed"][0]["error"]["code"], "archiveDamaged");
+        // An old ID, or nothing at all, does nothing.
+        let args = json!({ "entries": [999] });
+        assert_eq!(
+            run("duplicate_entries", args).unwrap_err()["code"],
+            "changed"
+        );
+        let args = json!({ "entries": [] });
+        assert_eq!(
+            run("duplicate_entries", args).unwrap_err()["code"],
+            "notAllowed"
+        );
+    }
+
+    #[test]
     fn copies_items_by_id() {
         let home = tempfile::tempdir().unwrap();
         let real = fs::canonicalize(home.path()).unwrap();
@@ -1303,6 +1416,9 @@ mod tests {
             "rename_entry",
             "trash_entries",
             "copy_entries",
+            "duplicate_entries",
+            "compress_entries",
+            "extract_entry",
             "copy_to_clipboard",
             "show_place",
             "show_entries",

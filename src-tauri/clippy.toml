@@ -107,6 +107,11 @@ disallowed-methods = [
   { path = "objc2_foundation::NSFileManager::setUbiquitous_itemAtURL_destinationURL_error", reason = "only store.rs and file_ops may change files" },
   { path = "objc2_foundation::NSFileManager::trashItemAtURL_resultingItemURL_error", reason = "only store.rs and file_ops may change files" },
   { path = "objc2_app_kit::NSWorkspace::recycleURLs_completionHandler", reason = "only store.rs and file_ops may change files" },
+  # Archives. The package would choose where the files go, so archive.rs only reads their data.
+  { path = "zip::read::ZipArchive::extract", reason = "file_ops::archive checks every path itself" },
+  { path = "zip::read::ZipArchive::extract_with_options", reason = "file_ops::archive checks every path itself" },
+  { path = "zip::read::ZipArchive::extract_unwrapped_root_dir", reason = "file_ops::archive checks every path itself" },
+  { path = "zip::read::stream::ZipStreamReader::extract", reason = "file_ops::archive checks every path itself" },
   # Other programs
   { path = "std::process::Command::new", reason = "Foldr never runs shell commands" },
   { path = "libc::execl", reason = "Foldr never runs shell commands" },

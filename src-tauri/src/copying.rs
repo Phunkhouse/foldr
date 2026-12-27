@@ -4,7 +4,9 @@ use crate::{
     browse::existing_folder,
     error::{AppError, Result},
     file_ops::{
-        copy::{can_copy_to, copy, hidden_prefix, Control, Progress, Step},
+        archive::{compress, extract, Archived},
+        copy::{can_copy_to, copy, hidden_prefix, Control, Progress, Step, Stopped},
+        free_name,
         moving::{can_move, move_item, original_prefix, Kept, Moved},
     },
     platform,
@@ -26,8 +28,6 @@ use std::{
 
 /// The UI doesn't need progress more often than this.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
-/// The longest file name on macOS disks.
-const LONGEST_NAME: usize = 255;
 
 /// What to do with items whose names are taken. Nothing is ever replaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -96,6 +96,12 @@ impl Item {
         let name = self.path.file_name().unwrap_or_default();
         name.to_string_lossy().into_owned()
     }
+
+    /// A dot in a folder's name doesn't start an extension, except for packages such as apps.
+    fn is_whole(&self) -> bool {
+        fs::symlink_metadata(&self.path).is_ok_and(|m| m.is_dir())
+            && !platform::is_package(&self.path)
+    }
 }
 
 /// Check the paths another app put on the clipboard, before anything is copied. Every item must exist.
@@ -128,27 +134,30 @@ pub fn pasted_items(paths: Vec<PathBuf>) -> Result<Vec<Item>> {
     Ok(items)
 }
 
-/// A free name such as `notes 2.txt`. Copying still checks that it's free at the last moment.
-fn free_name(item: &Item, folder: &Path) -> String {
-    let name = item.name();
-    // A dot in a folder's name doesn't start an extension, except for packages such as apps.
-    let whole = fs::symlink_metadata(&item.path).is_ok_and(|m| m.is_dir())
-        && !platform::is_package(&item.path);
-    let dot = name.rfind('.').filter(|at| *at > 0 && !whole);
-    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
-    let mut number = 2;
-    loop {
-        let end = format!(" {number}{extension}");
-        let mut stem = stem;
-        while stem.len() + end.len() > LONGEST_NAME && !stem.is_empty() {
-            let last = stem.chars().next_back().map_or(0, char::len_utf8);
-            stem = &stem[..stem.len() - last];
+/// Pass progress on to the UI, but not too often.
+fn progress<'a>(
+    name: &'a str,
+    (item, items): (usize, usize),
+    last_told: &'a Cell<Option<Instant>>,
+    tell: &'a dyn Fn(Event),
+) -> impl Fn(Progress) + 'a {
+    move |p| {
+        let now = Instant::now();
+        if last_told
+            .get()
+            .is_some_and(|t| now.duration_since(t) < PROGRESS_EVERY)
+        {
+            return;
         }
-        let free = format!("{stem}{end}");
-        if fs::symlink_metadata(folder.join(&free)).is_err() {
-            return free;
-        }
-        number += 1;
+        last_told.set(Some(now));
+        tell(Event::Progress {
+            name: name.to_string(),
+            item,
+            items,
+            step: p.step,
+            done: p.done,
+            total: p.total,
+        });
     }
 }
 
@@ -206,28 +215,11 @@ pub fn copy_all(
                         report.skipped += 1;
                         break None;
                     }
-                    Answer::KeepBoth => wanted = free_name(item, &folder),
+                    Answer::KeepBoth => wanted = free_name(&item.name(), item.is_whole(), &folder),
                     Answer::Cancel => continue,
                 }
             }
-            let on_progress = |p: Progress| {
-                let now = Instant::now();
-                if last_told
-                    .get()
-                    .is_some_and(|t| now.duration_since(t) < PROGRESS_EVERY)
-                {
-                    return;
-                }
-                last_told.set(Some(now));
-                tell(Event::Progress {
-                    name: name.clone(),
-                    item: at + 1,
-                    items: items.len(),
-                    step: p.step,
-                    done: p.done,
-                    total: p.total,
-                });
-            };
+            let on_progress = progress(&name, (at + 1, items.len()), &last_told, tell);
             let control = Control {
                 id,
                 cancel,
@@ -313,6 +305,14 @@ impl Versioned for Unfinished {
     const FILE: &'static str = "copies.json";
 }
 
+/// The folder that all these items are in.
+fn shared_folder(items: &[Item]) -> Result<&Path> {
+    let folder = items.first().and_then(|i| i.path.parent());
+    folder
+        .filter(|f| items.iter().all(|i| i.path.parent() == Some(f)))
+        .ok_or(AppError::NotAllowed)
+}
+
 struct Running {
     cancel: Arc<AtomicBool>,
     answers: mpsc::Sender<Answer>,
@@ -373,6 +373,100 @@ impl Copying {
         moving: bool,
         tell: &dyn Fn(Event),
     ) -> Result<Report> {
+        let sources = items
+            .iter()
+            .filter(|_| moving)
+            .filter_map(|i| Some(i.path.parent()?.to_path_buf()))
+            .collect();
+        self.start(folder, sources, |id, cancel, answered| {
+            let ask = |event| {
+                // An earlier second click must not answer this question.
+                while answered.try_recv().is_ok() {}
+                if cancel.load(Ordering::Relaxed) {
+                    return Answer::Cancel;
+                }
+                tell(event);
+                answered.recv().unwrap_or(Answer::Cancel)
+            };
+            copy_all(items, folder, moving, id, cancel, &ask, tell)
+        })
+    }
+
+    /// Copy items beside themselves, under the next free names.
+    pub fn duplicate(&self, items: &[Item], tell: &dyn Fn(Event)) -> Result<Report> {
+        let folder = shared_folder(items)?;
+        self.start(folder, BTreeSet::new(), |id, cancel, _| {
+            let ask = |_| Answer::KeepBoth;
+            copy_all(items, folder, false, id, cancel, &ask, tell)
+        })
+    }
+
+    /// Put items into one new zip archive beside them. `name` is used if there are several.
+    pub fn compress(&self, items: &[Item], name: &str, tell: &dyn Fn(Event)) -> Result<Report> {
+        let folder = shared_folder(items)?;
+        let name = match items {
+            [only] => only.name(),
+            _ => name.to_string(),
+        };
+        let archive = format!("{name}.zip");
+        let paths: Vec<_> = items.iter().map(|i| (i.path.clone(), i.identity)).collect();
+        self.make_one(folder, &archive, tell, |control| {
+            compress(&paths, &archive, control)
+        })
+    }
+
+    /// Extract a zip archive beside it.
+    pub fn extract(&self, item: &Item, tell: &dyn Fn(Event)) -> Result<Report> {
+        let folder = shared_folder(std::slice::from_ref(item))?;
+        self.make_one(folder, &item.name(), tell, |control| {
+            extract(&item.path, item.identity, control)
+        })
+    }
+
+    /// Make one new item and report it like a copy.
+    fn make_one(
+        &self,
+        folder: &Path,
+        name: &str,
+        tell: &dyn Fn(Event),
+        work: impl FnOnce(&Control) -> std::result::Result<Archived, Stopped>,
+    ) -> Result<Report> {
+        self.start(folder, BTreeSet::new(), |id, cancel, _| {
+            let last_told = Cell::new(None);
+            let control = Control {
+                id,
+                cancel,
+                report: &progress(name, (1, 1), &last_told, tell),
+            };
+            let mut report = Report::default();
+            match work(&control) {
+                Ok(made) => {
+                    report.copied.push(made.name);
+                    report.details_lost = made.details_lost;
+                    report.leftover = made.leftover.is_some();
+                }
+                Err(Stopped { error, leftover }) => {
+                    report.leftover = leftover.is_some();
+                    if error == AppError::Cancelled {
+                        report.cancelled = true;
+                        report.not_started = 1;
+                    } else {
+                        let name = name.to_string();
+                        report.failed.push(Failed { name, error });
+                    }
+                }
+            }
+            Ok(report)
+        })
+    }
+
+    /// Run one job at a time, and remember it until nothing of it can be left behind.
+    fn start(
+        &self,
+        folder: &Path,
+        sources: BTreeSet<PathBuf>,
+        work: impl FnOnce(&str, &AtomicBool, &mpsc::Receiver<Answer>) -> Result<Report>,
+    ) -> Result<Report> {
         let (answers, answered) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         {
@@ -392,25 +486,12 @@ impl Copying {
         let started = Started {
             id: format!("{}-{time}", std::process::id()),
             folder: folder.to_path_buf(),
-            sources: items
-                .iter()
-                .filter(|_| moving)
-                .filter_map(|i| Some(i.path.parent()?.to_path_buf()))
-                .collect(),
+            sources,
         };
         // If this can't be saved, copy anyway. A full startup disk must not stop a copy to
         // another disk. Then Foldr just can't find an unfinished copy later.
         self.change(|copies| copies.push(started.clone()));
-        let ask = |event| {
-            // An earlier second click must not answer this question.
-            while answered.try_recv().is_ok() {}
-            if cancel.load(Ordering::Relaxed) {
-                return Answer::Cancel;
-            }
-            tell(event);
-            answered.recv().unwrap_or(Answer::Cancel)
-        };
-        let result = copy_all(items, folder, moving, &started.id, &cancel, &ask, tell);
+        let result = work(&started.id, &cancel, &answered);
         if !result.as_ref().is_ok_and(|r| r.leftover || r.aside) {
             self.change(|copies| copies.retain(|c| *c != started));
         }
@@ -698,11 +779,11 @@ mod tests {
         let free: Vec<_> = f
             .items(&names)
             .iter()
-            .map(|i| free_name(i, &f.to))
+            .map(|i| free_name(&i.name(), i.is_whole(), &f.to))
             .collect();
         assert_eq!(free[..4], ["v1.2 2", "Tool 2.app", ".env 2", "a.tar 2.gz"]);
         assert_eq!(free[4], format!("{} 2.txt", "ž".repeat(124)));
-        assert!(free[4].len() <= LONGEST_NAME);
+        assert!(free[4].len() <= crate::file_ops::LONGEST_NAME);
     }
 
     #[test]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-duplicate-entries"
+description = "Enables the duplicate_entries command without any pre-configured scope."
+commands.allow = ["duplicate_entries"]
+
+[[permission]]
+identifier = "deny-duplicate-entries"
+description = "Denies the duplicate_entries command without any pre-configured scope."
+commands.deny = ["duplicate_entries"]

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { AppError, CopyReport, Language, Notice } from '../api'
+import type { AppError, CopyReport, Job, Language, Notice } from '../api'
 import { cs } from './cs'
 import { type Dict, en } from './en'
 
@@ -16,17 +16,17 @@ export function errorText(t: Dict, error: AppError): string {
 
 export const noticeText = (t: Dict, notice: Notice) => t.notices[notice.code](notice.file)
 
-/** Everything that happened, starting with what was copied or moved. */
-export function copyText(t: Dict, report: CopyReport, folder: string, moving = false): string {
+/** Everything that happened, starting with what was finished. */
+export function copyText(t: Dict, report: CopyReport, folder: string, job: Job = 'copy'): string {
   const { skipped, failed, notStarted, cancelled, kept } = report
   const done = report.copied.length - kept.length
-  const say = moving ? t.moveReport : t.copyReport
+  const say = t.reports[job]
   const total = report.copied.length + skipped + failed.length + notStarted
   const [first] = failed
   const reason = first && errorText(t, first.error)
   const [original] = kept
   return [
-    cancelled ? say.stopped(done, total) : done > 0 && say.done(done, folder),
+    cancelled ? say.stopped(done, total) : done > 0 && say.done(done, folder, report.copied[0] ?? ''),
     skipped && t.copySkipped(skipped),
     first &&
       (failed.length === 1
@@ -35,7 +35,7 @@ export function copyText(t: Dict, report: CopyReport, folder: string, moving = f
     original && t.originalKept(kept.length, original.name, folder, errorText(t, original.error)),
     report.partlyRemoved && t.partlyRemoved,
     !cancelled && notStarted && t.copyNotStarted(notStarted),
-    report.detailsLost && t.copyDetailsLost,
+    report.detailsLost && (job === 'compress' ? t.archiveDetailsLost : t.copyDetailsLost),
     report.leftover && t.copyLeftover,
     report.aside && t.originalAside,
   ]
