@@ -23,6 +23,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | C-13 | Full Disk Access stayed on after a Foldr update with changed code, signed with the same local certificate. This was one update on one macOS version. It was O-11. | Owner's screenshot of Settings after installing `4971450`, 2026-12-26 | D-11 |
 | C-14 | Items that Foldr moves to the Trash can be recovered in Finder with Put Back. This was the installed app and the Mac's own Trash. Foldr's own tests kept every item after four kinds of Trash failure. A disk with no Trash at all wasn't tested. It was O-03. | Owner, after installing `7cb6826`, 2026-12-26 | T-05, AC-06 |
 | C-15 | Copying to the other pane works in the installed app. Real external disks weren't tested. | Owner, after installing `046b3bc`, 2026-12-26 | R6, AC-04 |
+| C-16 | Files copied in Finder can be pasted into a small Tauri test app, and the other way round. Names with Czech characters came through, and the pasted files were identical. ⌘V worked both as a key press in the page and as Paste in the Edit menu. It was the first part of O-09. | Owner and the test's log, with generated files, 2026-12-27 | D-09, AC-13 |
 
 ## Open
 
@@ -32,7 +33,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | O-05 | Reading a cloud file that isn't downloaded may start a download. | AC-04, NFR-05 | Later test in a disposable cloud folder, after separate owner approval |
 | O-06 | A cloud-synced folder the user chooses can provide reliable sync. | D-08, T-02–T-04, AC-12 | Test each provider on two devices when sync is scheduled |
 | O-07 | Foldr can replace ForkLift without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |
-| O-09 | Foldr and Finder can copy and paste files with each other through the macOS clipboard. Rust can read and validate paths copied from Finder only when the user pastes. | D-09, AC-13 | Small test with generated files before building this feature |
+| O-09 | macOS never asks for clipboard permission when the user pastes with ⌘V from the Edit menu. Apple documents that a paste started by the user is always allowed. The test app couldn't check this, because macOS already gave it full clipboard access. | D-09, AC-13 | Watch for a question when the owner first pastes in the installed app, and after macOS updates |
 | O-10 | The settings panel closing during automated clicks was probably caused by the testing tool, not Foldr. It stayed open when the owner clicked it. The recorded input couldn't be read, so this isn't proven. | Stage 1 UI | Owner's stage 1 check |
 
 ## Disproved
