@@ -21,6 +21,9 @@ export const ROW = 30
 type Props = {
   slot: number
   label: string
+  /** Where this tab was scrolled when it was last open. Each tab has its own list. */
+  start: number
+  onScroll: (top: number) => void
   pane: Pane
   rows: Entry[]
   dispatch: (action: PaneAction) => void
@@ -41,6 +44,8 @@ type Props = {
 export function FileList({
   slot,
   label,
+  start,
+  onScroll,
   pane,
   rows,
   dispatch,
@@ -58,14 +63,22 @@ export function FileList({
   const t = useTexts()
   const list = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ top: 0, height: 600 })
+  const [view, setView] = useState({ top: start, height: 600 })
+  const shown = useRef(false)
+  const keepScroll = useRef(onScroll)
+  keepScroll.current = onScroll
   const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
   const at = pane.focus === null ? -1 : (index.get(pane.focus) ?? -1)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll there only once
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
-    const measure = () => setView({ top: el.scrollTop, height: el.clientHeight || 600 })
+    el.scrollTop = start
+    const measure = () => {
+      keepScroll.current(el.scrollTop)
+      setView({ top: el.scrollTop, height: el.clientHeight || 600 })
+    }
     // Draw new rows in the same frame as the scroll. Otherwise fast scrolling shows blank areas.
     const onScroll = () => flushSync(measure)
     measure()
@@ -90,7 +103,8 @@ export function FileList({
   const loaded = pane.entries !== null
   // biome-ignore lint/correctness/useExhaustiveDependencies: run only once after each move to another folder
   useLayoutEffect(() => {
-    if (!loaded || !list.current || !layer.current) return
+    // When a tab opens again, it's still where the user left it.
+    if (!loaded || !list.current || !layer.current || (!shown.current && pane.finished >= 0)) return
     list.current.scrollTop = 0
     show(at)
     if (pane.moves > 0) animateList(layer.current, pane.direction)
@@ -98,8 +112,12 @@ export function FileList({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll only when a new or renamed item appears
   useLayoutEffect(() => {
-    if (pane.reveal > 0) show(at)
+    if (shown.current && pane.reveal > 0) show(at)
   }, [pane.reveal])
+
+  useLayoutEffect(() => {
+    shown.current = true
+  }, [])
 
   const edited = pane.renaming === null ? -1 : (index.get(pane.renaming) ?? -1)
   const editedEntry = rows[edited]

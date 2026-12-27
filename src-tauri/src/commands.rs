@@ -5,7 +5,7 @@ use crate::{
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
-    library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
+    library::{clean_split, Library, OpenTabs, Pair, Prefs, Sort, WindowBox},
     platform,
     registry::Registry,
     store::Notice,
@@ -127,9 +127,16 @@ fn pane(slot: u8) -> Result<usize> {
 }
 
 #[derive(Serialize)]
-pub struct PaneStart {
+pub struct TabStart {
     place: Place,
     sort: Sort,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaneStart {
+    active_tab: usize,
+    tabs: Vec<TabStart>,
 }
 
 #[derive(Serialize)]
@@ -166,12 +173,20 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
                 lib.prefs().clone(),
                 s.active_pane.min(1),
                 clean_split(s.split),
-                lib.active_tabs(&foldr.home),
+                lib.tabs(&foldr.home),
             )
         };
-        let panes = tabs.map(|(path, sort)| PaneStart {
-            place: foldr.describe(&path),
-            sort,
+        let volumes = platform::mounted_volumes();
+        let panes = tabs.map(|open| PaneStart {
+            active_tab: open.active,
+            tabs: open
+                .tabs
+                .into_iter()
+                .map(|(path, sort)| TabStart {
+                    place: browse::describe(&foldr.registry, &volumes, &path),
+                    sort,
+                })
+                .collect(),
         });
         let leftovers = foldr.copying.leftovers();
         let folders = |original| {
@@ -531,9 +546,16 @@ pub async fn save_prefs(prefs: Prefs, foldr: State<'_, Shared>) -> Result<()> {
 }
 
 #[derive(Deserialize)]
-pub struct PaneView {
+pub struct TabView {
     place: u64,
     sort: Sort,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaneView {
+    active_tab: usize,
+    tabs: Vec<TabView>,
 }
 
 #[derive(Deserialize)]
@@ -549,11 +571,18 @@ pub async fn save_session(view: View, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
     background(move || {
         let [left, right] = view.panes;
-        let tab = |p: PaneView| -> Result<_> { Ok((foldr.registry.place_path(p.place)?, p.sort)) };
-        let tabs = [tab(left)?, tab(right)?];
+        let open = |pane: PaneView| -> Result<_> {
+            let tabs = pane.tabs.into_iter();
+            let tabs = tabs.map(|t| Ok((foldr.registry.place_path(t.place)?, t.sort)));
+            Ok(OpenTabs {
+                active: pane.active_tab,
+                tabs: tabs.collect::<Result<_>>()?,
+            })
+        };
+        let panes = [open(left)?, open(right)?];
         foldr
             .library()
-            .save_view(view.active_pane, view.split, tabs)
+            .save_view(view.active_pane, view.split, panes)
     })
     .await
 }
@@ -863,7 +892,7 @@ mod tests {
             (&json!(50.0), &json!([]))
         );
         assert_eq!(
-            first["panes"][0]["sort"],
+            first["panes"][0]["tabs"][0]["sort"],
             json!({ "key": "name", "descending": false })
         );
         assert!(
@@ -881,9 +910,10 @@ mod tests {
         let prefs = json!({ "theme": "dark", "language": "cs", "showHidden": true });
         call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
         let size = json!({ "key": "size", "descending": true });
+        let name = json!({ "key": "name", "descending": false });
         let view = json!({ "activePane": 1, "split": 40, "panes": [
-            { "place": left, "sort": size },
-            { "place": right, "sort": { "key": "name", "descending": false } },
+            { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size }] },
+            { "activeTab": 0, "tabs": [{ "place": right, "sort": name }] },
         ] });
         call(&main, "save_session", json!({ "view": view })).unwrap();
         // A folder that has gone missing is kept, so its pane can explain the problem.
@@ -897,9 +927,12 @@ mod tests {
             (&again["activePane"], &again["split"]),
             (&json!(1), &json!(40.0))
         );
-        assert_eq!(again["panes"][0]["sort"], size);
-        assert_eq!(again["panes"][0]["place"]["name"], "Left");
-        assert_eq!(again["panes"][1]["place"]["name"], "Right");
+        let panes = &again["panes"];
+        assert_eq!(panes[0]["activeTab"], 1);
+        assert_eq!(panes[0]["tabs"][0]["place"]["name"], "Right");
+        assert_eq!(panes[0]["tabs"][1]["place"]["name"], "Left");
+        assert_eq!(panes[0]["tabs"][1]["sort"], size);
+        assert_eq!(panes[1]["tabs"][0]["place"]["name"], "Right");
         assert_eq!(again["notices"], json!([]));
         let opened = call(&main, "open_pair", json!({ "id": pairs[0]["id"] })).unwrap();
         assert_eq!(

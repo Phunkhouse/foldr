@@ -17,16 +17,14 @@ vi.mock('./api', async (original) => ({
 const mock = vi.mocked(api)
 const home = place([1, 'Macintosh HD'], [2, 'me'])
 const sort: api.Sort = { key: 'name', descending: false }
+const oneTab = (place: api.Place): api.PaneStart => ({ activeTab: 0, tabs: [{ place, sort }] })
 
 const start = (accessIntro: api.AccessIntro | null, language: api.Language = 'en'): api.Start => ({
   pairs: [],
   prefs: { theme: 'system', language, showHidden: false },
   activePane: 0,
   split: 50,
-  panes: [
-    { place: home, sort },
-    { place: home, sort },
-  ],
+  panes: [oneTab(home), oneTab(home)],
   notices: [],
   accessIntro,
   unfinished: [],

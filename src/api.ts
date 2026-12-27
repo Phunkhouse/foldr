@@ -23,12 +23,14 @@ export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
 export type Access = 'on' | 'off' | 'unknown'
 export type AccessIntro = 'first' | 'lost'
+/** What a pane had open. Every pane has at least one tab. */
+export type PaneStart = { activeTab: number; tabs: { place: Place; sort: Sort }[] }
 export type Start = {
   pairs: Pair[]
   prefs: Prefs
   activePane: number
   split: number
-  panes: Two<{ place: Place; sort: Sort }>
+  panes: Two<PaneStart>
   notices: Notice[]
   /** Null if the access screen isn't needed. */
   accessIntro: AccessIntro | null
@@ -37,7 +39,11 @@ export type Start = {
   /** Folders where an original is still in a hidden folder after a move. */
   originals: string[]
 }
-export type View = { activePane: number; split: number; panes: Two<{ place: number; sort: Sort }> }
+export type View = {
+  activePane: number
+  split: number
+  panes: Two<{ activeTab: number; tabs: { place: number; sort: Sort }[] }>
+}
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
 
 const CODES = [

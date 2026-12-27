@@ -353,6 +353,92 @@ svg {
   background: var(--accent);
 }
 
+.tab-bar {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+  height: 38px;
+  padding: 6px 8px 0;
+  background: var(--chrome);
+}
+
+.tabs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  align-self: stretch;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 170px;
+  align-items: center;
+  min-width: 84px;
+  border-radius: 8px 8px 0 0;
+  color: var(--muted);
+}
+
+.tab:hover {
+  background: var(--hover);
+}
+
+.tab.open {
+  background: var(--win);
+}
+
+.pane.active .tab.open {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.tab [role="tab"] {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
+.close-tab {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  border-radius: 5px;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.close-tab .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.tab:hover .close-tab,
+.tab.open .close-tab {
+  opacity: 1;
+}
+
+.close-tab:hover {
+  background: var(--sel-off);
+  color: var(--ink);
+}
+
 .path {
   display: flex;
   flex: none;
