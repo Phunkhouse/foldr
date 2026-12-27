@@ -21,6 +21,7 @@ Decided by the owner on 2026-11-29:
 
 - The owner approved the [clickable prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC)'s overall direction on 2026-11-29, including light and dark themes. The link is private. This approval doesn't make every detail in it a requirement.
 - For the sidebar, follow variant A of the [sidebar prototype](https://claude.ai/artifact/Wm2HEm1wMJPviE9xU37Dc3), linked by the owner in FLD-20. The link is private.
+- The open tab's bottom corners curve out into the pane below, with the same 8 px radius as its top corners (owner, 2026-12-27).
 - [Approved logo](../assets/logo.png)
 - [Original UI concept](../assets/ui-concept.png), kept as a reference
 
