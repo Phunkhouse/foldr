@@ -43,8 +43,14 @@ const MISSED: [&[u8]; 2] = [
     b"com.apple.metadata:_kMDItemUserTags",
     b"com.apple.ResourceFork",
 ];
+/// Set in a mark once the user agreed to open the item.
+const APPROVED: u32 = 0x40;
 /// Finder keeps extra details in this folder of its archives. It isn't one of the user's folders.
 const FINDER_DETAILS: &str = "__MACOSX";
+/// The names of the details are at the start of a details file, so this is more than enough.
+const DETAILS_START: u64 = 1 << 16;
+/// The size of the empty resource fork that macOS adds to some details files.
+const EMPTY_FORK: u32 = 286;
 /// Files near 4 GB need a newer kind of entry. Compressed data can be a bit longer than the file.
 const LARGE: u64 = 0xF000_0000;
 /// The longest path macOS allows, so no link can lead further.
@@ -122,12 +128,22 @@ pub fn compress(items: &[(PathBuf, Identity)], name: &str, control: &Control) ->
             .flat_map(|s| s.items.iter().map(move |i| (s, i)))
     };
     let total = all().map(|(_, i)| i.size()).sum();
-    let details_lost = all().any(|(source, item)| {
-        attributes(&item.at(&source.top)).is_ok_and(|a| MISSED.iter().any(|m| a.contains_key(*m)))
-    });
+    let (mut details_lost, mut marks) = (false, Vec::new());
+    for (source, item) in all() {
+        control.check()?;
+        let mut found =
+            attributes(&item.at(&source.top)).map_err(|e| gone(&source.top, reading(e)))?;
+        details_lost |= MISSED.iter().any(|m| found.contains_key(*m));
+        marks.extend(found.remove(DOWNLOADED));
+    }
+    // One approved item must not make macOS skip its check of the others.
+    let mark = marks.into_iter().min_by_key(|m| approved(m));
     let work = |hidden: &Path| {
         let made = hidden.join("item");
         write_archive(&made, &sources, total, control)?;
+        if let Some(mark) = &mark {
+            set_attribute(&made, DOWNLOADED, mark).map_err(writing)?;
+        }
         check_archive(&made, &sources, total, control)?;
         for source in &sources {
             if !unchanged(
@@ -151,6 +167,15 @@ pub fn compress(items: &[(PathBuf, Identity)], name: &str, control: &Control) ->
         details_lost,
         leftover,
     })
+}
+
+/// A mark starts with its flags as a hexadecimal number.
+fn approved(mark: &[u8]) -> bool {
+    let flags = mark.split(|b| *b == b';').next().unwrap_or_default();
+    let flags = std::str::from_utf8(flags).ok();
+    flags
+        .and_then(|f| u32::from_str_radix(f, 16).ok())
+        .is_some_and(|f| f & APPROVED != 0)
 }
 
 fn report(control: &Control, step: Step, done: u64, total: u64) {
@@ -296,12 +321,17 @@ pub fn extract(archive: &Path, identity: Identity, control: &Control) -> Outcome
     }
     let mark = attributes(&real).map_err(reading)?.remove(DOWNLOADED);
     let mut zip = ZipArchive::new(BufReader::new(file)).map_err(zip_reading)?;
-    let entries = entries(&mut zip)?;
+    let (entries, details) = entries(&mut zip)?;
     let total = entries
         .iter()
         .try_fold(0u64, |sum, e| sum.checked_add(e.size))
         .filter(|total| *total <= disk.free)
         .ok_or(AppError::DiskFull)?;
+    let mut details_lost = false;
+    for index in details {
+        control.check()?;
+        details_lost = details_lost || has_missed_details(&mut zip, index);
+    }
     let old = old.to_string_lossy();
     let stem = match old
         .len()
@@ -340,7 +370,7 @@ pub fn extract(archive: &Path, identity: Identity, control: &Control) -> Outcome
     })?;
     Ok(Archived {
         name,
-        details_lost: false,
+        details_lost,
         leftover,
     })
 }
@@ -381,9 +411,38 @@ pub(super) fn safe_path(name: &str) -> Result<Option<PathBuf>> {
     Ok((!skip).then_some(path))
 }
 
-/// Check every entry before anything is written.
-fn entries<R: Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Entry>> {
-    let mut found = Vec::new();
+/// Whether a details file has something the user would miss. macOS writes these files in the
+/// AppleDouble format (RFC 1740): a list of parts with their type, place and length. Tags are in
+/// one of the parts, under their name. A file that can't be read isn't extracted, so it's no error.
+fn has_missed_details<R: Read + io::Seek>(zip: &mut ZipArchive<R>, index: usize) -> bool {
+    const RESOURCES: u32 = 2;
+    let mut start = Vec::new();
+    let Ok(file) = zip.by_index(index) else {
+        return false;
+    };
+    if file.take(DETAILS_START).read_to_end(&mut start).is_err()
+        || !start.starts_with(&[0, 5, 0x16, 7])
+    {
+        return false;
+    }
+    let count = start
+        .get(24..26)
+        .map_or(0, |n| u16::from_be_bytes([n[0], n[1]]));
+    let (parts, _) = start.get(26..).unwrap_or_default().as_chunks::<12>();
+    let number = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+    parts
+        .iter()
+        .take(count.into())
+        .any(|part| number(part) == RESOURCES && ![0, EMPTY_FORK].contains(&number(&part[8..])))
+        || MISSED
+            .iter()
+            .any(|name| start.windows(name.len()).any(|w| w == *name))
+}
+
+/// Check every entry before anything is written. Also returns the places of files that only hold
+/// details of other files, which aren't extracted.
+fn entries<R: Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<(Vec<Entry>, Vec<usize>)> {
+    let (mut found, mut details) = (Vec::new(), Vec::new());
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).map_err(zip_reading)?;
         // Finder writes UTF-8 names without saying so.
@@ -396,6 +455,9 @@ fn entries<R: Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Entry>> {
             name = name.replace('\\', "/");
         }
         let Some(path) = safe_path(&name)? else {
+            if !name.ends_with('/') {
+                details.push(index);
+            }
             continue;
         };
         let known = [CompressionMethod::Stored, CompressionMethod::Deflated];
@@ -438,9 +500,14 @@ fn entries<R: Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Entry>> {
     found.retain(|e| {
         let name = e.path.file_name().and_then(OsStr::to_str);
         let owner = name.and_then(|n| n.strip_prefix("._"));
-        e.kind != Kind::File || !owner.is_some_and(|o| paths.contains(&e.path.with_file_name(o)))
+        let keep = e.kind != Kind::File
+            || !owner.is_some_and(|o| paths.contains(&e.path.with_file_name(o)));
+        if !keep {
+            details.push(e.index);
+        }
+        keep
     });
-    Ok(found)
+    Ok((found, details))
 }
 
 struct Target<'a> {

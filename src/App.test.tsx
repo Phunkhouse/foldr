@@ -1633,6 +1633,12 @@ describe('right-click menus', () => {
     expect(menu[3]).toBe('Get info, Rename, Extract, Duplicate, Copy, Paste, Copy path')
     expect(mock.extractEntry).toHaveBeenCalledWith(42, news)
     await says('Extracted “Trip”.')
+    mock.extractEntry.mockResolvedValueOnce({ ...made('Trip 2'), detailsLost: true })
+    await choose(await row(right(), /Trip/), 'Extract')
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Some details, such as tags, weren’t extracted. The archive still has them.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }))
     mock.extractEntry.mockResolvedValueOnce({
       ...made(),
       failed: [{ name: 'Trip.ZIP', error: { code: 'archiveUnsafe' } }],

@@ -116,6 +116,7 @@ export const cs: Dict = {
   },
   archiveDetailsLost:
     'Archivy zip nedokážou uchovat některé podrobnosti, například štítky. U původních položek zůstaly.',
+  extractDetailsLost: 'Některé podrobnosti, například štítky, se nerozbalily. V archivu zůstaly.',
   originalKept: (n, name, folder, reason) =>
     `Do složky ${folder} se zkopírovalo: ${n === 1 ? `„${name}“` : `${items(n)}, například „${name}“`}. Originál ale zůstal na svém místě. ${reason}`,
   partlyRemoved: 'Část obsahu originálu se už odstranila. Všechno je v kopii.',

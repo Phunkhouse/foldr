@@ -121,6 +121,7 @@ export const en = {
     },
   },
   archiveDetailsLost: 'Zip archives can’t keep some details, such as tags. The originals still have them.',
+  extractDetailsLost: 'Some details, such as tags, weren’t extracted. The archive still has them.',
   originalKept: (n: number, name: string, folder: string, reason: string) =>
     `${n === 1 ? `“${name}” was` : `${items(n)}, including “${name}”, were`} copied to ${folder}, but the original stayed in its place. ${reason}`,
   partlyRemoved: 'Some of the original’s contents were already removed. They are all in the copy.',

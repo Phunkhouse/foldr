@@ -16,6 +16,11 @@ export function errorText(t: Dict, error: AppError): string {
 
 export const noticeText = (t: Dict, notice: Notice) => t.notices[notice.code](notice.file)
 
+function detailsLostText(t: Dict, job: Job): string {
+  if (job === 'compress') return t.archiveDetailsLost
+  return job === 'extract' ? t.extractDetailsLost : t.copyDetailsLost
+}
+
 /** Everything that happened, starting with what was finished. */
 export function copyText(t: Dict, report: CopyReport, folder: string, job: Job = 'copy'): string {
   const { skipped, failed, notStarted, cancelled, kept } = report
@@ -35,7 +40,7 @@ export function copyText(t: Dict, report: CopyReport, folder: string, job: Job =
     original && t.originalKept(kept.length, original.name, folder, errorText(t, original.error)),
     report.partlyRemoved && t.partlyRemoved,
     !cancelled && notStarted && t.copyNotStarted(notStarted),
-    report.detailsLost && (job === 'compress' ? t.archiveDetailsLost : t.copyDetailsLost),
+    report.detailsLost && detailsLostText(t, job),
     report.leftover && t.copyLeftover,
     report.aside && t.originalAside,
   ]

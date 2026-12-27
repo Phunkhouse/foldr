@@ -28,6 +28,14 @@ fn finished(name: &str) -> Outcome {
     })
 }
 
+/// The same, but some details couldn't be kept.
+fn incomplete(name: &str) -> Outcome {
+    finished(name).map(|a| Archived {
+        details_lost: true,
+        ..a
+    })
+}
+
 fn stopped(error: AppError) -> Outcome {
     Err(error.into())
 }
@@ -273,14 +281,14 @@ fn reads_archives_from_finder() {
     run("ditto", &args, &f.at("Work.zip"));
     // The archive really has what this tests.
     find(&fs::read(f.at("Work.zip")).unwrap(), b"__MACOSX/");
-    assert_eq!(unzip(&f.at("Work.zip")), finished("Work 2"));
+    assert_eq!(unzip(&f.at("Work.zip")), incomplete("Work 2"));
     assert_eq!(describe(&f.at("Work 2")), before);
 
     // Without that option, they are beside each file.
     let args = ["-c", "-k", "--keepParent", work.to_str().unwrap()];
     run("ditto", &args, &f.at("Beside.zip"));
     find(&fs::read(f.at("Beside.zip")).unwrap(), b"Work/._big");
-    assert_eq!(unzip(&f.at("Beside.zip")), finished("Work 3"));
+    assert_eq!(unzip(&f.at("Beside.zip")), incomplete("Work 3"));
     assert_eq!(describe(&f.at("Work 3")), before);
     // But a file that only looks like that is the user's.
     let archive = f.archive(|zip| add(zip, "._alone", "x"));
@@ -295,6 +303,61 @@ fn says_that_tags_are_not_in_the_archive() {
     tag(&f.at("Work/a"));
     let made = zip_up(&[&f.at("Work")], "Work.zip").unwrap();
     assert!(made.details_lost);
+}
+
+#[test]
+fn says_which_extracted_details_are_missing() {
+    let f = Folder::new();
+    let cases = [
+        ("com.apple.ResourceFork", true),
+        ("com.apple.metadata:_kMDItemUserTags", true),
+        // Nobody would miss this one.
+        ("test.other", false),
+    ];
+    for (n, (name, lost)) in cases.into_iter().enumerate() {
+        let item = f.at(&format!("item {n}"));
+        fs::write(&item, "x").unwrap();
+        set_attribute(&item, name.as_bytes(), b"some value").unwrap();
+        for option in ["--sequesterRsrc", "--rsrc"] {
+            let archive = f.at("made.zip");
+            let args = ["-c", "-k", option, item.to_str().unwrap()];
+            run("ditto", &args, &archive);
+            find(&fs::read(&archive).unwrap(), b"._item");
+            assert_eq!(
+                unzip(&archive).unwrap().details_lost,
+                lost,
+                "{name} {option}"
+            );
+            fs::remove_file(&archive).unwrap();
+        }
+    }
+}
+
+#[test]
+fn compressing_keeps_the_download_mark() {
+    let mark = |path: &Path| attributes(path).unwrap().remove(DOWNLOADED);
+    let f = Folder::new();
+    fs::create_dir_all(f.at("Work/deep")).unwrap();
+    fs::write(f.at("Work/deep/app"), "x").unwrap();
+    fs::write(f.at("Work/approved"), "x").unwrap();
+    assert_eq!(zip_up(&[&f.at("Work")], "Plain.zip"), finished("Plain.zip"));
+    assert_eq!(mark(&f.at("Plain.zip")), None);
+
+    // The user already opened the first one, but not the second. The archive gets the stricter mark.
+    let (approved, new) = (b"00c3;5f0;Safari;", b"0083;5f0;Safari;");
+    set_attribute(&f.at("Work/approved"), DOWNLOADED, approved).unwrap();
+    assert_eq!(zip_up(&[&f.at("Work")], "One.zip"), finished("One.zip"));
+    assert_eq!(mark(&f.at("One.zip")).unwrap(), approved);
+    set_attribute(&f.at("Work/deep/app"), DOWNLOADED, new).unwrap();
+    assert_eq!(zip_up(&[&f.at("Work")], "Both.zip"), finished("Both.zip"));
+    assert_eq!(mark(&f.at("Both.zip")).unwrap(), new);
+
+    assert_eq!(unzip(&f.at("Both.zip")), finished("Work 2"));
+    for path in ["Work 2", "Work 2/approved", "Work 2/deep/app"] {
+        assert_eq!(mark(&f.at(path)).unwrap(), new, "{path}");
+    }
+    assert_eq!(unzip(&f.at("Plain.zip")), finished("Work 3"));
+    assert_eq!(mark(&f.at("Work 3/deep/app")), None);
 }
 
 #[test]
