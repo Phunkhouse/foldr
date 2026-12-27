@@ -39,6 +39,7 @@ export const cs: Dict = {
     `Problém při přesunu do koše u ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
   copyTo: (folder) => `Kopírovat do: ${folder}`,
   moveTo: (folder) => `Přesunout do: ${folder}`,
+  readyToPaste: (n) => `Ve schránce: ${items(n)}. ⌘V zkopíruje obsah schránky do složky, ⌥⌘V ho přesune.`,
   working: (name, item, total, step) => {
     const verb = {
       copying: 'Kopírování',
@@ -132,6 +133,8 @@ export const cs: Dict = {
     readOnly: 'Disk je jen pro čtení, takže se nic nezměnilo.',
     renameUnsupported:
       'Na tomto disku Foldr nedokáže položky bezpečně přejmenovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
+    nothingToPaste: 'Ve schránce nejsou žádné soubory. Nejdřív je zkopírujte ve Foldru nebo Finderu.',
+    clipboardFailed: 'Foldr nemohl použít schránku. Zkuste to znovu.',
     pathNotSupported: 'Tuto složku nelze uložit, protože její cesta obsahuje nepodporované znaky.',
     saveFailed: 'Nastavení se nepodařilo uložit. Zkontrolujte volné místo na spouštěcím disku.',
     settingsLocked:
@@ -149,7 +152,7 @@ export const cs: Dict = {
       'Na tento disk Foldr nedokáže bezpečně kopírovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
     moveUnsupported:
       'Na tento disk ani z něj Foldr nedokáže bezpečně přesouvat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
-    sameFolder: 'Oba panely zobrazují stejnou složku, takže není co přesouvat.',
+    sameFolder: 'Je to stejná složka, takže není co přesouvat.',
     detailsLost:
       'Druhý disk nedokáže uchovat štítky, data nebo jiné podrobnosti. Položku místo toho zkopírujte.',
     namesClash: 'Obsahuje názvy, které tento disk považuje za stejné, například „a“ a „A“.',

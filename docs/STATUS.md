@@ -2,11 +2,11 @@
 
 Rewritten, not appended, at every handoff and whenever the state changes materially. Under one page; history lives in Git.
 
-Updated: 2026-12-26 by Claude Code
+Updated: 2026-12-27 by Claude Code
 
 ## Goal
 
-Deliver stage 2 of the approved Mac MVP: safe copy, move, rename, new folder and Trash (R6–R8, D-10, AC-04–AC-06 in [SPEC.md](SPEC.md)). Use small PRs that are easy to review.
+Start stage 3 of the approved Mac MVP with copy and paste (R17, AC-13 in [SPEC.md](SPEC.md)). Stage 2, safe file operations, is merged. Use small PRs that are easy to review.
 
 ## State
 
@@ -19,8 +19,9 @@ Deliver stage 2 of the approved Mac MVP: safe copy, move, rename, new folder and
 - PR 18 (merged) is part 2 of FLD-11: Trash. ⌘⌫, or the button that appears at the bottom of a pane when something is selected, moves the selected items to the Trash of their own disk. If the Trash fails, Foldr never deletes the item. Items that stay are left selected, with the reason.
 - PR 19 (merged) is part 3 of FLD-11: the copy engine. It copies one item into a hidden folder at the destination (`.foldr-copy-…`), checks it, and then gives it its final name in one step that can't replace anything. On the same APFS disk, files are cloned, which is instant and takes no extra space. Otherwise, every file is read again and compared with the original. Foldr refuses to copy onto disks without safe renames, such as exFAT, before changing anything.
 - PR 20 (merged) is part 4 of FLD-11: copying in the app. ⇧⌘C, or the button beside Trash, copies the selected items to the folder in the other pane. If names are taken, Foldr asks once: Skip, Keep both (`notes 2.txt`) or Cancel. It shows progress, can be canceled, and reports every result. One copy or move runs at a time.
-- The current PR (`feat/move`) is part 5, the last part of FLD-11: moving. ⇧⌘M, or the button beside copy, moves the selected items to the other pane. The shortcut is a **proposal**. On the same disk, a move is one rename that can't replace anything. Between disks, Foldr copies and checks the item first. Then it sets the original aside in a hidden folder (`.foldr-original-…`), checks that nothing changed, not even a tag, and removes only the items it copied. If something changed or can't be removed, the original goes back to its place and Foldr says so. It refuses before copying if the original can't be removed, if a disk has no safe renames (exFAT), or if both panes show the same folder. It doesn't move an item if the other disk can't keep its tags or dates.
-- Recovery (rule 10 in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md)): before copying, Foldr saves the destination and the copy's ID in `copies.json`. For a move, it also saves the original's folder. If it finds a leftover hidden folder when it opens, it offers Move to Trash or Keep. It never deletes the folder itself. Quitting cancels a running copy and waits up to five seconds for the cleanup.
+- PR 21 (merged, not installed yet) is part 5, the last part of FLD-11: moving. ⇧⌘M, or the button beside copy, moves the selected items to the other pane. The shortcut is a **proposal**. On the same disk, a move is one rename that can't replace anything. Between disks, Foldr copies and checks the item first. Then it sets the original aside in a hidden folder (`.foldr-original-…`), checks that nothing changed, not even a tag, and removes only the items it copied. If something changed or can't be removed, the original goes back to its place and Foldr says so. It refuses before copying if the original can't be removed, if a disk has no safe renames (exFAT), or if both panes show the same folder. It doesn't move an item if the other disk can't keep its tags or dates.
+- The current PR (`feat/clipboard`) adds the clipboard. ⌘C puts the selected items on it, ⌘V copies them into the active pane's folder, and ⌥⌘V moves them, as in Finder. The owner decided on 2026-12-27 to include moving. ⌘C and ⌘V are the Edit menu's own commands, so they still work on text in text fields. Only Rust reads the clipboard, only when the user pastes, and it checks every path before anything changes. Pasting uses the same copy, move and conflict code as the other shortcuts.
+- Recovery (rule 10 in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md)): before copying, Foldr saves the destination and the copy's ID in `copies.json`. For a move, it also saves the originals' folders, because Finder can copy items from several. If it finds a leftover hidden folder when it opens, it offers Move to Trash or Keep. It never deletes the folder itself. Quitting cancels a running copy and waits up to five seconds for the cleanup.
 - PRs 16 and 17 (merged) added a workflow that starts the `rust` job again when GitHub had no free Mac, and a button that also restarts a job that is still waiting.
 - PR 6 (merged) lets documentation-only changes skip the `web` and `rust` CI jobs, and stopped running CI after merges. The owner decided both on 2026-12-26. The Rust cache already saved on `main` still speeds up PRs, until GitHub deletes it after seven days without use.
 - On 2026-12-26 the owner turned on secret scanning and push protection, subscribed to the Foldr project in Vikunja, and confirmed that December's Actions usage was billed at $0.
@@ -29,7 +30,7 @@ Deliver stage 2 of the approved Mac MVP: safe copy, move, rename, new folder and
 
 ## Next step
 
-After the owner merges the current PR, ask whether to install it, then close FLD-11 once the owner has confirmed that moving works. After that, the owner wants ⌘C and ⌘V next (decided on 2026-12-26: move first, then the clipboard). Start with the small Finder test (FLD-13), and ask about clipboard moves first (FLD-12).
+After the owner merges the current PR, ask whether to install it. Then the owner tries moving (⇧⌘M) and copy and paste with Finder in the installed app. After that, split the rest of stage 3 (FLD-14: tabs, workspaces, shortcuts, dragging) into PRs and agree the order.
 
 **Disks, 2026-12-26:** exFAT browsing, Czech names, a folder of 1,500 files, live updates and the "isn't connected" message worked. A pane showing a folder inside a disk kept its old list after the disk disappeared, because macOS reports that only for the disk's top folder. PR 13 fixed it: Foldr also watches the list of disks, so panes update when a disk disconnects or connects again. Tested with an exFAT disk image, ejected and forced off. A real USB drive wasn't tested.
 
@@ -45,15 +46,16 @@ Open questions:
 
 - **CI:** a canceled Mac job made `check` fail, as it should (PR 5). A failing job hasn't been tested yet. Skipping for documentation-only changes worked on GitHub (PR 12).
 - **Mac runners:** on 2026-12-26 several CI jobs waited minutes for a GitHub Mac, and several never got one. The owner decided the same day to stay on GitHub's Macs and to retry automatically. All 15 jobs that got a Mac by 18:30 UTC did so within seconds, or after about 5 or 10 minutes, so a new start can find a free Mac sooner than waiting. **Not confirmed:** whether GitHub allows several automatic retries in a row. If not, use the button. Interface-only PRs skip `rust` since PR 10. The first one will be the first test of this on GitHub.
-- **Before stage 3:** should moving items between Foldr and Finder with the clipboard stay out of the MVP? This is a proposal. AC-13 covers copying only.
 
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `793ce24`
+- Revision: `d6d7c77` (the app code is the same as in `fa2ff4b`)
 - Working tree: only this file changed
-- Result: passed, with 72 UI tests and 95 Rust tests. The copy and move tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. The 12 move tests cover contents and all details; refusals before any change; canceling at every step; originals and copies that change or disappear at each step; new items with the old name; a disk that can't keep an attribute; and a separate process stopped by force at six points, always with one complete copy left. Removing any of eight protections made a test fail.
+- Result: passed, with 76 UI tests and 100 Rust tests. The copy and move tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. The 12 move tests cover contents and all details; refusals before any change; canceling at every step; originals and copies that change or disappear at each step; new items with the old name; a disk that can't keep an attribute; and a separate process stopped by force at six points, always with one complete copy left. Removing any of eight protections made a test fail.
 - Moving in the real app: the release build of `c4149ef`, before a small review fix, with temporary files and a disk image. ⇧⌘M, the button, Keep both, a tag, and a 1.6 GB file worked. The app was stopped by force while it removed a folder of 6,000 files: all 6,000 were in the copy, and 3,034 originals were still in the hidden folder. The message about that when Foldr opens again wasn't seen on screen, because the Mac was in a full-screen app. Automated tests cover it.
+- Clipboard in the real app: on 2026-12-27 the owner pressed the shortcuts in the release build of `fa2ff4b`, with temporary files and a separate clipboard: copy and paste, Keep both for a taken name, and moving a folder with ⌥⌘V. The files on disk were right afterwards. Copy and paste with Finder worked in both directions in a small test app (C-16).
+- **Clipboard not tested:** Foldr itself with Finder, and whether macOS ever asks for clipboard permission (O-09).
 - **Moving not tested:** real disks, files over 4 GB, cloud files that aren't downloaded, and power cuts. An app that has a file open could still write to it at the last moment, and Foldr can't prevent that.
 - Copy speed, in a debug build with disk images: 1,500 small files took 0.3 seconds on the same disk and 0.6 seconds to another one.
 - **Copying not tested:** real disks, files over 4 GB, very large folders, cloud files that aren't downloaded, and power cuts.
@@ -65,5 +67,5 @@ Open questions:
 - Real app, on `bf6fb1e` (the app code is the same): the release build, with a temporary home folder whose Trash was blocked. The access screen appeared before any folder, **Check again** and **Not now** worked, and Settings showed that access is off.
 - Real app, on `dbec426`: the release build with a disk image. Both panes let go of the disk and opened it again by themselves. This was seen in the folders Foldr had open, not on screen, because the window was on another Space.
 - Installer: used for the real install above. Other cases were tested in a temporary folder, with the real certificate. A first install and an update worked. When it failed or was stopped halfway, the earlier version came back. If backing up failed, the older backup and the installed app were kept. It refused to install while Foldr was open, and to replace a different app or a link.
-- Hosted CI: passed on PR 20 (`0b9b596`). The current PR is checked on GitHub.
+- Hosted CI: passed on PR 21 (`1652bbf`). The current PR is checked on GitHub.
 - Not run: `pnpm app`, **Open System Settings** and **Show Foldr in Finder** in this version, and the postponed checks (FLD-19)

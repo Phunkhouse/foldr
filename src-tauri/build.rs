@@ -8,6 +8,8 @@ const COMMANDS: &[&str] = &[
     "rename_entry",
     "trash_entries",
     "copy_entries",
+    "copy_to_clipboard",
+    "paste_entries",
     "answer_copy",
     "cancel_copy",
     "clear_unfinished",

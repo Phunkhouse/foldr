@@ -192,7 +192,8 @@ Custom shortcut remapping is not mandatory for MVP.
 
 - Copy selected items in Foldr and paste them in Finder.
 - Copy items in Finder and paste them in Foldr.
-- Pasting in Foldr uses the same validated file operations and conflict rules as other copies.
+- Move the copied items instead with ⌥⌘V, as in Finder (owner, 2026-12-27).
+- Pasting in Foldr uses the same validated file operations and conflict rules as other copies and moves.
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 
@@ -292,7 +293,7 @@ On 2026-11-29, the owner approved Tauri, the Mac MVP plan and the proposed desig
 
 ### Product questions
 
-- **Moving with the clipboard** (proposal): leave moving items between Foldr and Finder with the clipboard out of the MVP. AC-13 covers copying only. The owner has not decided.
+- **Moving with the clipboard** (decided by the owner, 2026-12-27): it is part of the MVP. ⌥⌘V in Foldr moves the copied items, as in Finder. AC-13 includes it.
 - **Dragging** (confirmed by the owner, 2026-11-29): dragging is needed only between Foldr's panes.
 
 ### Starter pack choices

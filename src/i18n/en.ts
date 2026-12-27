@@ -40,6 +40,8 @@ export const en = {
     `Problem moving ${count(failed)} of ${items(total)} to the Trash, including “${name}”. ${reason}`,
   copyTo: (folder: string) => `Copy to ${folder}`,
   moveTo: (folder: string) => `Move to ${folder}`,
+  readyToPaste: (n: number) =>
+    `${items(n)} on the clipboard. Press ⌘V to copy ${n === 1 ? 'it' : 'them'} into a folder, or ⌥⌘V to move ${n === 1 ? 'it' : 'them'}.`,
   working: (name: string, item: number, total: number, step: Step) => {
     const verb = {
       copying: 'Copying',
@@ -133,6 +135,8 @@ export const en = {
     readOnly: 'This disk is read-only, so nothing was changed.',
     renameUnsupported:
       'Foldr can’t safely rename items on this disk, so nothing was changed. exFAT and FAT disks have this limit.',
+    nothingToPaste: 'There are no files on the clipboard. Copy some in Foldr or Finder first.',
+    clipboardFailed: 'Foldr couldn’t use the clipboard. Try again.',
     pathNotSupported: 'Foldr can’t save this folder because its path contains unsupported characters.',
     saveFailed: 'Foldr couldn’t save its settings. Check that your startup disk has free space.',
     settingsLocked:
@@ -150,7 +154,7 @@ export const en = {
       'Foldr can’t safely copy to this disk, so nothing was changed. exFAT and FAT disks have this limit.',
     moveUnsupported:
       'Foldr can’t safely move items to or from this disk, so nothing was changed. exFAT and FAT disks have this limit.',
-    sameFolder: 'Both panes show the same folder, so there’s nothing to move.',
+    sameFolder: 'This is the same folder, so there’s nothing to move.',
     detailsLost: 'The other disk can’t keep its tags, dates or other details. Copy it instead.',
     namesClash: 'It contains names that this disk treats as the same, such as “a” and “A”.',
     copyDiffers: 'The copy didn’t match the original, so Foldr removed it. Try again.',

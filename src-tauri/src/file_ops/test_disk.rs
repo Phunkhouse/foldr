@@ -1,6 +1,7 @@
 //! Temporary disks for tests.
 use std::{
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     process::Command,
     thread,
@@ -39,10 +40,15 @@ impl Disk {
     /// macOS is sometimes too busy to work with disk images, mostly on GitHub's Macs. Then wait and
     /// try again. Any other problem fails the test at once.
     fn run(&self, args: &[&str], last: &Path) {
+        self.run_until(args, last, || false);
+    }
+
+    /// Like `run`, but a failure doesn't matter if the goal was reached anyway.
+    fn run_until(&self, args: &[&str], last: &Path, done: impl Fn() -> bool) {
         for tries_left in (0..15).rev() {
             let out = Command::new("hdiutil").args(args).arg(last).output();
             let out = out.unwrap();
-            if out.status.success() {
+            if out.status.success() || done() {
                 return;
             }
             let error = String::from_utf8_lossy(&out.stderr);
@@ -59,7 +65,12 @@ impl Disk {
     }
 
     pub fn detach(&self) {
-        self.run(&["detach", "-force"], &self.path());
+        // A busy Mac can disconnect the disk and still report a failure. Trying again would then fail,
+        // because the disk is already gone.
+        let device = |path: &Path| fs::metadata(path).map(|m| m.dev()).ok();
+        self.run_until(&["detach", "-force"], &self.path(), || {
+            device(&self.path()) == device(self.dir.path())
+        });
     }
 }
 

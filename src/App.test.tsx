@@ -15,6 +15,8 @@ vi.mock('./api', async (original) => ({
   renameEntry: vi.fn(),
   trashEntries: vi.fn(),
   copyEntries: vi.fn(),
+  copyToClipboard: vi.fn(),
+  pasteEntries: vi.fn(),
   answerCopy: vi.fn(),
   cancelCopy: vi.fn(),
   clearUnfinished: vi.fn(),
@@ -614,6 +616,62 @@ describe('copying', () => {
     expect(left().queryByRole('button', { name: /Copy to/ })).toBeNull()
     start()
     expect(mock.copyEntries).not.toHaveBeenCalled()
+  })
+
+  /** What the Edit menu sends to the page. Returns whether Foldr handled it instead of the text field. */
+  const command = (name: string) =>
+    !fireEvent(document.body, new Event(name, { cancelable: true, bubbles: true }))
+
+  it('puts the visible selection on the clipboard, only from the list', async () => {
+    mock.copyToClipboard.mockResolvedValue(undefined)
+    await open()
+    list(left()).focus()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    expect(command('beforecopy')).toBe(true)
+    expect(command('copy')).toBe(true)
+    expect(mock.copyToClipboard).toHaveBeenCalledExactlyOnceWith([20, 21])
+    expect(await screen.findByText(/^2 items on the clipboard\./)).toBeTruthy()
+
+    fireEvent.click(await row(left(), /notes\.txt/))
+    fireEvent.keyDown(list(left()), { key: 'Enter' })
+    left().getByRole('textbox').focus()
+    for (const name of ['beforecopy', 'copy', 'beforepaste', 'paste']) expect(command(name)).toBe(false)
+    expect(mock.copyToClipboard).toHaveBeenCalledOnce()
+    expect(mock.pasteEntries).not.toHaveBeenCalled()
+  })
+
+  it('pastes into the pane with the keyboard and selects the new item', async () => {
+    mock.pasteEntries.mockResolvedValue(report({ copied: ['lake.jpg'] }))
+    await open()
+    list(right()).focus()
+    expect(command('beforepaste')).toBe(true)
+    expect(command('paste')).toBe(true)
+    expect(mock.pasteEntries).toHaveBeenCalledExactlyOnceWith(4, false, expect.any(Function))
+    expect(await screen.findByText('Copied 1 item to Photos.')).toBeTruthy()
+    await waitFor(() => expect(selected(right())).toEqual(['lake.jpg']))
+  })
+
+  it('moves with ⌥⌘V and reads both folders again', async () => {
+    mock.pasteEntries.mockResolvedValue(report({ copied: ['a', 'b'] }))
+    await open()
+    mock.listFolder.mockClear()
+    const key = { key: '√', code: 'KeyV', metaKey: true, altKey: true }
+    fireEvent.keyDown(list(right()), key)
+    fireEvent.keyDown(list(right()), { ...key, repeat: true })
+    expect(mock.pasteEntries).toHaveBeenCalledExactlyOnceWith(4, true, expect.any(Function))
+    expect(await screen.findByText('Moved 2 items to Photos.')).toBeTruthy()
+    await waitFor(() => expect(mock.listFolder.mock.calls.map((c) => c[1]).sort()).toEqual([2, 4]))
+  })
+
+  it('says when there is nothing to paste, and ignores a held ⌘V', async () => {
+    mock.pasteEntries.mockRejectedValue({ code: 'nothingToPaste' })
+    await open()
+    list(left()).focus()
+    command('paste')
+    expect(await screen.findByText(/There are no files on the clipboard/)).toBeTruthy()
+    const held = (repeat: boolean) => fireEvent.keyDown(list(left()), { key: 'v', metaKey: true, repeat })
+    expect(held(false)).toBe(true)
+    expect(held(true)).toBe(false)
   })
 
   it('asks about a copy that Foldr didn’t finish', async () => {

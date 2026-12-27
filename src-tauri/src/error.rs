@@ -54,6 +54,10 @@ pub enum AppError {
     NamesClash,
     /// The copy isn't the same as the original.
     CopyDiffers,
+    /// The clipboard has no files or folders.
+    NothingToPaste,
+    /// macOS didn't accept the items for the clipboard, or didn't answer.
+    ClipboardFailed,
     /// Foldr can't save this path because it isn't valid Unicode.
     PathNotSupported,
     /// Foldr's settings couldn't be saved.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Entry, SortKey } from '../api'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
@@ -23,6 +23,8 @@ type Props = {
   onTrash: (entries: Entry[], next: string | null) => void
   onCopy: (entries: Entry[]) => void
   onMove: (entries: Entry[], next: string | null) => void
+  onClipboard: (entries: Entry[]) => void
+  onPaste: (moving: boolean) => void
   /** The folder in the other pane. Null if it isn't available. */
   copyTo: string | null
   onCrumb: (id: number) => void
@@ -45,6 +47,8 @@ export function PaneView({
   onTrash,
   onCopy,
   onMove,
+  onClipboard,
+  onPaste,
   copyTo,
   onCrumb,
   onSwitch,
@@ -79,6 +83,14 @@ export function PaneView({
   const copy = () => {
     if (chosen.length && copyTo !== null) onCopy(chosen)
   }
+  const paste = (moving: boolean) => {
+    if (entries) onPaste(moving)
+  }
+  useClipboard(
+    slot,
+    () => chosen.length > 0 && onClipboard(chosen),
+    () => paste(false),
+  )
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
   const goUp = () => parent && onCrumb(parent.id)
@@ -143,6 +155,7 @@ export function PaneView({
           onTrash={trash}
           onCopy={copy}
           onMove={move}
+          onPasteMove={() => paste(true)}
           onParent={goUp}
           onSwitch={onSwitch}
         />
@@ -224,6 +237,31 @@ export function PaneView({
       </footer>
     </section>
   )
+}
+
+/**
+ * Copy and Paste in the Edit menu, also with ⌘C and ⌘V. macOS sends them to the page, not to the list.
+ * In text fields they keep working on text.
+ */
+function useClipboard(slot: number, onCopy: () => void, onPaste: () => void) {
+  const actions = useRef({ copy: onCopy, paste: onPaste })
+  actions.current = { copy: onCopy, paste: onPaste }
+  useEffect(() => {
+    const inList = () => document.activeElement?.getAttribute('data-list') === String(slot)
+    // Without this, macOS turns the commands off when no text is selected.
+    const allow = (e: Event) => inList() && e.preventDefault()
+    const run = (e: Event) => {
+      if (!inList()) return
+      e.preventDefault()
+      actions.current[e.type as 'copy' | 'paste']()
+    }
+    for (const name of ['beforecopy', 'beforepaste']) document.addEventListener(name, allow)
+    for (const name of ['copy', 'paste']) document.addEventListener(name, run)
+    return () => {
+      for (const name of ['beforecopy', 'beforepaste']) document.removeEventListener(name, allow)
+      for (const name of ['copy', 'paste']) document.removeEventListener(name, run)
+    }
+  }, [slot])
 }
 
 /** Show "Loading…" only if it takes long enough to notice. */

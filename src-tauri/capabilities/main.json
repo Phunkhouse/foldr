@@ -13,6 +13,8 @@
     "allow-rename-entry",
     "allow-trash-entries",
     "allow-copy-entries",
+    "allow-copy-to-clipboard",
+    "allow-paste-entries",
     "allow-answer-copy",
     "allow-cancel-copy",
     "allow-clear-unfinished",

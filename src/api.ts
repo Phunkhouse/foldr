@@ -70,6 +70,8 @@ const CODES = [
   'detailsLost',
   'namesClash',
   'copyDiffers',
+  'nothingToPaste',
+  'clipboardFailed',
   'pathNotSupported',
   'saveFailed',
   'settingsLocked',
@@ -146,6 +148,13 @@ export function copyEntries(
   onEvent.onmessage = onNews
   return invoke<CopyReport>('copy_entries', { entries, place, moving, onEvent })
 }
+/** Copies or moves the files on the clipboard into a folder. Only Rust sees where they come from. */
+export function pasteEntries(place: number, moving: boolean, onNews: (event: CopyEvent) => void) {
+  const onEvent = new Channel<CopyEvent>()
+  onEvent.onmessage = onNews
+  return invoke<CopyReport>('paste_entries', { place, moving, onEvent })
+}
+export const copyToClipboard = (entries: number[]) => invoke<void>('copy_to_clipboard', { entries })
 export const answerCopy = (answer: CopyAnswer) => invoke<void>('answer_copy', { answer })
 export const cancelCopy = () => invoke<void>('cancel_copy')
 export const clearUnfinished = (trash: boolean) => invoke<void>('clear_unfinished', { trash })
