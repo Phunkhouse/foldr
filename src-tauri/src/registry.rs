@@ -50,10 +50,17 @@ enum Handle {
 }
 
 #[derive(Default)]
+struct Listed {
+    /// Counts how many times the pane has been listed.
+    count: u64,
+    request: u64,
+}
+
+#[derive(Default)]
 struct Inner {
     next: u64,
-    /// Counts how many times each pane has been listed.
-    lists: HashMap<u8, u64>,
+    /// Each pane's newest list.
+    lists: HashMap<u8, Listed>,
     handles: HashMap<u64, Handle>,
     places: HashMap<PathBuf, u64>,
 }
@@ -94,15 +101,26 @@ impl Registry {
     }
 
     /// Add IDs for a pane's new list. The previous list's IDs still work until the UI shows the new one.
+    /// A slow folder can finish after a newer request. Then its IDs never work, and the newer list stays.
     pub fn replace_entries(
         &self,
         slot: u8,
+        request: u64,
         items: impl Iterator<Item = (PathBuf, Identity)>,
     ) -> Vec<u64> {
         let mut inner = self.lock();
-        let count = inner.lists.entry(slot).or_default();
-        *count += 1;
-        let list = *count;
+        let newest = inner.lists.entry(slot).or_default();
+        if request < newest.request {
+            return items
+                .map(|_| {
+                    inner.next += 1;
+                    inner.next
+                })
+                .collect();
+        }
+        newest.request = request;
+        newest.count += 1;
+        let list = newest.count;
         inner.handles.retain(|_, h| !matches!(h, Handle::Entry { slot: s, list: l, .. } if *s == slot && *l + 1 < list));
         items
             .map(|(path, identity)| {
@@ -150,7 +168,7 @@ mod tests {
         let file = dir.path().join("a.txt");
         fs::write(&file, "old").unwrap();
         let registry = Registry::default();
-        let id = registry.replace_entries(0, [entry(&file)].into_iter())[0];
+        let id = registry.replace_entries(0, 1, [entry(&file)].into_iter())[0];
         assert_eq!(registry.entry_path(id), Ok(file.clone()));
 
         let other = dir.path().join("b.txt");
@@ -165,16 +183,38 @@ mod tests {
     fn each_pane_has_its_own_ids() {
         let dir = tempfile::tempdir().unwrap();
         let registry = Registry::default();
-        let left = registry.replace_entries(0, [entry(dir.path())].into_iter())[0];
-        let right = registry.replace_entries(1, [entry(dir.path())].into_iter())[0];
-        registry.replace_entries(0, std::iter::empty());
+        let left = registry.replace_entries(0, 1, [entry(dir.path())].into_iter())[0];
+        let right = registry.replace_entries(1, 1, [entry(dir.path())].into_iter())[0];
+        registry.replace_entries(0, 1, std::iter::empty());
         assert!(
             registry.entry_path(left).is_ok(),
             "the previous list must still work"
         );
-        registry.replace_entries(0, std::iter::empty());
+        registry.replace_entries(0, 1, std::iter::empty());
         assert_eq!(registry.entry_path(left), Err(AppError::Changed));
         assert!(registry.entry_path(right).is_ok());
+    }
+
+    #[test]
+    fn late_lists_do_not_replace_a_newer_one() {
+        let registry = Registry::default();
+        let list = |slot, request| {
+            let found = [entry(Path::new("/"))].into_iter();
+            registry.replace_entries(slot, request, found)[0]
+        };
+        // The user left two slow folders, and they finish after the third.
+        let shown = list(0, 3);
+        let late = [list(0, 1), list(0, 2)];
+        assert!(registry.entry_path(shown).is_ok());
+        for id in late {
+            assert_eq!(registry.entry_path(id), Err(AppError::Changed));
+        }
+        assert!(late[0] != shown && late[1] != shown && late[0] != late[1]);
+        // The other pane has its own order, and newer lists still replace this one.
+        assert!(registry.entry_path(list(1, 1)).is_ok());
+        assert!(registry.entry_path(list(0, 4)).is_ok());
+        assert!(registry.entry_path(list(0, 5)).is_ok());
+        assert_eq!(registry.entry_path(shown), Err(AppError::Changed));
     }
 
     #[test]
@@ -184,7 +224,7 @@ mod tests {
         assert_eq!(registry.place(Path::new("/")), place);
         assert_eq!(registry.entry_path(place), Err(AppError::Changed));
         assert_eq!(registry.place_path(place + 100), Err(AppError::Changed));
-        let entry = registry.replace_entries(0, [entry(Path::new("/"))].into_iter())[0];
+        let entry = registry.replace_entries(0, 1, [entry(Path::new("/"))].into_iter())[0];
         assert_eq!(registry.place_path(entry), Err(AppError::Changed));
     }
 }

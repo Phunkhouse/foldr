@@ -112,6 +112,9 @@ export function toError(error: unknown): AppError {
 
 export const start = () => invoke<Start>('start')
 
+/** Counts folder requests, so Rust knows which is newest. Starts from the time, so it also grows after a reload. */
+let requests = Date.now()
+
 /** Load a whole folder. Rust sends it in parts so large folders don't block the UI. */
 export async function listFolder(slot: number, place: number): Promise<Entry[]> {
   const entries: Entry[] = []
@@ -122,7 +125,7 @@ export async function listFolder(slot: number, place: number): Promise<Entry[]> 
       if (batch.done) resolve()
     }
   })
-  await invoke('list_folder', { slot, place, onBatch })
+  await invoke('list_folder', { slot, place, request: ++requests, onBatch })
   await received
   return entries
 }

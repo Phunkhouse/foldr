@@ -190,9 +190,13 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     }
 }
 
-/// Give listed items temporary IDs for one pane.
-pub fn register(registry: &Registry, slot: u8, found: Vec<Found>) -> Vec<Entry> {
-    let ids = registry.replace_entries(slot, found.iter().map(|f| (f.path.clone(), f.identity)));
+/// Give listed items temporary IDs for one pane. Later requests have higher numbers.
+pub fn register(registry: &Registry, slot: u8, request: u64, found: Vec<Found>) -> Vec<Entry> {
+    let ids = registry.replace_entries(
+        slot,
+        request,
+        found.iter().map(|f| (f.path.clone(), f.identity)),
+    );
     found
         .into_iter()
         .zip(ids)
