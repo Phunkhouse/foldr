@@ -200,7 +200,7 @@ Custom shortcut remapping is not mandatory for MVP.
 
 - Show one sidebar for both panes with three sections: Pairs, Favorites and Locations.
 - Favorites are Home, Desktop, Documents, Downloads, Pictures, Applications and folders the user pins.
-- Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button.
+- Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button. macOS ejects every disk on the same device, so say which ones can be unplugged. Never eject during a copy or move. Tabs on an ejected disk go to the home folder.
 - A pair opens in both panes. A place opens in the active pane, or in the other pane with ⌥ click.
 - Dropping files on a place copies them there.
 - The sidebar can be folded to icons.

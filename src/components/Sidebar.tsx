@@ -19,17 +19,36 @@ type Props = {
   /** Changes when free space may have changed. */
   changes: number
   onOpen: (place: Place, otherPane: boolean) => void
+  /** Finishes when the disk is ejected, or when it couldn't be. */
+  onEject: (disk: Place) => Promise<void>
   onError: (error: unknown) => void
 }
 
-export function Sidebar({ folded, pairs, current, places, actions, at, changes, onOpen, onError }: Props) {
+export function Sidebar(props: Props) {
+  const { folded, pairs, current, places, actions, at, changes, onOpen, onEject, onError } = props
   const t = useTexts()
   const add = useRef<HTMLButtonElement>(null)
   const [managing, setManaging] = useState(false)
-  const { favorites, locations } = usePlaces(changes, onError)
+  const { favorites, locations, change } = usePlaces(changes, onError)
+  const pin = useRef<HTMLButtonElement>(null)
+  const [ejecting, setEjecting] = useState<number | null>(null)
   // The nearest place above the open folder, or the folder itself.
   const ids = new Set([...favorites, ...locations].map((s) => s.place.id))
   const here = at.crumbs.filter((c) => ids.has(c.id)).at(-1)?.id
+
+  const known = ids.has(at.id)
+  const pinLabel = known ? t.alreadyInSidebar(at.name) : t.pin(at.name)
+
+  const unpin = async ({ id }: Place) => {
+    await change(() => api.unpinFolder(id))
+    // The button that had the keyboard is gone.
+    pin.current?.focus()
+  }
+  const eject = async (disk: Place) => {
+    setEjecting(disk.id)
+    await onEject(disk)
+    setEjecting(null)
+  }
 
   const spot = (shortcut: Shortcut) => (
     <SpotButton
@@ -38,6 +57,9 @@ export function Sidebar({ folded, pairs, current, places, actions, at, changes, 
       folded={folded}
       current={shortcut.place.id === here}
       onOpen={(e) => onOpen(shortcut.place, e.altKey)}
+      onUnpin={() => unpin(shortcut.place)}
+      onEject={() => eject(shortcut.place)}
+      ejecting={ejecting !== null}
     />
   )
   return (
@@ -77,6 +99,18 @@ export function Sidebar({ folded, pairs, current, places, actions, at, changes, 
           {!folded && (
             <div className="sidebar-title">
               <h2>{t.favorites}</h2>
+              <button
+                ref={pin}
+                type="button"
+                className="tool"
+                aria-label={pinLabel}
+                title={pinLabel}
+                // It stays focusable, so the keyboard doesn't lose its place after pinning.
+                aria-disabled={known}
+                onClick={() => known || change(() => api.pinFolder(at.id))}
+              >
+                <Icon name="add" />
+              </button>
             </div>
           )}
           {favorites.map(spot)}
@@ -106,26 +140,59 @@ type SpotProps = {
   folded: boolean
   current: boolean
   onOpen: (e: MouseEvent) => void
+  onUnpin: () => void
+  onEject: () => void
+  /** One disk at a time. */
+  ejecting: boolean
 }
 
-function SpotButton({ shortcut: { place, spot, free }, folded, current, onOpen }: SpotProps) {
+function SpotButton({ shortcut, folded, current, onOpen, onUnpin, onEject, ejecting }: SpotProps) {
   const t = useTexts()
+  const { place, spot, free, ejectable } = shortcut
   const name = spot === 'home' ? t.home : place.name
   const space = free === null ? null : formatSize(free, t)
   const label = space ? `${name}, ${t.freeSpace(space)}` : name
+  // Pinned folders can have the same name.
+  const title = [label, spot === 'folder' && place.path, t.otherPaneHint].filter(Boolean).join('\n')
+  const pinned = spot === 'folder'
   return (
-    <button
-      type="button"
-      className="spot"
-      aria-label={label}
-      title={`${label}\n${t.otherPaneHint}`}
-      aria-current={current ? 'location' : undefined}
-      onClick={onOpen}
-    >
-      <Icon name={spot} />
-      {!folded && <span className="spot-name">{name}</span>}
-      {!folded && space && <small>{space}</small>}
-    </button>
+    <div className="spot-row">
+      <button
+        type="button"
+        className="spot"
+        aria-label={label}
+        title={title}
+        aria-current={current ? 'location' : undefined}
+        onClick={onOpen}
+      >
+        <Icon name={spot} />
+        {!folded && <span className="spot-name">{name}</span>}
+        {!folded && space && <small>{space}</small>}
+      </button>
+      {!folded && pinned && (
+        <button
+          type="button"
+          className="tool unpin"
+          aria-label={t.unpin(name)}
+          title={t.unpin(name)}
+          onClick={onUnpin}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+      {!folded && ejectable && (
+        <button
+          type="button"
+          className="tool"
+          aria-label={t.eject(name)}
+          title={t.eject(name)}
+          disabled={ejecting}
+          onClick={onEject}
+        >
+          <Icon name="eject" />
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -150,7 +217,7 @@ const initials = (name: string) =>
     .join('')
 
 /** Reads the places again when a disk connects or disconnects, and when the user returns to Foldr. */
-function usePlaces(changes: number, onError: (error: unknown) => void): Places {
+function usePlaces(changes: number, onError: (error: unknown) => void) {
   const [places, setPlaces] = useState<Places>({ favorites: [], locations: [] })
   const report = useRef(onError)
   report.current = onError
@@ -163,6 +230,16 @@ function usePlaces(changes: number, onError: (error: unknown) => void): Places {
       (error) => now === latest.current && report.current(error),
     )
   }).current
+  /** Pins or removes a folder. The answer is newer than any list that's still being read. */
+  const change = async (ask: () => Promise<Places>) => {
+    try {
+      const found = await ask()
+      latest.current++
+      setPlaces(found)
+    } catch (error) {
+      report.current(error)
+    }
+  }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again after every change
   useEffect(load, [load, changes])
@@ -172,5 +249,5 @@ function usePlaces(changes: number, onError: (error: unknown) => void): Places {
     window.addEventListener('focus', load)
     return () => window.removeEventListener('focus', load)
   }, [load])
-  return places
+  return { ...places, change }
 }

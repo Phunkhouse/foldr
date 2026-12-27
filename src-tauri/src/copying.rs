@@ -349,6 +349,22 @@ impl Copying {
         (copying, notice)
     }
 
+    /// Do something that must not happen during a copy. No copy can start until it's done.
+    pub fn while_idle<T>(&self, work: impl FnOnce() -> T) -> Result<T> {
+        {
+            let mut running = lock(&self.running);
+            if running.is_some() {
+                return Err(AppError::Busy);
+            }
+            *running = Some(Running {
+                cancel: Arc::default(),
+                answers: mpsc::channel().0,
+            });
+        }
+        let _finish = Finish(self);
+        Ok(work())
+    }
+
     /// Copy or move items, and wait for `answer` when names are taken.
     pub fn run(
         &self,
@@ -551,6 +567,18 @@ mod tests {
         let go = AtomicBool::new(false);
         let report = copy_all(&f.items(names), &f.to, false, "test", &go, &ask, &|_| {}).unwrap();
         (report, asked.into_inner())
+    }
+
+    #[test]
+    fn nothing_else_runs_while_a_disk_is_ejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let (copying, _) = Copying::new(dir.path());
+        let inside = copying.while_idle(|| {
+            let copy = copying.run(&[], dir.path(), false, &|_| {});
+            (copy.err(), copying.while_idle(|| ()).err())
+        });
+        assert_eq!(inside, Ok((Some(AppError::Busy), Some(AppError::Busy))));
+        assert_eq!(copying.while_idle(|| 1), Ok(1));
     }
 
     #[test]

@@ -32,6 +32,9 @@ vi.mock('./api', async (original) => ({
   watchFolder: vi.fn(),
   listPlaces: vi.fn(),
   watchDisks: vi.fn(),
+  pinFolder: vi.fn(),
+  unpinFolder: vi.fn(),
+  ejectDisk: vi.fn(),
 }))
 const mock = vi.mocked(api)
 
@@ -1061,10 +1064,10 @@ describe('sidebar', () => {
   const usb = place([9, 'USB'])
   const places: api.Places = {
     favorites: [
-      { place: home, spot: 'home', free: null },
-      { place: desktop, spot: 'desktop', free: null },
+      { place: home, spot: 'home', free: null, ejectable: false },
+      { place: desktop, spot: 'desktop', free: null, ejectable: false },
     ],
-    locations: [{ place: place([1, 'Macintosh HD']), spot: 'disk', free: 91_000_000_000 }],
+    locations: [{ place: place([1, 'Macintosh HD']), spot: 'disk', free: 91_000_000_000, ejectable: false }],
   }
   const bar = () => within(screen.getByRole('navigation', { name: 'Places' }))
   const spot = (name: string) => bar().findByRole('button', { name })
@@ -1105,12 +1108,59 @@ describe('sidebar', () => {
     let old = (_: api.Places) => {}
     mock.listPlaces.mockReturnValueOnce(new Promise((resolve) => (old = resolve)))
     act(() => changed?.())
-    const disk: api.Shortcut = { place: usb, spot: 'disk', free: 2_000_000_000 }
+    const disk: api.Shortcut = { place: usb, spot: 'disk', free: 2_000_000_000, ejectable: true }
     mock.listPlaces.mockResolvedValue({ ...places, locations: [...places.locations, disk] })
     act(() => changed?.())
     await spot('USB, 2 GB free')
     await act(async () => old(places))
     expect(bar().getByRole('button', { name: 'USB, 2 GB free' })).toBeTruthy()
+  })
+
+  it('pins the open folder and removes it again', async () => {
+    const trips: api.Shortcut = { place: work, spot: 'folder', free: null, ejectable: false }
+    mock.pinFolder.mockResolvedValue({ ...places, favorites: [...places.favorites, trips] })
+    mock.unpinFolder.mockResolvedValue(places)
+    render(<App start={start({ panes: [oneTab(work), oneTab(home)] })} />)
+    await row(left(), /plan\.pdf/)
+    fireEvent.click(await spot('Add “Work” to Favorites'))
+    expect(mock.pinFolder).toHaveBeenCalledWith(work.id)
+    await waitFor(() => expect(at()).toEqual(['Work']))
+    // It's already there now, so this does nothing.
+    fireEvent.click(await spot('“Work” is already in the sidebar'))
+    expect(mock.pinFolder).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(await spot('Remove “Work” from Favorites'))
+    const add = await spot('Add “Work” to Favorites')
+    expect(mock.unpinFolder).toHaveBeenCalledWith(work.id)
+    expect(document.activeElement).toBe(add)
+    expect(bar().queryByRole('button', { name: 'Work' })).toBeNull()
+  })
+
+  it('ejects a disk and takes every tab on it home', async () => {
+    const inside = place([9, 'USB'], [10, 'Trips'])
+    const disk: api.Shortcut = { place: usb, spot: 'disk', free: 2_000_000_000, ejectable: true }
+    mock.listPlaces.mockResolvedValue({ ...places, locations: [...places.locations, disk] })
+    mock.listFolder.mockImplementation(async (_slot, id) => folders[id] ?? [entry(50, 'todo.md')])
+    mock.ejectDisk.mockRejectedValueOnce({ code: 'ejectFailed' })
+    mock.ejectDisk.mockResolvedValue({ disks: [usb, place([12, 'Photos USB'])], home })
+    const tabs = { activeTab: 0, tabs: [inside, photos, usb].map((place) => ({ place, sort })) }
+    render(<App start={start({ panes: [tabs, oneTab(photos)] })} />)
+    await row(left(), /todo\.md/)
+    // The startup disk has no eject button.
+    expect(bar().queryByRole('button', { name: /^Eject “Mac/ })).toBeNull()
+    fireEvent.click(await spot('Eject “USB”'))
+    expect((await screen.findByRole('alert')).textContent).toContain('don’t unplug it yet')
+    await row(left(), /todo\.md/)
+
+    fireEvent.click(await spot('Eject “USB”'))
+    await row(left(), /notes\.txt/)
+    expect(mock.ejectDisk).toHaveBeenCalledWith(usb.id)
+    expect(screen.getByText('You can unplug “USB” and “Photos USB” now.')).toBeTruthy()
+    // The earlier warning no longer applies.
+    expect(screen.queryByRole('alert')).toBeNull()
+    const names = left().getAllByRole('tab')
+    expect(names.map((tab) => tab.textContent)).toEqual(['me', 'Photos', 'me'])
+    await row(right(), /hill\.jpg/)
   })
 
   it('folds to icons that keep their names, and saves it', async () => {

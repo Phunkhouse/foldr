@@ -120,6 +120,14 @@ export const en = {
   home: 'Home',
   freeSpace: (size: string) => `${size} free`,
   otherPaneHint: '⌥ click opens it in the other pane',
+  pin: (name: string) => `Add “${name}” to Favorites`,
+  alreadyInSidebar: (name: string) => `“${name}” is already in the sidebar`,
+  unpin: (name: string) => `Remove “${name}” from Favorites`,
+  eject: (name: string) => `Eject “${name}”`,
+  ejected: (names: string[]) => {
+    const all = names.map((name) => `“${name}”`)
+    return `You can unplug ${new Intl.ListFormat('en-GB').format(all)} now.`
+  },
   savedPairs: 'Saved pairs',
   managePairs: 'Save and manage pairs',
   newPair: 'New pair name',
@@ -159,6 +167,8 @@ export const en = {
       'Foldr can’t safely rename items on this disk, so nothing was changed. exFAT and FAT disks have this limit.',
     nothingToPaste: 'There are no files on the clipboard. Copy some in Foldr or Finder first.',
     clipboardFailed: 'Foldr couldn’t use the clipboard. Try again.',
+    ejectFailed:
+      'macOS couldn’t eject the disk, so don’t unplug it yet. An app may still be using it, or another disk on the same device. Close its files and try again.',
     pathNotSupported: 'Foldr can’t save this folder because its path contains unsupported characters.',
     saveFailed: 'Foldr couldn’t save its settings. Check that your startup disk has free space.',
     settingsLocked:

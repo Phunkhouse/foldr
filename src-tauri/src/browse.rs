@@ -71,6 +71,8 @@ pub enum Spot {
     Downloads,
     Pictures,
     Applications,
+    /// A folder the user pinned.
+    Folder,
     Cloud,
     Disk,
 }
@@ -81,6 +83,7 @@ pub struct Shortcut {
     pub spot: Spot,
     /// Free space in bytes, only for disks.
     pub free: Option<u64>,
+    pub ejectable: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -94,11 +97,12 @@ const CLOUD: &str = "Library/Mobile Documents/com~apple~CloudDocs";
 
 /// The places in the sidebar. This only checks that they exist and never reads what's inside, so macOS
 /// has no reason to ask for access.
-pub fn places(registry: &Registry, volumes: &[PathBuf], home: &Path) -> Places {
+pub fn places(registry: &Registry, volumes: &[PathBuf], home: &Path, pinned: &[PathBuf]) -> Places {
     let shortcut = |path: &Path, spot, free| Shortcut {
         place: describe(registry, volumes, path),
         spot,
         free,
+        ejectable: spot == Spot::Disk && platform::is_ejectable(path),
     };
     let folders = [
         (home.to_path_buf(), Spot::Home),
@@ -118,6 +122,8 @@ pub fn places(registry: &Registry, volumes: &[PathBuf], home: &Path) -> Places {
             .iter()
             .filter(|(path, _)| path.is_dir())
             .map(|(path, spot)| shortcut(path, *spot, None))
+            // These stay in the list even if their disk isn't connected.
+            .chain(pinned.iter().map(|p| shortcut(p, Spot::Folder, None)))
             .collect(),
         locations: cloud.into_iter().chain(disks).collect(),
     }
@@ -269,9 +275,14 @@ mod tests {
         }
         fs::write(home.path().join("Pictures"), "a file").unwrap();
         let registry = Registry::default();
-        let found = places(&registry, &[PathBuf::from("/")], home.path());
+        let pinned = [PathBuf::from("/Volumes/No Such Disk/Trips")];
+        let found = places(&registry, &[PathBuf::from("/")], home.path(), &pinned);
         let spots: Vec<_> = found.favorites.iter().map(|s| s.spot).collect();
-        assert_eq!(spots, [Spot::Home, Spot::Desktop, Spot::Applications]);
+        assert_eq!(
+            spots,
+            [Spot::Home, Spot::Desktop, Spot::Applications, Spot::Folder]
+        );
+        assert!(found.locations.iter().all(|l| !l.ejectable));
         let [cloud, disk] = &found.locations[..] else {
             panic!("{:?}", found.locations)
         };

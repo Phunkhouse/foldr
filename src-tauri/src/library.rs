@@ -71,6 +71,8 @@ pub struct Mapping {
 pub struct Device {
     pub mappings: BTreeMap<String, Mapping>,
     pub access: AccessChoice,
+    /// Folders the user added to the sidebar.
+    pub pinned: Vec<String>,
 }
 impl Versioned for Device {
     const VERSION: u32 = 1;
@@ -293,6 +295,28 @@ impl Library {
         self.settings.save(settings)
     }
 
+    /// The pinned folders, also those on a disconnected disk.
+    pub fn pinned(&self) -> Vec<PathBuf> {
+        let pinned = &self.device.get().pinned;
+        pinned.iter().filter_map(|p| saved_path(p)).collect()
+    }
+
+    pub fn pin(&mut self, folder: &Path) -> Result<()> {
+        let folder = path_text(folder)?;
+        let mut device = self.device.get().clone();
+        if device.pinned.contains(&folder) {
+            return Ok(());
+        }
+        device.pinned.push(folder);
+        self.device.save(device)
+    }
+
+    pub fn unpin(&mut self, folder: &Path) -> Result<()> {
+        let mut device = self.device.get().clone();
+        device.pinned.retain(|p| Path::new(p) != folder);
+        self.device.save(device)
+    }
+
     pub fn access_choice(&self) -> AccessChoice {
         self.device.get().access
     }
@@ -382,6 +406,27 @@ mod tests {
             active,
             tabs: tabs.collect(),
         }
+    }
+
+    #[test]
+    fn pinned_folders_stay_on_this_mac() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+            .unwrap();
+        for folder in ["/Volumes/Off/Trips", "/b", "/b"] {
+            lib.pin(Path::new(folder)).unwrap();
+        }
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(
+            lib.pinned(),
+            [Path::new("/Volumes/Off/Trips"), Path::new("/b")]
+        );
+        let portable = fs::read_to_string(dir.path().join("settings.json")).unwrap();
+        assert!(!portable.contains("Trips"));
+        lib.unpin(Path::new("/b")).unwrap();
+        assert_eq!(lib.pinned(), [Path::new("/Volumes/Off/Trips")]);
+        assert_eq!(lib.pairs().len(), 1);
     }
 
     fn names(lib: &Library) -> Vec<&str> {

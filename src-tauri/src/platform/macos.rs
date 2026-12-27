@@ -1,18 +1,25 @@
+use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject, ClassType};
 use objc2_app_kit::{
     NSPasteboard, NSPasteboardURLReadingFileURLsOnlyKey, NSPasteboardWriting, NSWorkspace,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSFileManager, NSNumber, NSString,
-    NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey, NSURL,
+    NSArray, NSDictionary, NSError, NSFileManager, NSFileManagerUnmountOptions, NSNumber, NSString,
+    NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey,
+    NSURLVolumeAvailableCapacityKey, NSURLVolumeIsEjectableKey, NSURLVolumeIsInternalKey,
+    NSURLVolumeIsRemovableKey, NSURL,
 };
 use std::{
     ffi::{CStr, OsStr},
     fs::Metadata,
     os::{macos::fs::MetadataExt, unix::ffi::OsStrExt},
     path::{Path, PathBuf},
+    sync::mpsc,
+    time::Duration,
 };
 
+/// A slow disk may still have a lot to write.
+const EJECT_WAIT: Duration = Duration::from_secs(60);
 const UF_HIDDEN: u32 = 0x8000;
 
 /// Hidden by a leading dot or by the macOS hidden flag.
@@ -140,6 +147,65 @@ pub fn free_space(volume: &Path) -> Option<u64> {
     bytes(keys[0]).filter(|n| *n > 0).or_else(|| bytes(keys[1]))
 }
 
+/// Whether the user can eject this disk. An external SSD isn't "ejectable" for macOS, but it isn't
+/// internal either.
+pub fn is_ejectable(volume: &Path) -> bool {
+    let keys = unsafe {
+        [
+            NSURLVolumeIsEjectableKey,
+            NSURLVolumeIsRemovableKey,
+            NSURLVolumeIsInternalKey,
+        ]
+    };
+    let Some([ejectable, removable, internal]) = volume_facts(volume, keys) else {
+        return false;
+    };
+    volume != Path::new("/")
+        && (ejectable == Some(true) || removable == Some(true) || internal == Some(false))
+}
+
+fn volume_facts<const N: usize>(
+    volume: &Path,
+    keys: [&NSURLResourceKey; N],
+) -> Option<[Option<bool>; N]> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(volume.to_str()?));
+    let found = url
+        .resourceValuesForKeys_error(&NSArray::from_slice(&keys))
+        .ok()?;
+    Some(keys.map(|key| {
+        Some(
+            found
+                .objectForKey(key)?
+                .downcast::<NSNumber>()
+                .ok()?
+                .as_bool(),
+        )
+    }))
+}
+
+/// Unmount and eject a disk, together with the other disks on the same device. If one of them is in use,
+/// this fails, but the others may already be unmounted. `NSWorkspace` also has a function for this, but
+/// it leaves the device connected.
+pub fn eject(volume: &Path) -> bool {
+    let Some(path) = volume.to_str() else {
+        return false;
+    };
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    let (tx, rx) = mpsc::channel();
+    let done = RcBlock::new(move |error: *mut NSError| {
+        let _ = tx.send(error.is_null());
+    });
+    let options = NSFileManagerUnmountOptions::AllPartitionsAndEjectDisk
+        | NSFileManagerUnmountOptions::WithoutUI;
+    // The block only sends a message, which is safe from any thread.
+    unsafe {
+        NSFileManager::defaultManager()
+            .unmountVolumeAtURL_options_completionHandler(&url, options, &done);
+    }
+    // Without an answer, nobody should be told to unplug the disk.
+    rx.recv_timeout(EJECT_WAIT).unwrap_or(false)
+}
+
 /// Local disks that Finder shows. This leaves out network drives and hidden system volumes.
 pub fn mounted_volumes() -> Vec<PathBuf> {
     // A disk can be connected between the two calls, so leave room for a few more.
@@ -175,6 +241,8 @@ pub fn mounted_volumes() -> Vec<PathBuf> {
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use crate::file_ops::test_disk::Disk;
+    use std::fs;
 
     #[test]
     fn startup_disk_is_listed_and_named() {
@@ -185,6 +253,26 @@ mod tests {
             "{volumes:?}"
         );
         assert!(display_name(Path::new("/")).is_some_and(|n| !n.is_empty() && n != "/"));
+    }
+
+    #[test]
+    fn ejects_a_disk_unless_a_file_is_open() {
+        let disk = Disk::new("APFS");
+        let device = |path: &Path| fs::metadata(path).unwrap().st_dev();
+        assert!(is_ejectable(&disk.path()) && !is_ejectable(Path::new("/")));
+        let open = fs::File::create(disk.path().join("open")).unwrap();
+        assert!(!eject(&disk.path()));
+        assert_eq!(open.metadata().unwrap().st_dev(), device(&disk.path()));
+        drop(open);
+        assert!(eject(&disk.path()));
+        assert!(!disk.path().join("open").exists());
+        // Unmounting isn't enough. The device must be gone too.
+        let attached = std::process::Command::new("hdiutil")
+            .arg("info")
+            .output()
+            .unwrap();
+        let attached = String::from_utf8_lossy(&attached.stdout).into_owned();
+        assert!(!attached.contains(disk.image().parent().unwrap().to_str().unwrap()));
     }
 
     #[test]

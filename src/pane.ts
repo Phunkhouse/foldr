@@ -206,6 +206,8 @@ export type TabsAction =
   | { type: 'close'; tab: number }
   /** Opens the tab beside the current one. After the last one comes the first. */
   | { type: 'step'; by: 1 | -1 }
+  /** These disks were ejected. Their tabs go to the home folder. */
+  | { type: 'ejected'; disks: ReadonlySet<number>; home: Place }
   /** Put a tab at another position. */
   | { type: 'move'; tab: number; to: number }
 
@@ -234,6 +236,11 @@ export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
   switch (action.type) {
     case 'in':
       return change(state, action.tab, (pane) => paneReducer(pane, action.action))
+    case 'ejected': {
+      const go: PaneAction = { type: 'go', place: action.home }
+      const onDisk = ({ pane }: Tab) => pane.place.crumbs.some((c) => action.disks.has(c.id))
+      return { ...state, tabs: tabs.map((t) => (onDisk(t) ? { ...t, pane: paneReducer(t.pane, go) } : t)) }
+    }
     case 'new': {
       const at = tabs.findIndex((tab) => tab.id === active)
       const from = tabs[at]?.pane
