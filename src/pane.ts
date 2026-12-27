@@ -204,6 +204,10 @@ export type TabsAction =
   | { type: 'new' }
   | { type: 'open'; tab: number }
   | { type: 'close'; tab: number }
+  /** Opens the tab beside the current one. After the last one comes the first. */
+  | { type: 'step'; by: 1 | -1 }
+  /** Put a tab at another position. */
+  | { type: 'move'; tab: number; to: number }
 
 export const newTabs = ({ activeTab, tabs }: PaneStart): Tabs => ({
   tabs: tabs.map((tab, id) => ({ id, pane: newPane(tab) })),
@@ -242,6 +246,17 @@ export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
       return action.tab === active || !tabs.some((tab) => tab.id === action.tab)
         ? state
         : open(state, action.tab)
+    case 'step': {
+      const at = tabs.findIndex((tab) => tab.id === active)
+      const beside = tabs[(at + action.by + tabs.length) % tabs.length]
+      return !beside || beside.id === active ? state : open(state, beside.id)
+    }
+    case 'move': {
+      const tab = tabs.find((tab) => tab.id === action.tab)
+      if (!tab || tabs[action.to] === tab) return state
+      const others = tabs.filter((other) => other !== tab)
+      return { ...state, tabs: [...others.slice(0, action.to), tab, ...others.slice(action.to)] }
+    }
     case 'close': {
       const at = tabs.findIndex((tab) => tab.id === action.tab)
       if (at < 0 || tabs.length < 2) return state

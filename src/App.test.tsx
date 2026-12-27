@@ -98,6 +98,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.resetAllMocks()
   delete document.documentElement.dataset.theme
   document.documentElement.lang = 'en'
@@ -965,6 +966,89 @@ describe('tabs', () => {
         ],
       }),
     )
+  })
+
+  const three = { activeTab: 0, tabs: [...two.tabs, { place: photos, sort }] }
+
+  it('switches with ⌃Tab and goes around at the end', async () => {
+    await open({ panes: [three, oneTab(photos)] })
+    list(left()).focus()
+    const ctrlTab = (shiftKey = false) => press('Tab', { metaKey: false, ctrlKey: true, shiftKey })
+    expect(ctrlTab()).toBe(false)
+    expect(opened(left())).toBe('Work')
+    expect(document.activeElement).toBe(list(left()))
+    ctrlTab(true)
+    ctrlTab(true)
+    expect(opened(left())).toBe('Photos')
+    ctrlTab()
+    expect(opened(left())).toBe('me')
+    // Tab alone still moves keyboard focus.
+    expect(press('Tab', { metaKey: false })).toBe(true)
+    expect(opened(left())).toBe('me')
+  })
+
+  it('drags a tab along the bar, and Escape puts it back', async () => {
+    await open({ panes: [three, oneTab(photos)] })
+    // Tabs of 100, 50 and 100 points, in whatever order they are now.
+    const widths: Record<string, number> = { me: 100, Work: 50, Photos: 100 }
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      let x = 0
+      for (let e = this.previousElementSibling; e; e = e.previousElementSibling)
+        x += widths[e.textContent ?? ''] ?? 0
+      return new DOMRect(x, 0, widths[this.textContent ?? ''] ?? 0, 30)
+    })
+    const move = (clientX: number) => fireEvent.pointerMove(window, { clientX })
+    const grab = (name: string, clientX: number) =>
+      fireEvent.pointerDown(tab(left(), name), { button: 0, clientX })
+    grab('Photos', 200)
+    move(197)
+    expect(opened(left())).toBe('me')
+    move(140)
+    expect([tabs(left()), opened(left())]).toEqual([['me', 'Photos', 'Work'], 'Photos'])
+    // It doesn't jump back while the pointer stays there.
+    move(139)
+    expect(tabs(left())).toEqual(['me', 'Photos', 'Work'])
+    move(20)
+    expect(tabs(left())).toEqual(['Photos', 'me', 'Work'])
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(tabs(left())).toEqual(['me', 'Work', 'Photos'])
+    move(20)
+    expect(tabs(left())).toEqual(['me', 'Work', 'Photos'])
+
+    grab('me', 20)
+    move(400)
+    fireEvent.pointerUp(window)
+    move(20)
+    expect(tabs(left())).toEqual(['Work', 'Photos', 'me'])
+    await waitFor(() =>
+      expect(mock.saveSession.mock.lastCall?.[0].panes[0]).toEqual({
+        activeTab: 2,
+        tabs: [work, photos, home].map((place) => ({ place: place.id, sort })),
+      }),
+    )
+  })
+
+  it('moves a tab with ⌥ and the arrow keys', async () => {
+    await open({ panes: [three, oneTab(photos)] })
+    tab(left(), 'me').focus()
+    fireEvent.keyDown(tab(left(), 'me'), { key: 'ArrowRight', altKey: true })
+    expect([tabs(left()), opened(left())]).toEqual([['Work', 'me', 'Photos'], 'me'])
+    expect(document.activeElement).toBe(tab(left(), 'me'))
+    fireEvent.keyDown(tab(left(), 'me'), { key: 'ArrowLeft', altKey: true })
+    fireEvent.keyDown(tab(left(), 'me'), { key: 'ArrowLeft', altKey: true })
+    expect(tabs(left())).toEqual(['me', 'Work', 'Photos'])
+  })
+
+  it('goes to a path with ⇧⌘G and refreshes with ⌘R in the active pane', async () => {
+    await open()
+    act(() => list(right()).focus())
+    const reads = () => mock.listFolder.mock.calls.map(([slot]) => slot)
+    const before = reads().length
+    expect(press('r')).toBe(false)
+    await waitFor(() => expect(reads().slice(before)).toEqual([1]))
+    expect(press('G', { shiftKey: true })).toBe(false)
+    expect(left().queryByRole('textbox')).toBeNull()
+    expect(document.activeElement).toBe(right().getByRole('textbox', { name: 'Full folder path' }))
   })
 })
 

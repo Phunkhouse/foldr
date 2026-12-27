@@ -78,6 +78,8 @@ export function PaneView({
     setEditing(false)
     setCreating(false)
   }, [tab])
+  const refresh = () => dispatch({ type: 'refresh' })
+  useCommands(active, () => setEditing(true), refresh)
   const shown = useRef(tab)
   useLayoutEffect(() => {
     if (shown.current === tab) return
@@ -152,6 +154,7 @@ export function PaneView({
         onNew={() => onTabs({ type: 'new' })}
         onOpen={(tab) => onTabs({ type: 'open', tab })}
         onClose={(tab) => onTabs({ type: 'close', tab })}
+        onMove={(tab, to) => onTabs({ type: 'move', tab, to })}
         onDone={() => focusList(slot)}
       />
       <PathBar
@@ -315,6 +318,25 @@ function useClipboard(slot: number, onCopy: () => void, onPaste: () => void) {
       for (const name of ['copy', 'paste']) document.removeEventListener(name, run)
     }
   }, [slot])
+}
+
+/** ⇧⌘G goes to a path and ⌘R refreshes, in the active pane, wherever the keyboard is. */
+function useCommands(active: boolean, onPath: () => void, onRefresh: () => void) {
+  const now = useRef({ active, onPath, onRefresh })
+  now.current = { active, onPath, onRefresh }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const { active, onPath, onRefresh } = now.current
+      if (!active || !e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      const key = e.key.toLowerCase()
+      const run = key === 'g' && e.shiftKey ? onPath : key === 'r' && !e.shiftKey ? onRefresh : null
+      if (!run) return
+      e.preventDefault()
+      if (!e.repeat) run()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
 }
 
 /** Show "Loading…" only if it takes long enough to notice. */
