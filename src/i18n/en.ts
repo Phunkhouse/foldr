@@ -40,6 +40,16 @@ export const en = {
     `Problem moving ${count(failed)} of ${items(total)} to the Trash, including “${name}”. ${reason}`,
   copyTo: (folder: string) => `Copy to ${folder}`,
   moveTo: (folder: string) => `Move to ${folder}`,
+  quoted: (name: string) => `“${name}”`,
+  dropCopy: (what: string, folder: string) => `Copy ${what} to ${folder}`,
+  dropMove: (what: string, folder: string) => `Move ${what} to ${folder}`,
+  dropCopyHint: 'Hold ⌘ to move',
+  dropMoveHint: 'Release ⌘ to copy',
+  dropProblems: {
+    same: 'Already in this folder',
+    itself: 'A folder can’t go inside itself',
+    unavailable: 'This folder isn’t available',
+  },
   readyToPaste: (n: number) =>
     `${items(n)} on the clipboard. Press ⌘V to copy ${n === 1 ? 'it' : 'them'} into a folder, or ⌥⌘V to move ${n === 1 ? 'it' : 'them'}.`,
   working: (name: string, item: number, total: number, step: Step) => {

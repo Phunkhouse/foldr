@@ -24,6 +24,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | C-14 | Items that Foldr moves to the Trash can be recovered in Finder with Put Back. This was the installed app and the Mac's own Trash. Foldr's own tests kept every item after four kinds of Trash failure. A disk with no Trash at all wasn't tested. It was O-03. | Owner, after installing `7cb6826`, 2026-12-26 | T-05, AC-06 |
 | C-15 | Copying to the other pane works in the installed app. Real external disks weren't tested. | Owner, after installing `046b3bc`, 2026-12-26 | R6, AC-04 |
 | C-16 | Files copied in Finder can be pasted into a small Tauri test app, and the other way round. Names with Czech characters came through, and the pasted files were identical. ⌘V worked both as a key press in the page and as Paste in the Edit menu. It was the first part of O-09. | Owner and the test's log, with generated files, 2026-12-27 | D-09, AC-13 |
+| C-17 | In the installed app, moving to the other pane works, and so do copy and paste with Finder in both directions and ⌥⌘V from Finder. Real external disks weren't tested. | Owner, after installing `accbfd9`, 2026-12-27 | R6, R17, AC-13 |
 
 ## Open
 

@@ -6,6 +6,7 @@ import { Divider } from './components/Divider'
 import { Icon } from './components/icons'
 import { focusList, PaneView } from './components/PaneView'
 import { type PairActions, TitleBar } from './components/TitleBar'
+import type { Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { crossfade } from './motion'
 import { usePane } from './pane'
@@ -180,6 +181,7 @@ export function App({ start }: { start: Start }) {
     event: api.CopyEvent | null
   } | null>(null)
   const copying = useRef(false)
+  const [target, setTarget] = useState<Target | null>(null)
   /** Runs one copy or move into a pane, and says what happened. `slot` is where the keyboard was. */
   const transfer = async (
     slot: 0 | 1,
@@ -187,25 +189,25 @@ export function App({ start }: { start: Start }) {
     moving: boolean,
     run: (place: Place, tell: (event: api.CopyEvent) => void) => Promise<api.CopyReport>,
     onDone?: (report: api.CopyReport) => boolean,
+    /** A folder in that pane, if the items go inside it. */
+    inside: Entry | null = null,
   ) => {
     if (copying.current) return fail({ code: 'busy' }, true)
     copying.current = true
     const place = places[to]
+    const folder = inside?.name ?? place.name
     setMessages((all) => all.filter((m) => !m.change))
-    setCopy({ slot, folder: place.name, moving, event: null })
+    setCopy({ slot, folder, moving, event: null })
     try {
-      const report = await run(
-        place,
-        (event) => copying.current && setCopy({ slot, folder: place.name, moving, event }),
-      )
+      const report = await run(place, (event) => copying.current && setCopy({ slot, folder, moving, event }))
       const [only] = report.copied
-      if (only !== undefined && report.copied.length === 1)
+      if (only !== undefined && report.copied.length === 1 && !inside)
         panes[to][1]({ type: 'changed', place: place.id, name: only })
       else panes[to][1]({ type: 'refresh' })
       const other = to ? 0 : 1
       if (!onDone?.(report) && (moving || report.failed.length || place.id === places[other].id))
         panes[other][1]({ type: 'refresh' })
-      const text = copyText(t, report, place.name, moving)
+      const text = copyText(t, report, folder, moving)
       const { failed, kept, detailsLost, leftover, aside } = report
       if (failed.length || kept.length || detailsLost || leftover || aside)
         setMessages((all) => [...all, { kind: 'error', text, change: true }])
@@ -219,19 +221,26 @@ export function App({ start }: { start: Start }) {
     }
   }
   /** `next` is the item where the keyboard continues after the selected ones have moved away. */
-  const copyEntries = (slot: 0 | 1, entries: Entry[], moving = false, next: string | null = null) => {
+  const copyEntries = (
+    slot: 0 | 1,
+    entries: Entry[],
+    inside: Entry | null,
+    moving = false,
+    next: string | null = null,
+  ) => {
     const ids = entries.map((e) => e.id)
     const [from, dispatch] = panes[slot]
     return transfer(
       slot,
       slot ? 0 : 1,
       moving,
-      (to, tell) => api.copyEntries(ids, to.id, moving, tell),
+      (to, tell) => api.copyEntries(ids, to.id, moving, tell, inside?.id),
       (report) => {
         const all = moving && report.copied.length === ids.length && !report.kept.length
         if (all) dispatch({ type: 'removed', place: from.place.id, ids: new Set(ids), next })
         return all
       },
+      inside,
     )
   }
   const pasteEntries = (slot: 0 | 1, moving: boolean) =>
@@ -344,8 +353,11 @@ export function App({ start }: { start: Start }) {
                   onRename={(entry, name) => renameEntry(slot, entry, name)}
                   onCreated={(place, name) => changed(slot, place, name)}
                   onTrash={(entries, next) => trashEntries(slot, entries, next)}
-                  onCopy={(entries) => copyEntries(slot, entries)}
-                  onMove={(entries, next) => copyEntries(slot, entries, true, next)}
+                  onCopy={(entries, inside) => copyEntries(slot, entries, inside)}
+                  onMove={(entries, next, inside) => copyEntries(slot, entries, inside, true, next)}
+                  other={panes[slot ? 0 : 1][0]}
+                  target={target?.slot === slot ? target : null}
+                  onTarget={setTarget}
                   onClipboard={copyToClipboard}
                   onPaste={(moving) => pasteEntries(slot, moving)}
                   copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}

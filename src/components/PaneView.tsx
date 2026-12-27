@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Entry, SortKey } from '../api'
+import { type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
 import type { Pane, PaneAction } from '../pane'
@@ -21,12 +22,17 @@ type Props = {
   onRename: (entry: Entry, name: string) => Promise<boolean>
   onCreated: (place: number, name: string) => void
   onTrash: (entries: Entry[], next: string | null) => void
-  onCopy: (entries: Entry[]) => void
-  onMove: (entries: Entry[], next: string | null) => void
+  /** `inside` is a folder in the other pane. Without it, the items go to the folder that pane shows. */
+  onCopy: (entries: Entry[], inside: Entry | null) => void
+  onMove: (entries: Entry[], next: string | null, inside: Entry | null) => void
   onClipboard: (entries: Entry[]) => void
   onPaste: (moving: boolean) => void
   /** The folder in the other pane. Null if it isn't available. */
   copyTo: string | null
+  other: Pane
+  /** Where dragged items would go, if it's in this pane. */
+  target: Target | null
+  onTarget: (target: Target | null) => void
   onCrumb: (id: number) => void
   onSwitch: (slot: number) => void
 }
@@ -50,6 +56,9 @@ export function PaneView({
   onClipboard,
   onPaste,
   copyTo,
+  other,
+  target,
+  onTarget,
   onCrumb,
   onSwitch,
 }: Props) {
@@ -77,12 +86,21 @@ export function PaneView({
     action(chosen, next?.name ?? null)
   }
   const trash = () => takeAway(onTrash)
-  const move = () => {
-    if (copyTo !== null) takeAway(onMove)
+  const move = (inside: Entry | null = null) => {
+    if (copyTo !== null) takeAway((entries, next) => onMove(entries, next, inside))
   }
-  const copy = () => {
-    if (chosen.length && copyTo !== null) onCopy(chosen)
+  const copy = (inside: Entry | null = null) => {
+    if (chosen.length && copyTo !== null) onCopy(chosen, inside)
   }
+  const { onPress, preview } = useDrag({
+    slot,
+    pane,
+    other,
+    chosen,
+    onSelect: ({ id }) => dispatch({ type: 'select', selected: new Set([id]), focus: id, anchor: id }),
+    onTarget,
+    onDrop: (inside, moving) => (moving ? move : copy)(inside),
+  })
   const paste = (moving: boolean) => {
     if (entries) onPaste(moving)
   }
@@ -143,7 +161,7 @@ export function PaneView({
           )
         })}
       </div>
-      <div className="content">
+      <div className={target && !target.entry ? 'content target' : 'content'} data-drop={slot}>
         <FileList
           slot={slot}
           label={`${t.files}, ${pane.place.name}`}
@@ -153,8 +171,10 @@ export function PaneView({
           onOpen={onOpen}
           onRename={onRename}
           onTrash={trash}
-          onCopy={copy}
-          onMove={move}
+          onCopy={() => copy()}
+          onMove={() => move()}
+          onPress={onPress}
+          target={target?.entry?.id ?? null}
           onPasteMove={() => paste(true)}
           onParent={goUp}
           onSwitch={onSwitch}
@@ -235,6 +255,7 @@ export function PaneView({
           </div>
         )}
       </footer>
+      {preview}
     </section>
   )
 }

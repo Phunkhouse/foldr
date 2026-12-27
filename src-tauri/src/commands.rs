@@ -305,18 +305,32 @@ pub async fn trash_entries(entries: Vec<u64>, foldr: State<'_, Shared>) -> Resul
     .await
 }
 
-/// Copy or move items into a folder one by one. This finishes when all of them are done.
+/// A folder the user can open in Foldr. An app is a folder too, but nothing may be put inside it.
+fn listed_folder(path: &Path) -> Result<PathBuf> {
+    let folder = browse::existing_folder(path)?;
+    if platform::is_package(path) || platform::is_package(&folder) {
+        return Err(AppError::NotFolder);
+    }
+    Ok(folder)
+}
+
+/// Copy or move items into a folder one by one. This finishes when all of them are done. The folder is
+/// `place`, or `inside`, which is a folder listed in a pane.
 #[tauri::command]
 pub async fn copy_entries(
     entries: Vec<u64>,
     place: u64,
+    inside: Option<u64>,
     moving: bool,
     on_event: Channel<Event>,
     foldr: State<'_, Shared>,
 ) -> Result<Report> {
     let foldr = foldr.inner().clone();
     background(move || {
-        let folder = foldr.registry.place_path(place)?;
+        let folder = match inside {
+            None => foldr.registry.place_path(place)?,
+            Some(id) => listed_folder(&foldr.registry.entry_path(id)?)?,
+        };
         // Get all the paths first. The pane can be read again meanwhile, which replaces its IDs.
         let item = |id| {
             let (path, identity) = foldr.registry.entry(id)?;
@@ -587,7 +601,7 @@ mod tests {
     use crate::browse::Kind;
     use crate::registry::Identity;
     use serde_json::{json, Value};
-    use std::{fs, os::unix::fs::PermissionsExt};
+    use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt};
     use tauri::{
         ipc::{CallbackFn, InvokeBody},
         test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
@@ -753,6 +767,28 @@ mod tests {
         assert_eq!(send(id, &to, true).unwrap()["copied"], json!(["a"]));
         assert_eq!(fs::read(real.join("to/a")).unwrap(), b"text");
         assert!(!real.join("from/a").exists());
+        // Into a folder in the list, but not into a file or an app.
+        for folder in ["to/Sub", "to/Some.app"] {
+            fs::create_dir(real.join(folder)).unwrap();
+        }
+        fs::write(real.join("from/c"), "c").unwrap();
+        let ids = |slot, name: &str| {
+            let found = browse::read_folder(&real.join(name)).unwrap();
+            let listed = browse::register(&foldr.registry, slot, found).into_iter();
+            listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
+        };
+        let (from, inside) = (ids(0, "from"), ids(1, "to"));
+        let drop = |name: &str| {
+            let args = json!({ "entries": [from["c"]], "place": to, "inside": inside[name],
+                "moving": false, "onEvent": "__CHANNEL__:9" });
+            call(&main, "copy_entries", args)
+        };
+        assert_eq!(drop("Sub").unwrap()["copied"], json!(["c"]));
+        assert_eq!(fs::read(real.join("to/Sub/c")).unwrap(), b"c");
+        for name in ["a", "Some.app"] {
+            assert_eq!(drop(name).unwrap_err()["code"], "notFolder", "{name}");
+        }
+        assert!(!real.join("to/c").exists() && !real.join("to/Some.app/c").exists());
         // Nothing is running, so these do nothing.
         assert!(call(&main, "answer_copy", json!({ "answer": "keepBoth" })).is_ok());
         assert!(call(&main, "answer_copy", json!({ "answer": "replace" })).is_err());

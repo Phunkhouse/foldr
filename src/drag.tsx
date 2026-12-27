@@ -1,0 +1,191 @@
+import { type PointerEvent as Press, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { Entry } from './api'
+import { useTexts } from './i18n'
+import type { Pane } from './pane'
+
+/** A click can move the pointer a little. Dragging starts only after this distance. */
+const START = 5
+/** Near the top or bottom of a list, it scrolls by itself. */
+const EDGE = 28
+const SCROLL = 9
+
+/** Where the items would go. Without an entry, it's the folder that pane shows. */
+export type Target = { slot: number; entry: Entry | null }
+type Problem = 'same' | 'itself' | 'unavailable'
+type Over = { target: Target } | { problem: Problem } | null
+
+type Props = {
+  slot: number
+  pane: Pane
+  /** The pane on the other side. Items can only be dropped there. */
+  other: Pane
+  /** The selected items the user can see. */
+  chosen: Entry[]
+  onSelect: (entry: Entry) => void
+  onTarget: (target: Target | null) => void
+  onDrop: (inside: Entry | null, moving: boolean) => void
+}
+
+const same = (a: Over, b: Over) => {
+  if (!a || !b) return a === b
+  if ('problem' in a || 'problem' in b) return 'problem' in a && 'problem' in b && a.problem === b.problem
+  return a.target.entry?.id === b.target.entry?.id
+}
+
+/**
+ * Drags the selected items to the other pane. It always uses the current selection, because the list can
+ * be read again during a drag, which gives the items new IDs.
+ */
+export function useDrag(props: Props) {
+  const { slot, other, chosen } = props
+  const t = useTexts()
+  const [drag, setDrag] = useState<{ x: number; y: number; moving: boolean } | null>(null)
+  const [over, setOver] = useState<Over>(null)
+  const press = useRef<{ entry: Entry; x: number; y: number } | null>(null)
+  const now = useRef({ ...props, drag, over })
+  now.current = { ...props, drag, over }
+  const active = drag !== null
+
+  const find = (x: number, y: number): Over => {
+    const { pane, other, chosen } = now.current
+    const to = slot ? 0 : 1
+    const at = document.elementFromPoint(x, y)
+    if (at?.closest('[data-drop]')?.getAttribute('data-drop') !== String(to)) return null
+    if (!other.entries) return { problem: 'unavailable' }
+    const row = at.closest('[data-entry]')?.getAttribute('data-entry')
+    const entry = other.entries.find((e) => String(e.id) === row && e.kind === 'folder') ?? null
+    // The folders from the disk down to the one where the items would go.
+    const path = other.place.crumbs
+    const from = path.findIndex((c) => c.id === pane.place.id)
+    const next = from < 0 ? undefined : (path[from + 1]?.name ?? entry?.name)
+    if (from >= 0 && next === undefined) return { problem: 'same' }
+    if (chosen.some((e) => e.name === next)) return { problem: 'itself' }
+    // This row is the folder that the items are already in.
+    const parent = pane.place.crumbs.at(-2)
+    if (entry && parent?.id === other.place.id && entry.name === pane.place.name) return { problem: 'same' }
+    return { target: { slot: to, entry } }
+  }
+
+  // Look again after every change, so what the user sees is always what would happen.
+  useLayoutEffect(() => {
+    if (!drag) return
+    if (!chosen.length) return setDrag(null)
+    const next = find(drag.x, drag.y)
+    if (!same(next, over)) setOver(next)
+  })
+  const target = active && over && 'target' in over ? over.target : null
+  const show = useRef(props.onTarget)
+  show.current = props.onTarget
+  useEffect(() => {
+    show.current(target)
+  }, [target])
+
+  useEffect(() => {
+    const stop = () => {
+      press.current = null
+      setDrag(null)
+      setOver(null)
+    }
+    const onMove = (e: PointerEvent) => {
+      const { drag, chosen, onSelect } = now.current
+      const start = press.current
+      if (!drag) {
+        if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) < START) return
+        if (!chosen.some((c) => c.id === start.entry.id)) onSelect(start.entry)
+      }
+      setDrag({ x: e.clientX, y: e.clientY, moving: e.metaKey })
+    }
+    const onUp = () => {
+      const { drag, over, onDrop } = now.current
+      stop()
+      if (!drag) return
+      // The end of a drag isn't a click on the row under the pointer.
+      const ignore = (e: MouseEvent) => e.stopPropagation()
+      window.addEventListener('click', ignore, true)
+      setTimeout(() => window.removeEventListener('click', ignore, true))
+      if (over && 'target' in over) onDrop(over.target.entry, drag.moving)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (!now.current.drag) return
+      // Other shortcuts could change the selection or the folder during a drag.
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Meta') setDrag((d) => d && { ...d, moving: e.type === 'keydown' })
+      else if (e.key === 'Escape') stop()
+    }
+    // Runs before a row's own handler. If the last release was missed, this ends that drag without a drop.
+    window.addEventListener('pointerdown', stop, true)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', stop)
+    window.addEventListener('blur', stop)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('keyup', onKey, true)
+    return () => {
+      window.removeEventListener('pointerdown', stop, true)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', stop)
+      window.removeEventListener('blur', stop)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keyup', onKey, true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!active) return
+    const list = document.querySelector<HTMLElement>(`[data-list="${slot ? 0 : 1}"]`)
+    let frame = requestAnimationFrame(function scroll() {
+      frame = requestAnimationFrame(scroll)
+      const { drag } = now.current
+      const box = list?.getBoundingClientRect()
+      if (!list || !box || !drag || drag.x < box.left || drag.x > box.right) return
+      const step =
+        Math.abs(drag.y - box.top) < EDGE ? -SCROLL : Math.abs(drag.y - box.bottom) < EDGE ? SCROLL : 0
+      const before = list.scrollTop
+      if (step) list.scrollTop += step
+      // The rows moved under the pointer.
+      if (list.scrollTop !== before) setDrag((d) => d && { ...d })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [active, slot])
+
+  const state = !drag ? null : target ? (drag.moving ? 'move' : 'copy') : 'none'
+  useEffect(() => {
+    if (!state) return
+    document.documentElement.dataset.drag = state
+    return () => void delete document.documentElement.dataset.drag
+  }, [state])
+
+  const onPress = (e: Press, entry: Entry) => {
+    // Control-click is a right click on a Mac.
+    if (e.button === 0 && !e.ctrlKey && !e.shiftKey) press.current = { entry, x: e.clientX, y: e.clientY }
+  }
+
+  const [first] = chosen
+  if (!drag || !first) return { onPress, preview: null }
+  const what = chosen.length === 1 ? t.quoted(first.name) : t.items(chosen.length)
+  const folder = target?.entry?.name ?? other.place.name
+  const text = target
+    ? (drag.moving ? t.dropMove : t.dropCopy)(what, folder)
+    : over && 'problem' in over
+      ? t.dropProblems[over.problem]
+      : what
+  // Keep it inside the window. Near the right edge, show it on the left of the pointer.
+  const right = drag.x > window.innerWidth - 280
+  const preview = createPortal(
+    <div
+      className={`drag-preview ${state}`}
+      style={{
+        top: Math.min(drag.y + 14, window.innerHeight - 60),
+        ...(right ? { right: window.innerWidth - drag.x + 10 } : { left: drag.x + 14 }),
+      }}
+    >
+      <p>{text}</p>
+      {target && <small>{drag.moving ? t.dropMoveHint : t.dropCopyHint}</small>}
+    </div>,
+    document.body,
+  )
+  return { onPress, preview }
+}
