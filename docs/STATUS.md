@@ -8,7 +8,7 @@ Updated: 2026-12-27 by Claude Code
 
 The sidebar (FLD-20, D-12, R18), in three PRs: 1. the sidebar with pairs, standard favorites and locations, 2. pinned folders and eject, 3. dropping files on a place.
 
-After that, stage 4, personal acceptance (FLD-15): check the installed app against the MVP requirements in [SPEC.md](SPEC.md), then a seven-day trial alongside ForkLift (O-07). It passes with no critical workflow blockers and no file safety incidents. The trial hasn't started. The owner decides when.
+After that, stage 4, personal acceptance (FLD-15): check the installed app against the MVP requirements in [SPEC.md](SPEC.md), then a seven-day trial alongside the owner's current file manager (O-07). It passes with no critical workflow blockers and no file safety incidents. The trial hasn't started. The owner decides when.
 
 ## State
 
@@ -35,4 +35,4 @@ The owner reviews and merges part 2. Then build part 3, dropping files on a plac
 - In a test copy of the app with a disposable disk image: pinning, unpinning, a pinned folder on a disconnected disk, ejecting with a file open (refused) and closed, and tabs going home. Ejecting a real external disk wasn't tested. ⌥ click was tested only in the UI tests.
 - Hosted CI: not run yet for this PR. It needs the Mac job.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
-- **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against ForkLift.
+- **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager.
