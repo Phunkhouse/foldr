@@ -799,6 +799,93 @@ describe('copying', () => {
       expect(mock.copyEntries).not.toHaveBeenCalled()
     })
 
+    describe('onto the sidebar', () => {
+      const desktop = place([1, 'Macintosh HD'], [2, 'me'], [5, 'Desktop'])
+      const shortcut = (place: api.Place, spot: api.Spot): api.Shortcut => ({
+        place,
+        spot,
+        free: null,
+        ejectable: false,
+      })
+      const spot = (name: string) =>
+        within(screen.getByRole('navigation', { name: 'Places' })).findByRole('button', { name })
+      beforeEach(() => {
+        mock.listPlaces.mockResolvedValue({
+          favorites: [shortcut(home, 'home'), shortcut(desktop, 'desktop'), shortcut(work, 'folder')],
+          locations: [shortcut(place([1, 'Macintosh HD']), 'disk')],
+        })
+      })
+
+      it('copies to a place, or moves with ⌘', async () => {
+        await open()
+        press(await row(left(), /notes\.txt/))
+        const target = await spot('Desktop')
+        at(target)
+        expect(preview()).toBe('Copy “notes.txt” to DesktopHold ⌘ to move')
+        expect(target.className).toBe('spot target')
+        expect(content(right()).className).toBe('content')
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries).toHaveBeenCalledExactlyOnceWith(
+          [21],
+          desktop.id,
+          false,
+          expect.any(Function),
+          undefined,
+        )
+        expect(target.className).toBe('spot')
+        expect(await screen.findByText('Copied 1 item to Desktop.')).toBeTruthy()
+
+        mock.copyEntries.mockResolvedValue(report({ copied: ['notes.txt'] }))
+        press(await row(left(), /notes\.txt/))
+        at(await spot('Desktop'))
+        fireEvent.keyDown(window, { key: 'Meta', metaKey: true })
+        fireEvent.pointerUp(window)
+        expect(await screen.findByText('Moved 1 item to Desktop.')).toBeTruthy()
+        expect(mock.copyEntries.mock.lastCall?.slice(0, 3)).toEqual([[21], desktop.id, true])
+      })
+
+      it('works when the other pane isn’t available', async () => {
+        render(<App start={appStart({ panes: [oneTab(home), oneTab(missing)] })} />)
+        await right().findByRole('alert')
+        press(await row(left(), /notes\.txt/))
+        at(await spot('Desktop'))
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries).toHaveBeenCalledTimes(1)
+        expect(await screen.findByText('Copied 1 item to Desktop.')).toBeTruthy()
+      })
+
+      it('selects the new item if the other pane shows that place', async () => {
+        render(<App start={appStart({ panes: [oneTab(photos), oneTab(home)] })} />)
+        press(await row(left(), /hill\.jpg/))
+        at(await spot('Home'))
+        expect(preview()).toBe('Copy “hill.jpg” to HomeHold ⌘ to move')
+        const before = folders[2] ?? []
+        folders[2] = [...before, entry(60, 'hill.jpg')]
+        mock.copyEntries.mockResolvedValue(report({ copied: ['hill.jpg'] }))
+        try {
+          fireEvent.pointerUp(window)
+          await row(right(), /hill\.jpg/)
+          expect(selected(right())).toEqual(['hill.jpg'])
+        } finally {
+          folders[2] = before
+        }
+      })
+
+      it('explains why items can’t go to a place', async () => {
+        await open()
+        press(await row(left(), /Work/))
+        at(await spot('Home'))
+        expect(preview()).toBe('Already in this folder')
+        at(await spot('Work'))
+        expect(preview()).toBe('A folder can’t go inside itself')
+        // Pairs aren't places.
+        at(await spot('Daily'))
+        expect(preview()).toBe('“Work”')
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries).not.toHaveBeenCalled()
+      })
+    })
+
     it('follows the items when the folder is read again during a drag', async () => {
       await open()
       press(await row(left(), /notes\.txt/))

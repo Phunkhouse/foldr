@@ -8,10 +8,11 @@ import type { PairActions } from './components/PairsPanel'
 import { focusList, PaneView } from './components/PaneView'
 import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
-import type { Target } from './drag'
+import type { Into, Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { crossfade } from './motion'
 import { type Tabs, usePane } from './pane'
+import { usePlaces } from './places'
 
 const SAVE_DELAY = 150
 
@@ -175,11 +176,13 @@ export function App({ start }: { start: Start }) {
   const copying = useRef(false)
   /** Counts finished copies and moves, because they change the free space. */
   const [finished, setFinished] = useState(0)
+  const lists = usePlaces(finished, fail)
+  const shortcuts = [...lists.favorites, ...lists.locations]
   const [target, setTarget] = useState<Target | null>(null)
-  /** Runs one copy or move into a pane, and says what happened. `slot` is where the keyboard was. */
+  /** Runs one copy or move into a pane or place, and says what happened. `slot` is where the keyboard was. */
   const transfer = async (
     slot: 0 | 1,
-    to: 0 | 1,
+    to: 0 | 1 | Place,
     moving: boolean,
     run: (place: Place, tell: (event: api.CopyEvent) => void) => Promise<api.CopyReport>,
     onDone?: (report: api.CopyReport) => boolean,
@@ -188,17 +191,22 @@ export function App({ start }: { start: Start }) {
   ) => {
     if (copying.current) return fail({ code: 'busy' }, true)
     copying.current = true
-    const place = places[to]
+    const place = typeof to === 'object' ? to : places[to]
+    const beside = slot ? 0 : 1
+    /** The pane that shows the new items, if there is one. */
+    const shown = typeof to !== 'object' ? to : places[beside].id === place.id ? beside : null
     const folder = inside?.name ?? place.name
     setMessages((all) => all.filter((m) => !m.change))
     setCopy({ slot, folder, moving, event: null })
     try {
       const report = await run(place, (event) => copying.current && setCopy({ slot, folder, moving, event }))
       const [only] = report.copied
-      if (only !== undefined && report.copied.length === 1 && !inside)
-        panes[to][1]({ type: 'changed', place: place.id, name: only })
-      else panes[to][1]({ type: 'refresh' })
-      const other = to ? 0 : 1
+      if (shown !== null) {
+        if (only !== undefined && report.copied.length === 1 && !inside)
+          panes[shown][1]({ type: 'changed', place: place.id, name: only })
+        else panes[shown][1]({ type: 'refresh' })
+      }
+      const other = shown === null ? slot : shown ? 0 : 1
       if (!onDone?.(report) && (moving || report.failed.length || place.id === places[other].id))
         panes[other][1]({ type: 'refresh' })
       const text = copyText(t, report, folder, moving)
@@ -219,7 +227,7 @@ export function App({ start }: { start: Start }) {
   const copyEntries = (
     slot: 0 | 1,
     entries: Entry[],
-    inside: Entry | null,
+    into: Into,
     moving = false,
     next: string | null = null,
   ) => {
@@ -227,15 +235,15 @@ export function App({ start }: { start: Start }) {
     const [from, dispatch] = panes[slot]
     return transfer(
       slot,
-      slot ? 0 : 1,
+      into.place ?? (slot ? 0 : 1),
       moving,
-      (to, tell) => api.copyEntries(ids, to.id, moving, tell, inside?.id),
+      (to, tell) => api.copyEntries(ids, to.id, moving, tell, into.entry?.id),
       (report) => {
         const all = moving && report.copied.length === ids.length && !report.kept.length
         if (all) dispatch({ type: 'removed', place: from.place.id, ids: new Set(ids), next })
         return all
       },
-      inside,
+      into.entry,
     )
   }
   const pasteEntries = (slot: 0 | 1, moving: boolean) =>
@@ -375,10 +383,10 @@ export function App({ start }: { start: Start }) {
             places={places}
             actions={actions}
             at={places[active ? 1 : 0]}
-            changes={finished}
+            lists={lists}
+            target={target?.place?.id ?? null}
             onOpen={openPlace}
             onEject={ejectDisk}
-            onError={fail}
           />
           <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
             {([0, 1] as const)
@@ -399,9 +407,10 @@ export function App({ start }: { start: Start }) {
                     onRename={(entry, name) => renameEntry(slot, entry, name)}
                     onCreated={(place, name) => changed(slot, place, name)}
                     onTrash={(entries, next) => trashEntries(slot, entries, next)}
-                    onCopy={(entries, inside) => copyEntries(slot, entries, inside)}
-                    onMove={(entries, next, inside) => copyEntries(slot, entries, inside, true, next)}
+                    onCopy={(entries, into) => copyEntries(slot, entries, into)}
+                    onMove={(entries, next, into) => copyEntries(slot, entries, into, true, next)}
                     other={panes[slot ? 0 : 1][0]}
+                    shortcuts={shortcuts}
                     target={target?.slot === slot ? target : null}
                     onTarget={setTarget}
                     onClipboard={copyToClipboard}

@@ -987,6 +987,11 @@ svg {
   height: 26px;
 }
 
+.spot.target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .spot[aria-current] + .tool {
   color: var(--sel-ink);
 }

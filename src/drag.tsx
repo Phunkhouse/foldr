@@ -1,8 +1,9 @@
 import { type PointerEvent as Press, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Entry } from './api'
+import type { Entry, Place, Shortcut } from './api'
 import { useTexts } from './i18n'
 import type { Pane } from './pane'
+import { placeName } from './places'
 
 /** A click can move the pointer a little. Dragging starts only after this distance. */
 const START = 5
@@ -10,31 +11,35 @@ const START = 5
 const EDGE = 28
 const SCROLL = 9
 
-/** Where the items would go. Without an entry, it's the folder that pane shows. */
-export type Target = { slot: number; entry: Entry | null }
+/** A place in the sidebar, a folder in the other pane's list, or without both, the folder that pane shows. */
+export type Into = { entry: Entry | null; place: Place | null }
+export const OTHER_PANE: Into = { entry: null, place: null }
+/** Where the items would go. Places aren't in a pane. */
+export type Target = Into & { slot: number | null }
 type Problem = 'same' | 'itself' | 'unavailable'
 type Over = { target: Target } | { problem: Problem } | null
 
 type Props = {
   slot: number
   pane: Pane
-  /** The pane on the other side. Items can only be dropped there. */
+  /** The pane on the other side. Items can be dropped there or on a place in the sidebar. */
   other: Pane
+  shortcuts: Shortcut[]
   /** The selected items the user can see. */
   chosen: Entry[]
   onSelect: (entry: Entry) => void
   onTarget: (target: Target | null) => void
-  onDrop: (inside: Entry | null, moving: boolean) => void
+  onDrop: (into: Into, moving: boolean) => void
 }
 
 const same = (a: Over, b: Over) => {
   if (!a || !b) return a === b
   if ('problem' in a || 'problem' in b) return 'problem' in a && 'problem' in b && a.problem === b.problem
-  return a.target.entry?.id === b.target.entry?.id
+  return a.target.entry?.id === b.target.entry?.id && a.target.place?.id === b.target.place?.id
 }
 
 /**
- * Drags the selected items to the other pane. It always uses the current selection, because the list can
+ * Drags the selected items to the other pane or a place in the sidebar. It always uses the current selection, because the list can
  * be read again during a drag, which gives the items new IDs.
  */
 export function useDrag(props: Props) {
@@ -48,23 +53,37 @@ export function useDrag(props: Props) {
   const active = drag !== null
 
   const find = (x: number, y: number): Over => {
-    const { pane, other, chosen } = now.current
+    const { pane, other, chosen, shortcuts } = now.current
     const to = slot ? 0 : 1
     const at = document.elementFromPoint(x, y)
+    /** Why the items can't go into this folder, or into this one inside it. */
+    const problem = (path: Place['crumbs'], inside?: Entry | null): Problem | null => {
+      // The folders from the disk down to the one where the items would go.
+      const from = path.findIndex((c) => c.id === pane.place.id)
+      const next = from < 0 ? undefined : (path[from + 1]?.name ?? inside?.name)
+      if (from >= 0 && next === undefined) return 'same'
+      return chosen.some((e) => e.name === next) ? 'itself' : null
+    }
+    const spot = at?.closest('[data-place]')?.getAttribute('data-place')
+    if (spot) {
+      const shortcut = shortcuts.find((s) => String(s.place.id) === spot)
+      if (!shortcut) return null
+      const why = problem(shortcut.place.crumbs)
+      if (why) return { problem: why }
+      return {
+        target: { slot: null, entry: null, place: { ...shortcut.place, name: placeName(shortcut, t) } },
+      }
+    }
     if (at?.closest('[data-drop]')?.getAttribute('data-drop') !== String(to)) return null
     if (!other.entries) return { problem: 'unavailable' }
     const row = at.closest('[data-entry]')?.getAttribute('data-entry')
     const entry = other.entries.find((e) => String(e.id) === row && e.kind === 'folder') ?? null
-    // The folders from the disk down to the one where the items would go.
-    const path = other.place.crumbs
-    const from = path.findIndex((c) => c.id === pane.place.id)
-    const next = from < 0 ? undefined : (path[from + 1]?.name ?? entry?.name)
-    if (from >= 0 && next === undefined) return { problem: 'same' }
-    if (chosen.some((e) => e.name === next)) return { problem: 'itself' }
+    const why = problem(other.place.crumbs, entry)
+    if (why) return { problem: why }
     // This row is the folder that the items are already in.
     const parent = pane.place.crumbs.at(-2)
     if (entry && parent?.id === other.place.id && entry.name === pane.place.name) return { problem: 'same' }
-    return { target: { slot: to, entry } }
+    return { target: { slot: to, entry, place: null } }
   }
 
   // Look again after every change, so what the user sees is always what would happen.
@@ -104,7 +123,7 @@ export function useDrag(props: Props) {
       const ignore = (e: MouseEvent) => e.stopPropagation()
       window.addEventListener('click', ignore, true)
       setTimeout(() => window.removeEventListener('click', ignore, true))
-      if (over && 'target' in over) onDrop(over.target.entry, drag.moving)
+      if (over && 'target' in over) onDrop(over.target, drag.moving)
     }
     const onKey = (e: KeyboardEvent) => {
       if (!now.current.drag) return
@@ -166,7 +185,7 @@ export function useDrag(props: Props) {
   const [first] = chosen
   if (!drag || !first) return { onPress, preview: null }
   const what = chosen.length === 1 ? t.quoted(first.name) : t.items(chosen.length)
-  const folder = target?.entry?.name ?? other.place.name
+  const folder = (target?.place ?? target?.entry ?? other.place).name
   const text = target
     ? (drag.moving ? t.dropMove : t.dropCopy)(what, folder)
     : over && 'problem' in over
