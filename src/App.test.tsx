@@ -386,6 +386,21 @@ describe('changing files', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('keeps what the user selects while the folder is being created', async () => {
+    let created = () => {}
+    mock.createFolder.mockImplementation(() => new Promise((resolve) => (created = () => resolve(undefined))))
+    await open()
+    fireEvent.keyDown(list(left()), { key: 'N', metaKey: true, shiftKey: true })
+    const panel = within(screen.getByRole('dialog', { name: 'New folder' }))
+    fireEvent.change(panel.getByRole('textbox'), { target: { value: 'Play' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Create' }))
+    fireEvent.click(await row(left(), /notes/))
+    mock.listFolder.mockResolvedValueOnce([folder(50, 'Play'), entry(51, 'notes.txt')])
+    created()
+    await row(left(), /^Play/)
+    expect(selected(left())).toEqual(['notes.txt'])
+  })
+
   it('explains why an item with a dot disappears', async () => {
     mock.renameEntry.mockResolvedValue(undefined)
     const input = await startRename(/notes/)
@@ -564,6 +579,99 @@ describe('copying', () => {
     expect(mock.cancelCopy).toHaveBeenCalledTimes(1)
     copy.finish(report({ cancelled: true, notStarted: 3 }))
     await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull())
+  })
+
+  describe('while the user keeps working in the other pane', () => {
+    const photos = [entry(40, 'hill.jpg'), entry(41, 'lake.jpg')]
+    let copy: ReturnType<typeof waiting>
+    /** Start copying notes.txt to the right pane. */
+    const begin = async () => {
+      copy = waiting()
+      mock.trashEntries.mockResolvedValue([])
+      await open()
+      fireEvent.click(await row(left(), /notes/))
+      start()
+    }
+    /** The copy ends, and the right pane reads its folder again. All its items get new IDs. */
+    const end = async () => {
+      folders[4] = [entry(50, 'hill.jpg'), entry(51, 'lake.jpg'), entry(52, 'notes.txt')]
+      copy.finish(report({ copied: ['notes.txt'] }))
+      await row(right(), /notes/)
+    }
+    const trash = () => fireEvent.keyDown(list(right()), { key: 'Backspace', metaKey: true })
+    afterEach(() => {
+      folders[4] = photos
+    })
+
+    it('selects the copy if nothing else was selected', async () => {
+      await begin()
+      // Only makes the pane active.
+      fireEvent.mouseDown(list(right()))
+      await end()
+      expect(selected(right())).toEqual(['notes.txt'])
+    })
+
+    it('keeps a newer selection, so ⌘⌫ never takes the copy instead', async () => {
+      await begin()
+      fireEvent.click(await row(right(), /lake/))
+      await end()
+      expect(selected(right())).toEqual(['lake.jpg'])
+      trash()
+      expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([51])
+    })
+
+    it('selects nothing new after the user moved an item to the Trash', async () => {
+      copy = waiting()
+      mock.trashEntries.mockResolvedValue([])
+      await open()
+      fireEvent.click(await row(right(), /lake/))
+      fireEvent.click(await row(left(), /notes/))
+      start()
+      folders[4] = [entry(45, 'hill.jpg')]
+      trash()
+      await screen.findByText(/Moved 1 item to the Trash/)
+      await end()
+      expect(selected(right())).toEqual([])
+      trash()
+      expect(mock.trashEntries).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps a name that is being typed', async () => {
+      mock.renameEntry.mockResolvedValue(undefined)
+      await begin()
+      fireEvent.click(await row(right(), /lake/))
+      fireEvent.keyDown(list(right()), { key: 'Enter' })
+      const input = right().getByRole<HTMLInputElement>('textbox')
+      fireEvent.change(input, { target: { value: 'summer.jpg' } })
+      await end()
+      expect(right().getByRole('textbox')).toBe(input)
+      expect([input.value, document.activeElement]).toEqual(['summer.jpg', input])
+      fireEvent.keyDown(input, { key: 'Enter' })
+      await waitFor(() => expect(mock.renameEntry).toHaveBeenCalledExactlyOnceWith(51, 'summer.jpg'))
+    })
+
+    it('an open menu acts on the items it was opened for', async () => {
+      copy = waiting()
+      mock.trashEntries.mockResolvedValue([])
+      await open()
+      // It was selected before the copy started, so opening the menu doesn't change the selection.
+      fireEvent.click(await row(right(), /lake/))
+      fireEvent.click(await row(left(), /notes/))
+      start()
+      let close = (_: number | null) => {}
+      mock.showMenu.mockImplementationOnce(() => new Promise((resolve) => (close = resolve)))
+      fireEvent.contextMenu(await row(right(), /lake/))
+      try {
+        await end()
+        expect(selected(right())).toEqual(['lake.jpg'])
+        const texts = mock.showMenu.mock.lastCall?.[0].flat().flatMap((i) => [i.text, ...i.submenu])
+        await act(async () => close(texts?.indexOf('Move to Trash') ?? null))
+        expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([51])
+      } finally {
+        // Only one menu can be open, also in the tests that follow.
+        await act(async () => close(null))
+      }
+    })
   })
 
   it('reports every kind of result', async () => {
@@ -896,6 +1004,27 @@ describe('copying', () => {
         fireEvent.pointerUp(window)
         expect(mock.copyEntries).not.toHaveBeenCalled()
       })
+    })
+
+    it('keeps the dragged items when a job in their pane ends', async () => {
+      const before = folders[2] ?? []
+      let finish = (_: api.CopyReport) => {}
+      mock.duplicateEntries.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+      await open()
+      fireEvent.click(await row(left(), /notes\.txt/))
+      fireEvent.keyDown(list(left()), { key: 'd', metaKey: true })
+      press(await row(left(), /notes\.txt/))
+      at(content(right()))
+      folders[2] = [entry(70, 'notes 2.txt'), entry(71, 'notes.txt')]
+      try {
+        finish(report({ copied: ['notes 2.txt'] }))
+        await row(left(), /notes 2\.txt/)
+        expect(preview()).toBe('Copy “notes.txt” to PhotosHold ⌘ to move')
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries.mock.lastCall?.[0]).toEqual([71])
+      } finally {
+        folders[2] = before
+      }
     })
 
     it('follows the items when the folder is read again during a drag', async () => {

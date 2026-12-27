@@ -118,9 +118,8 @@ export function App({ start }: { start: Start }) {
     }
   }
 
-  const changed = (slot: 0 | 1, place: number, name: string, id?: number) => {
-    panes[slot][1]({ type: 'changed', place, name, id })
-    // Otherwise the item would seem to disappear.
+  // Otherwise the item would seem to disappear.
+  const tellIfHidden = (name: string) => {
     if (name.startsWith('.') && !prefs.showHidden) tell(t.nowHidden(name))
   }
 
@@ -129,7 +128,8 @@ export function App({ start }: { start: Start }) {
     setMessages((all) => all.filter((m) => !m.change))
     try {
       await api.renameEntry(entry.id, name)
-      changed(slot, pane.place.id, name, entry.id)
+      dispatch({ type: 'renamed', place: pane.place.id, name, id: entry.id })
+      tellIfHidden(name)
       return true
     } catch (error) {
       fail(error, true)
@@ -144,6 +144,7 @@ export function App({ start }: { start: Start }) {
     if (trashing.current) return
     trashing.current = true
     const [pane, dispatch] = panes[slot]
+    dispatch({ type: 'keep' })
     setMessages((all) => all.filter((m) => !m.change))
     try {
       const failed = await api.trashEntries(entries.map((e) => e.id))
@@ -197,6 +198,7 @@ export function App({ start }: { start: Start }) {
     const beside = slot ? 0 : 1
     /** The pane that shows the new items, if there is one. */
     const shown = typeof to !== 'object' ? to : places[beside].id === place.id ? beside : null
+    const choices = shown === null ? 0 : panes[shown][0].choices
     const folder = inside?.name ?? place.name
     setMessages((all) => all.filter((m) => !m.change))
     setCopy({ slot, folder, job, event: null })
@@ -205,7 +207,7 @@ export function App({ start }: { start: Start }) {
       const [only] = report.copied
       if (shown !== null) {
         if (only !== undefined && report.copied.length === 1 && !inside)
-          panes[shown][1]({ type: 'changed', place: place.id, name: only })
+          panes[shown][1]({ type: 'created', place: place.id, name: only, choices })
         else panes[shown][1]({ type: 'refresh' })
       }
       const other = shown === null ? slot : shown ? 0 : 1
@@ -490,7 +492,11 @@ export function App({ start }: { start: Start }) {
                     onActive={() => setActive(slot)}
                     onOpen={(entry) => openEntry(slot, entry)}
                     onRename={(entry, name) => renameEntry(slot, entry, name)}
-                    onCreated={(place, name) => changed(slot, place, name)}
+                    onCreated={(place, name) => {
+                      // The form calls this as it was when the user confirmed the name, so this count is from then.
+                      dispatch({ type: 'created', place, name, choices: pane.choices })
+                      tellIfHidden(name)
+                    }}
                     onTrash={(entries, next) => trashEntries(slot, entries, next)}
                     onCopy={(entries, into) => copyEntries(slot, entries, into)}
                     onMove={(entries, next, into) => copyEntries(slot, entries, into, true, next)}
