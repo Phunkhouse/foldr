@@ -339,6 +339,9 @@ impl Library {
 
     /// Take a standard favorite out of the sidebar, or put it back.
     pub fn show_standard(&mut self, spot: Spot, show: bool) -> Result<()> {
+        if self.removed().contains(&spot) != show {
+            return Ok(());
+        }
         let mut device = self.device.get().clone();
         device.removed.retain(|s| *s != spot);
         if !show {
@@ -458,6 +461,11 @@ mod tests {
         assert_eq!(lib.pinned(), [Path::new("/Volumes/Off/Trips")]);
         assert_eq!(lib.pairs().len(), 1);
 
+        // Without a change, nothing is saved.
+        let file = dir.path().join("device.json");
+        fs::remove_file(&file).unwrap();
+        lib.show_standard(Spot::Home, true).unwrap();
+        assert!(!file.exists());
         // Removing a standard favorite twice is the same as once.
         for spot in [Spot::Pictures, Spot::Home, Spot::Pictures] {
             lib.show_standard(spot, false).unwrap();
