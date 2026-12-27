@@ -10,6 +10,7 @@ import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import type { Into, Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
+import { type OpenMenu, showMenu } from './menu'
 import { crossfade } from './motion'
 import { type Tabs, usePane } from './pane'
 import { usePlaces } from './places'
@@ -246,8 +247,39 @@ export function App({ start }: { start: Start }) {
       into.entry,
     )
   }
-  const pasteEntries = (slot: 0 | 1, moving: boolean) =>
-    transfer(slot, slot, moving, (to, tell) => api.pasteEntries(to.id, moving, tell))
+  const pasteEntries = (slot: 0 | 1, moving: boolean, into: 0 | 1 | Place = slot) =>
+    transfer(slot, into, moving, (to, tell) => api.pasteEntries(to.id, moving, tell))
+  /** Opens nothing yet, only finds the folder. */
+  const folderOf = async (slot: 0 | 1, entry: Entry) => {
+    try {
+      const found = await api.openEntry(entry.id)
+      return found.type === 'folder' ? found.place : null
+    } catch (error) {
+      fail(error)
+      if (api.toError(error).code === 'changed') panes[slot][1]({ type: 'refresh' })
+      return null
+    }
+  }
+  const openTab = (slot: 0 | 1, place: Place) => {
+    panes[slot][3]({ type: 'new', place })
+    focusList(slot)
+  }
+  const openAll = async (slot: 0 | 1, entries: Entry[]) => {
+    const folders: Place[] = []
+    for (const entry of entries) {
+      try {
+        const found = await api.openEntry(entry.id)
+        if (found.type === 'folder') folders.push(found.place)
+      } catch (error) {
+        fail(error)
+      }
+    }
+    // A new tab reads its folder, and then the items' IDs stop working. So open the tabs last.
+    for (const place of folders) openTab(slot, place)
+  }
+  const openMenu: OpenMenu = (e, groups) => showMenu(e, groups).catch((error) => fail(error))
+  const setFavorite = (place: Place, add: boolean) =>
+    lists.change(() => (add ? api.pinFolder : api.unpinFolder)(place.id))
   const copyToClipboard = async (entries: Entry[]) => {
     setMessages((all) => all.filter((m) => !m.change))
     try {
@@ -364,6 +396,19 @@ export function App({ start }: { start: Start }) {
     },
     rename: (id, name) => changePairs(api.renamePair(id, name)),
     remove: (id) => void changePairs(api.deletePair(id)),
+    replace: async (id) => {
+      try {
+        await api.replacePair(id, places[0].id, places[1].id)
+        setOpened({ id, places: [places[0].id, places[1].id] })
+        const name = pairs.find((p) => p.id === id)?.name ?? ''
+        tell(t.pairReplaced(name, places[0].name, places[1].name))
+      } catch (error) {
+        fail(error)
+      }
+    },
+    removeNow: async ({ id, name }) => {
+      if (await changePairs(api.deletePair(id))) tell(t.pairRemoved(name))
+    },
     move: (id, to) => void changePairs(api.movePair(id, to)),
   }
   // The highlight shows the open pair only while both panes still show its folders.
@@ -386,6 +431,9 @@ export function App({ start }: { start: Start }) {
             lists={lists}
             target={target?.place?.id ?? null}
             onOpen={openPlace}
+            onOpenTab={(place) => openTab(active === 1 ? 1 : 0, place)}
+            onShow={(place) => api.showPlace(place.id).catch(fail)}
+            onMenu={openMenu}
             onEject={ejectDisk}
           />
           <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
@@ -413,6 +461,26 @@ export function App({ start }: { start: Start }) {
                     shortcuts={shortcuts}
                     target={target?.slot === slot ? target : null}
                     onTarget={setTarget}
+                    onOpenAll={(entries) => openAll(slot, entries)}
+                    onOpenTab={async (entry) => {
+                      const place = await folderOf(slot, entry)
+                      if (place) openTab(slot, place)
+                    }}
+                    onMenu={openMenu}
+                    onShow={(entries) =>
+                      (entries
+                        ? api.showEntries(entries.map((e) => e.id))
+                        : api.showPlace(pane.place.id)
+                      ).catch(fail)
+                    }
+                    onPasteInto={async (entry) => {
+                      const place = await folderOf(slot, entry)
+                      if (place) pasteEntries(slot, false, place)
+                    }}
+                    onFavorite={async (entry, add) => {
+                      const place = entry ? await folderOf(slot, entry) : pane.place
+                      if (place) setFavorite(place, add)
+                    }}
                     onClipboard={copyToClipboard}
                     onPaste={(moving) => pasteEntries(slot, moving)}
                     copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}

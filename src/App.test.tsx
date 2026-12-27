@@ -35,6 +35,10 @@ vi.mock('./api', async (original) => ({
   pinFolder: vi.fn(),
   unpinFolder: vi.fn(),
   ejectDisk: vi.fn(),
+  showMenu: vi.fn(),
+  showEntries: vi.fn(),
+  showPlace: vi.fn(),
+  replacePair: vi.fn(),
 }))
 const mock = vi.mocked(api)
 
@@ -1273,6 +1277,152 @@ describe('sidebar', () => {
     expect(document.activeElement).toBe(await spot('Home'))
     fireEvent.keyDown(await spot('Home'), { key: 'ArrowUp' })
     expect(document.activeElement).toBe(backup)
+  })
+})
+
+describe('right-click menus', () => {
+  const desktop = place([1, 'Macintosh HD'], [2, 'me'], [5, 'Desktop'])
+  const usb = place([9, 'USB'])
+  const places: api.Places = {
+    favorites: [{ place: desktop, spot: 'desktop', free: null, ejectable: false }],
+    locations: [{ place: usb, spot: 'disk', free: 2_000_000_000, ejectable: true }],
+  }
+  /** Right-clicks and chooses an item by its text. Returns the whole menu as text, with dimmed items in brackets. */
+  const choose = async (on: Element, text?: string) => {
+    const before = mock.showMenu.mock.calls.length
+    mock.showMenu.mockImplementationOnce(async (groups) => {
+      const at = groups.flat().findIndex((i) => i.text === text)
+      return at < 0 ? null : at
+    })
+    fireEvent.contextMenu(on)
+    await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
+    await act(async () => {})
+    const groups = mock.showMenu.mock.lastCall?.[0] ?? []
+    return groups.map((g) => g.map((i) => (i.enabled ? i.text : `[${i.text}]`)).join(', '))
+  }
+  beforeEach(() => {
+    mock.listPlaces.mockResolvedValue(places)
+    mock.showEntries.mockResolvedValue(undefined)
+    mock.showPlace.mockResolvedValue(undefined)
+    mock.replacePair.mockResolvedValue(undefined)
+  })
+
+  it('selects an unselected item first, and acts on it', async () => {
+    await open()
+    fireEvent.click(await row(left(), /Work/))
+    const menu = await choose(await row(left(), /notes/), 'Show in Finder')
+    expect(menu).toEqual([
+      'Open',
+      'Copy to Photos, Move to Photos',
+      'Move to Trash',
+      'Rename, Copy, Paste',
+      'Show in Finder',
+    ])
+    expect(selected(left())).toEqual(['notes.txt'])
+    expect(mock.showEntries).toHaveBeenCalledWith([21])
+    await choose(await row(left(), /notes/), 'Rename')
+    expect(left().getByRole('textbox', { name: 'New name for notes.txt' })).toBeTruthy()
+  })
+
+  it('acts on the whole selection', async () => {
+    mock.copyToClipboard.mockResolvedValue(undefined)
+    await open()
+    fireEvent.click(await row(right(), /hill/))
+    fireEvent.click(await row(right(), /lake/), { metaKey: true })
+    const menu = await choose(await row(right(), /lake/), 'Copy')
+    expect(menu).toEqual(['Open', 'Copy to me, Move to me', 'Move to Trash', 'Copy, Paste', 'Show in Finder'])
+    expect(mock.copyToClipboard).toHaveBeenCalledWith([40, 41])
+  })
+
+  it('opens a folder in a new tab, pastes into it and adds it to the favorites', async () => {
+    mock.openEntry.mockResolvedValue({ type: 'folder', place: work })
+    mock.pinFolder.mockResolvedValue(places)
+    mock.pasteEntries.mockResolvedValue({
+      copied: ['a'],
+      skipped: 0,
+      failed: [],
+      notStarted: 0,
+      cancelled: false,
+      detailsLost: false,
+      leftover: false,
+      kept: [],
+      partlyRemoved: false,
+      aside: false,
+    })
+    await open()
+    const menu = await choose(await row(left(), /Work/), 'Add to Favorites')
+    expect(menu[0]).toBe('Open, Open in new tab, Add to Favorites')
+    expect(menu[3]).toBe('Rename, Copy, Paste into “Work”')
+    expect(mock.pinFolder).toHaveBeenCalledWith(work.id)
+    await choose(await row(left(), /Work/), 'Paste into “Work”')
+    await waitFor(() => expect(mock.pasteEntries).toHaveBeenCalledWith(work.id, false, expect.anything()))
+    await choose(await row(left(), /Work/), 'Open in new tab')
+    await row(left(), /plan\.pdf/)
+    expect(left().getAllByRole('tab')).toHaveLength(2)
+  })
+
+  it('can’t copy or move to the same folder, or into a selected one', async () => {
+    render(<App start={start({ panes: [oneTab(home), oneTab(work)] })} />)
+    await row(right(), /plan\.pdf/)
+    const off = '[Copy to Work], [Move to Work]'
+    expect((await choose(await row(left(), /Work/)))[1]).toBe(off)
+    expect((await choose(await row(left(), /notes/)))[1]).toBe('Copy to Work, Move to Work')
+    cleanup()
+    render(<App start={start({ panes: [oneTab(home), oneTab(home)] })} />)
+    expect((await choose(await row(left(), /notes/)))[1]).toBe('[Copy to me], [Move to me]')
+  })
+
+  it('has actions for the open folder on empty space, and activates that pane', async () => {
+    await open()
+    const menu = await choose(list(right()), 'New folder')
+    expect(menu).toEqual(['New folder, Paste', 'Add to Favorites', 'Show in Finder'])
+    // Only Rust can see whether there are files to paste.
+    expect(mock.showMenu.mock.lastCall?.[0][0]?.[1]?.needsFiles).toBe(true)
+    expect(right().getByRole('textbox', { name: 'New folder name' })).toBeTruthy()
+    await choose(list(right()), 'Show in Finder')
+    expect(mock.showPlace).toHaveBeenCalledWith(photos.id)
+  })
+
+  it('has actions for favorites and disks', async () => {
+    mock.unpinFolder.mockResolvedValue({ ...places, favorites: [] })
+    mock.ejectDisk.mockResolvedValue({ disks: [usb], home })
+    await open()
+    const bar = within(screen.getByRole('navigation', { name: 'Places' }))
+    const opens = 'Open, Open in other pane, Open in new tab'
+    const favorite = await bar.findByRole('button', { name: 'Desktop' })
+    const menu = await choose(favorite, 'Remove from Favorites')
+    expect(menu).toEqual([opens, 'Show in Finder', 'Remove from Favorites'])
+    await waitFor(() => expect(bar.queryByRole('button', { name: 'Desktop' })).toBeNull())
+    expect(mock.unpinFolder).toHaveBeenCalledWith(desktop.id)
+    // A favorite can still be added.
+    expect(bar.getByRole('button', { name: 'Add “me” to Favorites' })).toBeTruthy()
+
+    const disk = bar.getByRole('button', { name: 'USB, 2 GB free' })
+    expect(await choose(disk, 'Eject')).toEqual([opens, 'Show in Finder', 'Eject'])
+    expect(mock.ejectDisk).toHaveBeenCalledWith(usb.id)
+  })
+
+  it('renames, replaces and removes a pair', async () => {
+    const [daily, backup] = start().pairs as [api.Pair, api.Pair]
+    mock.renamePair.mockResolvedValue([{ ...daily, name: 'Mornings' }, backup])
+    mock.deletePair.mockResolvedValue([backup])
+    await open()
+    const pair = (name: string) => screen.findByRole('button', { name })
+    expect(await choose(await pair('Daily'), 'Rename')).toEqual([
+      'Open',
+      'Rename, Replace with open folders',
+      'Remove pair',
+    ])
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the Daily pair' })
+    fireEvent.change(input, { target: { value: 'Mornings' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await choose(await pair('Mornings'), 'Replace with open folders')
+    expect(mock.replacePair).toHaveBeenCalledWith('p1', home.id, photos.id)
+    // It's the open pair now.
+    const menu = await choose(await pair('Mornings'), 'Remove pair')
+    expect(menu[1]).toBe('Rename, [Replace with open folders]')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Mornings' })).toBeNull())
+    expect(mock.deletePair).toHaveBeenCalledWith('p1')
   })
 })
 

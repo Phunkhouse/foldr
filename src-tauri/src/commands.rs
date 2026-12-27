@@ -1,12 +1,12 @@
 //! Everything the UI can ask Rust to do. Changes to the user's files happen only in `file_ops`.
 use crate::{
     access::{self, Access, AccessChoice, Intro},
-    browse::{self, Entry, Place, Places},
+    browse::{self, Entry, Place, Places, Spot},
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, OpenTabs, Pair, Prefs, Sort, WindowBox},
-    platform,
+    platform::{self, MenuItem},
     registry::Registry,
     store::Notice,
     watch::FolderWatch,
@@ -17,7 +17,7 @@ use std::{
     sync::{mpsc, Arc, Mutex, MutexGuard},
     time::Duration,
 };
-use tauri::{ipc::Channel, AppHandle, Runtime, State};
+use tauri::{ipc::Channel, AppHandle, Manager, Runtime, State, WebviewWindow};
 
 /// Large folders are sent to the UI in parts of this size.
 const BATCH: usize = 1000;
@@ -84,9 +84,18 @@ impl Foldr {
     }
 
     fn places(&self) -> Places {
-        let pinned = self.library().pinned();
+        let (pinned, removed) = {
+            let library = self.library();
+            (library.pinned(), library.removed().to_vec())
+        };
         let volumes = platform::mounted_volumes();
-        browse::places(&self.registry, &volumes, &self.home, &pinned)
+        browse::places(&self.registry, &volumes, &self.home, &pinned, &removed)
+    }
+
+    /// Which standard favorite this folder is, if it's one.
+    fn standard(&self, folder: &Path) -> Option<Spot> {
+        let mut all = browse::standard_folders(&self.home).into_iter();
+        all.find(|(path, _)| path == folder).map(|(_, spot)| spot)
     }
 
     fn describe(&self, path: &Path) -> Place {
@@ -368,6 +377,72 @@ pub async fn copy_entries(
     .await
 }
 
+/// Select items in Finder.
+#[tauri::command]
+pub async fn show_entries<R: Runtime>(
+    entries: Vec<u64>,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = |id| foldr.registry.entry_path(id);
+        let paths = entries.into_iter().map(path).collect::<Result<Vec<_>>>()?;
+        on_main(&app, move || platform::show_in_finder(&paths))
+    })
+    .await
+}
+
+/// Select a folder or disk in Finder.
+#[tauri::command]
+pub async fn show_place<R: Runtime>(
+    place: u64,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = browse::existing_folder(&foldr.registry.place_path(place)?)?;
+        on_main(&app, move || platform::show_in_finder(&[path]))
+    })
+    .await
+}
+
+/// Far more than any of Foldr's menus needs.
+const MENU_ITEMS: usize = 50;
+const MENU_TEXT: usize = 400;
+
+/// Show a native menu and wait for the user. Returns the number of the chosen item, counted across all
+/// groups.
+#[tauri::command]
+pub async fn show_menu<R: Runtime>(
+    mut groups: Vec<Vec<MenuItem>>,
+    x: f64,
+    y: f64,
+    window: WebviewWindow<R>,
+    foldr: State<'_, Shared>,
+) -> Result<Option<usize>> {
+    let items = groups.iter().flatten();
+    let fits = items.clone().all(|i| i.text.chars().count() <= MENU_TEXT);
+    let count = items.count();
+    if count == 0 || count > MENU_ITEMS || !fits || !x.is_finite() || !y.is_finite() {
+        return Err(AppError::Internal("menu".into()));
+    }
+    let theme = foldr.library().prefs().theme;
+    background(move || {
+        let app = window.app_handle().clone();
+        let show = move || {
+            let has_files = platform::clipboard_has_files();
+            for item in groups.iter_mut().flatten() {
+                item.enabled &= has_files || !item.needs_files;
+            }
+            platform::show_menu(&window, &groups, (x, y), theme)
+        };
+        from_main(&app, show).ok_or(AppError::OpenFailed)
+    })
+    .await
+}
+
 /// Put items on the clipboard, so they can be pasted in Foldr or Finder.
 #[tauri::command]
 pub async fn copy_to_clipboard<R: Runtime>(
@@ -483,6 +558,9 @@ pub async fn pin_folder(place: u64, foldr: State<'_, Shared>) -> Result<Places> 
     background(move || {
         let path = foldr.registry.place_path(place)?;
         browse::existing_folder(&path)?;
+        if let Some(spot) = foldr.standard(&path) {
+            foldr.library().show_standard(spot, true)?;
+        }
         let shown = foldr.places();
         let mut shown = shown.favorites.iter().chain(&shown.locations);
         if !shown.any(|s| s.place.id == place) {
@@ -493,13 +571,16 @@ pub async fn pin_folder(place: u64, foldr: State<'_, Shared>) -> Result<Places> 
     .await
 }
 
-/// Take a pinned folder out of the sidebar. The folder itself doesn't change.
+/// Take a favorite out of the sidebar. The folder itself doesn't change.
 #[tauri::command]
 pub async fn unpin_folder(place: u64, foldr: State<'_, Shared>) -> Result<Places> {
     let foldr = foldr.inner().clone();
     background(move || {
         let path = foldr.registry.place_path(place)?;
-        foldr.library().unpin(&path)?;
+        match foldr.standard(&path) {
+            Some(spot) => foldr.library().show_standard(spot, false)?,
+            None => foldr.library().unpin(&path)?,
+        }
         Ok(foldr.places())
     })
     .await
@@ -608,6 +689,25 @@ pub async fn save_pair(
     .await
 }
 
+/// Point a pair at two other folders.
+#[tauri::command]
+pub async fn replace_pair(
+    id: String,
+    left: u64,
+    right: u64,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let (left, right) = (
+            foldr.registry.place_path(left)?,
+            foldr.registry.place_path(right)?,
+        );
+        foldr.library().replace_pair(&id, &left, &right)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn rename_pair(id: String, name: String, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
     change_pairs(&foldr, move |lib| lib.rename_pair(&id, &name)).await
@@ -709,7 +809,7 @@ pub async fn show_app<R: Runtime>(app: AppHandle<R>) -> Result<()> {
             .ancestors()
             .find(|p| p.extension().is_some_and(|e| e == "app"));
         let path = bundle.unwrap_or(&program).to_path_buf();
-        on_main(&app, move || platform::show_in_finder(&path))
+        on_main(&app, move || platform::show_in_finder(&[path]))
     })
     .await
 }
@@ -732,7 +832,7 @@ mod tests {
         ipc::{CallbackFn, InvokeBody},
         test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
         webview::InvokeRequest,
-        App, Manager, WebviewWindow, WebviewWindowBuilder,
+        App, WebviewWindowBuilder,
     };
 
     /// Settings go in a separate folder inside the temporary home folder.
@@ -965,6 +1065,13 @@ mod tests {
         // A second time, or a folder that's always there, changes nothing.
         assert_eq!(pinned("pin_folder", &trips), ["Trips"]);
         assert_eq!(pinned("pin_folder", &go("~")), ["Trips"]);
+        // A standard favorite can be removed and put back in its place.
+        let first = |cmd: &str| {
+            let places = call(&main, cmd, json!({ "place": go("~")["id"] })).unwrap();
+            places["favorites"][0]["spot"].clone()
+        };
+        assert_ne!(first("unpin_folder"), "home");
+        assert_eq!(first("pin_folder"), "home");
         assert!(pinned("unpin_folder", &trips).is_empty());
         assert!(real.join("Trips").exists());
 
@@ -972,6 +1079,29 @@ mod tests {
         let eject = |place: &Value| call(&main, "eject_disk", json!({ "place": place["id"] }));
         assert_eq!(eject(&go("/")).unwrap_err()["code"], "ejectFailed");
         assert_eq!(eject(&trips).unwrap_err()["code"], "changed");
+    }
+
+    #[test]
+    fn menus_must_be_reasonable() {
+        let home = tempfile::tempdir().unwrap();
+        let app = app(home.path());
+        let main = window(&app, "main");
+        let item = |text: &str| json!({ "text": text, "enabled": true, "needsFiles": false });
+        let error = |groups: Value| {
+            let args = json!({ "groups": groups, "x": 1, "y": 1 });
+            call(&main, "show_menu", args).unwrap_err()["code"].clone()
+        };
+        // None of these reaches macOS.
+        assert_eq!(error(json!([])), "internal");
+        assert_eq!(error(json!([[], []])), "internal");
+        assert_eq!(error(json!([[item(&"x".repeat(401))]])), "internal");
+        assert_eq!(error(json!([vec![item("x"); 51]])), "internal");
+        for (cmd, args) in [
+            ("show_entries", json!({ "entries": [999] })),
+            ("show_place", json!({ "place": 999 })),
+        ] {
+            assert_eq!(call(&main, cmd, args).unwrap_err()["code"], "changed");
+        }
     }
 
     #[test]
@@ -995,6 +1125,9 @@ mod tests {
             "trash_entries",
             "copy_entries",
             "copy_to_clipboard",
+            "show_place",
+            "show_entries",
+            "show_menu",
             "paste_entries",
             "answer_copy",
             "cancel_copy",
@@ -1003,6 +1136,7 @@ mod tests {
             "start",
             "open_pair",
             "save_pair",
+            "replace_pair",
             "rename_pair",
             "delete_pair",
             "move_pair",
@@ -1080,6 +1214,11 @@ mod tests {
             (&opened[0]["name"], &opened[1]["name"]),
             (&json!("Left"), &json!("Right"))
         );
+        let id = &pairs[0]["id"];
+        let swap = json!({ "id": id, "left": opened[1]["id"], "right": opened[0]["id"] });
+        call(&main, "replace_pair", swap).unwrap();
+        let swapped = call(&main, "open_pair", json!({ "id": id })).unwrap();
+        assert_eq!((&swapped[0], &swapped[1]), (&opened[1], &opened[0]));
         // The UI can't save a folder it doesn't have an ID for.
         let bad = json!({ "name": "x", "left": 999_999, "right": 999_999 });
         assert_eq!(

@@ -62,14 +62,17 @@ pub fn open_access_settings() -> bool {
     NSURL::URLWithString(&address).is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
 }
 
-/// Select an item in Finder. Call this on the main thread.
-pub fn show_in_finder(path: &Path) -> bool {
-    let Some(path) = path.to_str() else {
+/// Select items in Finder. Call this on the main thread.
+pub fn show_in_finder(paths: &[PathBuf]) -> bool {
+    let url = |path: &PathBuf| {
+        let path = NSString::from_str(path.to_str()?);
+        Some(NSURL::fileURLWithPath(&path))
+    };
+    let Some(urls) = paths.iter().map(url).collect::<Option<Vec<_>>>() else {
         return false;
     };
-    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
     NSWorkspace::sharedWorkspace()
-        .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+        .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&urls));
     true
 }
 
@@ -91,6 +94,18 @@ pub fn copy_files(paths: &[PathBuf]) -> bool {
 /// Read them only when the user pastes, on the main thread.
 pub fn clipboard_files() -> Vec<PathBuf> {
     read_files(&clipboard())
+}
+
+/// Whether the clipboard has files, without reading which ones. Call this on the main thread.
+pub fn clipboard_has_files() -> bool {
+    has_files(&clipboard())
+}
+
+fn has_files(board: &NSPasteboard) -> bool {
+    let kind = NSString::from_str("public.file-url");
+    board
+        .availableTypeFromArray(&NSArray::from_slice(&[&*kind]))
+        .is_some()
 }
 
 fn write_files(board: &NSPasteboard, paths: &[PathBuf]) -> bool {

@@ -1,7 +1,7 @@
 //! Saved pairs, preferences and the last session. Portable settings never contain paths.
 use crate::{
     access::{Access, AccessChoice},
-    browse::saved_path,
+    browse::{saved_path, Spot},
     error::{AppError, Result},
     store::{Notice, Store, Versioned},
 };
@@ -73,6 +73,8 @@ pub struct Device {
     pub access: AccessChoice,
     /// Folders the user added to the sidebar.
     pub pinned: Vec<String>,
+    /// Standard favorites the user took out of the sidebar.
+    pub removed: Vec<Spot>,
 }
 impl Versioned for Device {
     const VERSION: u32 = 1;
@@ -254,6 +256,20 @@ impl Library {
         self.settings.save(settings)
     }
 
+    /// Point a pair at other folders.
+    pub fn replace_pair(&mut self, id: &str, left: &Path, right: &Path) -> Result<()> {
+        if !self.pairs().iter().any(|p| p.id == id) {
+            return Err(AppError::Changed);
+        }
+        let mut device = self.device.get().clone();
+        let mapping = Mapping {
+            left: path_text(left)?,
+            right: path_text(right)?,
+        };
+        device.mappings.insert(id.into(), mapping);
+        self.device.save(device)
+    }
+
     pub fn rename_pair(&mut self, id: &str, name: &str) -> Result<()> {
         let name = clean_name(name)?;
         let mut settings = self.settings.get().clone();
@@ -314,6 +330,23 @@ impl Library {
     pub fn unpin(&mut self, folder: &Path) -> Result<()> {
         let mut device = self.device.get().clone();
         device.pinned.retain(|p| Path::new(p) != folder);
+        self.device.save(device)
+    }
+
+    pub fn removed(&self) -> &[Spot] {
+        &self.device.get().removed
+    }
+
+    /// Take a standard favorite out of the sidebar, or put it back.
+    pub fn show_standard(&mut self, spot: Spot, show: bool) -> Result<()> {
+        if self.removed().contains(&spot) != show {
+            return Ok(());
+        }
+        let mut device = self.device.get().clone();
+        device.removed.retain(|s| *s != spot);
+        if !show {
+            device.removed.push(spot);
+        }
         self.device.save(device)
     }
 
@@ -427,6 +460,38 @@ mod tests {
         lib.unpin(Path::new("/b")).unwrap();
         assert_eq!(lib.pinned(), [Path::new("/Volumes/Off/Trips")]);
         assert_eq!(lib.pairs().len(), 1);
+
+        // Without a change, nothing is saved.
+        let file = dir.path().join("device.json");
+        fs::remove_file(&file).unwrap();
+        lib.show_standard(Spot::Home, true).unwrap();
+        assert!(!file.exists());
+        // Removing a standard favorite twice is the same as once.
+        for spot in [Spot::Pictures, Spot::Home, Spot::Pictures] {
+            lib.show_standard(spot, false).unwrap();
+        }
+        lib.show_standard(Spot::Home, true).unwrap();
+        let (lib, _) = Library::load(dir.path());
+        assert_eq!(lib.removed(), [Spot::Pictures]);
+    }
+
+    #[test]
+    fn a_pair_can_get_other_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+            .unwrap();
+        let id = lib.pairs()[0].id.clone();
+        lib.replace_pair(&id, Path::new("/c"), Path::new("/d"))
+            .unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(names(&lib), ["Work"]);
+        assert_eq!(
+            lib.pair_paths(&id).unwrap(),
+            [Path::new("/c"), Path::new("/d")]
+        );
+        let unknown = lib.replace_pair("none", Path::new("/c"), Path::new("/d"));
+        assert_eq!(unknown, Err(AppError::Changed));
     }
 
     fn names(lib: &Library) -> Vec<&str> {

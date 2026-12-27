@@ -4,7 +4,7 @@ use crate::{
     platform,
     registry::{Identity, Registry},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsString,
     fs,
@@ -62,7 +62,7 @@ pub struct Place {
 }
 
 /// What a place in the sidebar is, so the UI can choose its icon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Spot {
     Home,
@@ -95,32 +95,42 @@ pub struct Places {
 /// Where macOS keeps the files of iCloud Drive.
 const CLOUD: &str = "Library/Mobile Documents/com~apple~CloudDocs";
 
-/// The places in the sidebar. This only checks that they exist and never reads what's inside, so macOS
-/// has no reason to ask for access.
-pub fn places(registry: &Registry, volumes: &[PathBuf], home: &Path, pinned: &[PathBuf]) -> Places {
-    let shortcut = |path: &Path, spot, free| Shortcut {
-        place: describe(registry, volumes, path),
-        spot,
-        free,
-        ejectable: spot == Spot::Disk && platform::is_ejectable(path),
-    };
-    let folders = [
+/// The favorites Foldr starts with.
+pub fn standard_folders(home: &Path) -> [(PathBuf, Spot); 6] {
+    [
         (home.to_path_buf(), Spot::Home),
         (home.join("Desktop"), Spot::Desktop),
         (home.join("Documents"), Spot::Documents),
         (home.join("Downloads"), Spot::Downloads),
         (home.join("Pictures"), Spot::Pictures),
         (PathBuf::from("/Applications"), Spot::Applications),
-    ];
+    ]
+}
+
+/// The places in the sidebar, without the standard ones the user removed. This only checks that they exist and never reads what's inside, so macOS
+/// has no reason to ask for access.
+pub fn places(
+    registry: &Registry,
+    volumes: &[PathBuf],
+    home: &Path,
+    pinned: &[PathBuf],
+    removed: &[Spot],
+) -> Places {
+    let shortcut = |path: &Path, spot, free| Shortcut {
+        place: describe(registry, volumes, path),
+        spot,
+        free,
+        ejectable: spot == Spot::Disk && platform::is_ejectable(path),
+    };
     let cloud = home.join(CLOUD);
     let cloud = cloud.is_dir().then(|| shortcut(&cloud, Spot::Cloud, None));
     let disks = volumes
         .iter()
         .map(|disk| shortcut(disk, Spot::Disk, platform::free_space(disk)));
     Places {
-        favorites: folders
+        favorites: standard_folders(home)
             .iter()
-            .filter(|(path, _)| path.is_dir())
+            .filter(|(path, spot)| !removed.contains(spot) && path.is_dir())
             .map(|(path, spot)| shortcut(path, *spot, None))
             // These stay in the list even if their disk isn't connected.
             .chain(pinned.iter().map(|p| shortcut(p, Spot::Folder, None)))
@@ -276,7 +286,7 @@ mod tests {
         fs::write(home.path().join("Pictures"), "a file").unwrap();
         let registry = Registry::default();
         let pinned = [PathBuf::from("/Volumes/No Such Disk/Trips")];
-        let found = places(&registry, &[PathBuf::from("/")], home.path(), &pinned);
+        let found = places(&registry, &[PathBuf::from("/")], home.path(), &pinned, &[]);
         let spots: Vec<_> = found.favorites.iter().map(|s| s.spot).collect();
         assert_eq!(
             spots,

@@ -10,6 +10,10 @@ export type PairActions = {
   rename: (id: string, name: string) => Promise<boolean>
   remove: (id: string) => void
   move: (id: string, to: number) => void
+  /** Points the pair at the two open folders. */
+  replace: (id: string) => void
+  /** Removes it without asking, and says that the folders are still there. */
+  removeNow: (pair: Pair) => void
 }
 
 type PanelProps = { pairs: Pair[]; places: Two<Place>; actions: PairActions; onSaved: () => void }

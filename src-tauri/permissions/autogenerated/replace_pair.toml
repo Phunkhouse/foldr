@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-replace-pair"
+description = "Enables the replace_pair command without any pre-configured scope."
+commands.allow = ["replace_pair"]
+
+[[permission]]
+identifier = "deny-replace-pair"
+description = "Denies the replace_pair command without any pre-configured scope."
+commands.deny = ["replace_pair"]

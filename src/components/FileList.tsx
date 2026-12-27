@@ -241,9 +241,9 @@ export function FileList({
               style={{ top: (first + k) * ROW }}
               onPointerDown={(e) => onPress(e, entry)}
               onMouseDown={(e) => {
-                // Keep keyboard focus on the list, not on a row.
+                // Keep keyboard focus on the list, not on a row. The outline is only for the keyboard.
                 e.preventDefault()
-                list.current?.focus({ preventScroll: true })
+                list.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
               }}
               onClick={(e) => onClick(e, first + k)}
               onDoubleClick={(e) => !e.metaKey && !e.shiftKey && onOpen(entry)}
