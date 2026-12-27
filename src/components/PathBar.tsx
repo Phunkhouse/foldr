@@ -147,7 +147,7 @@ export function PathBar({
             type="button"
             className="tool"
             aria-label={t.editPath}
-            title={t.editPath}
+            title={`${t.editPath} (⇧⌘G)`}
             onClick={() => setEditing(true)}
           >
             <Icon name="edit" />
@@ -170,7 +170,7 @@ export function PathBar({
         type="button"
         className="tool"
         aria-label={t.refresh}
-        title={t.refresh}
+        title={`${t.refresh} (⌘R)`}
         onClick={() => dispatch({ type: 'refresh' })}
       >
         <Icon name="refresh" />

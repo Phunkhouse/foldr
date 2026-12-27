@@ -271,25 +271,26 @@ export function App({ start }: { start: Start }) {
     focusList(slot)
   }
 
-  // ⌘T and ⌘W work in the active pane, wherever the keyboard is.
-  const tabKeys = useRef((_key: 't' | 'w') => {})
-  tabKeys.current = (key) => {
+  // These work in the active pane, wherever the keyboard is.
+  const tabKeys = useRef((_how: TabKey) => {})
+  tabKeys.current = (how) => {
     const [, , { tabs, active: tab }, change] = panes[active ? 1 : 0]
-    if (key === 'w' && tabs.length < 2) return
+    if (how !== 'new' && tabs.length < 2) return
     // Clicking a tab would also finish typing in a text field, such as a new name.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-    change(key === 't' ? { type: 'new' } : { type: 'close', tab })
+    if (how === 'new') change({ type: 'new' })
+    else if (how === 'close') change({ type: 'close', tab })
+    else change({ type: 'step', by: how === 'next' ? 1 : -1 })
     if (copy?.event?.type !== 'conflict') focusList(active)
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase()
-      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (key !== 't' && key !== 'w')) return
+      const how = tabKey(e)
       // A drag uses all keys until it ends.
-      if (e.defaultPrevented) return
+      if (!how || e.defaultPrevented) return
       // Otherwise macOS would close the window, even when ⌘W has no tab to close.
       e.preventDefault()
-      if (!e.repeat) tabKeys.current(key)
+      if (!e.repeat) tabKeys.current(how)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -427,6 +428,15 @@ export function App({ start }: { start: Start }) {
       </main>
     </TextsProvider>
   )
+}
+
+type TabKey = 'new' | 'close' | 'next' | 'previous'
+/** ⌘T, ⌘W, ⌃Tab and ⌃⇧Tab, as in Safari. */
+function tabKey({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent): TabKey | null {
+  if (altKey) return null
+  if (key === 'Tab' && ctrlKey && !metaKey) return shiftKey ? 'previous' : 'next'
+  if (!metaKey || ctrlKey || shiftKey) return null
+  return key.toLowerCase() === 't' ? 'new' : key.toLowerCase() === 'w' ? 'close' : null
 }
 
 const viewOf = ({ tabs, active }: Tabs) => ({
