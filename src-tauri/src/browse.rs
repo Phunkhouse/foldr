@@ -61,6 +61,68 @@ pub struct Place {
     pub crumbs: Vec<Crumb>,
 }
 
+/// What a place in the sidebar is, so the UI can choose its icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Spot {
+    Home,
+    Desktop,
+    Documents,
+    Downloads,
+    Pictures,
+    Applications,
+    Cloud,
+    Disk,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Shortcut {
+    pub place: Place,
+    pub spot: Spot,
+    /// Free space in bytes, only for disks.
+    pub free: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Places {
+    pub favorites: Vec<Shortcut>,
+    pub locations: Vec<Shortcut>,
+}
+
+/// Where macOS keeps the files of iCloud Drive.
+const CLOUD: &str = "Library/Mobile Documents/com~apple~CloudDocs";
+
+/// The places in the sidebar. This only checks that they exist and never reads what's inside, so macOS
+/// has no reason to ask for access.
+pub fn places(registry: &Registry, volumes: &[PathBuf], home: &Path) -> Places {
+    let shortcut = |path: &Path, spot, free| Shortcut {
+        place: describe(registry, volumes, path),
+        spot,
+        free,
+    };
+    let folders = [
+        (home.to_path_buf(), Spot::Home),
+        (home.join("Desktop"), Spot::Desktop),
+        (home.join("Documents"), Spot::Documents),
+        (home.join("Downloads"), Spot::Downloads),
+        (home.join("Pictures"), Spot::Pictures),
+        (PathBuf::from("/Applications"), Spot::Applications),
+    ];
+    let cloud = home.join(CLOUD);
+    let cloud = cloud.is_dir().then(|| shortcut(&cloud, Spot::Cloud, None));
+    let disks = volumes
+        .iter()
+        .map(|disk| shortcut(disk, Spot::Disk, platform::free_space(disk)));
+    Places {
+        favorites: folders
+            .iter()
+            .filter(|(path, _)| path.is_dir())
+            .map(|(path, spot)| shortcut(path, *spot, None))
+            .collect(),
+        locations: cloud.into_iter().chain(disks).collect(),
+    }
+}
+
 pub fn read_folder(path: &Path) -> Result<Vec<Found>> {
     let fail = |e| explain(path, AppError::from(e));
     let mut found = Vec::new();
@@ -134,6 +196,8 @@ pub fn describe(registry: &Registry, volumes: &[PathBuf], path: &Path) -> Place 
             platform::display_name(p)
                 .or(plain)
                 .unwrap_or_else(|| "/".into())
+        } else if p.ends_with(CLOUD) {
+            "iCloud Drive".into()
         } else {
             plain.unwrap_or_else(|| "/".into())
         }
@@ -196,6 +260,37 @@ pub fn saved_path(text: &str) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn places_leave_out_missing_folders_and_name_icloud_drive() {
+        let home = tempfile::tempdir().unwrap();
+        for folder in ["Desktop", CLOUD, "Library/Other"] {
+            fs::create_dir_all(home.path().join(folder)).unwrap();
+        }
+        fs::write(home.path().join("Pictures"), "a file").unwrap();
+        let registry = Registry::default();
+        let found = places(&registry, &[PathBuf::from("/")], home.path());
+        let spots: Vec<_> = found.favorites.iter().map(|s| s.spot).collect();
+        assert_eq!(spots, [Spot::Home, Spot::Desktop, Spot::Applications]);
+        let [cloud, disk] = &found.locations[..] else {
+            panic!("{:?}", found.locations)
+        };
+        assert_eq!((cloud.spot, disk.spot), (Spot::Cloud, Spot::Disk));
+        assert_eq!(cloud.place.name, "iCloud Drive");
+        assert!(cloud.free.is_none() && disk.free.is_some());
+
+        // A folder inside keeps the readable name in its path, and the same ID as in the sidebar.
+        let inside = describe(
+            &registry,
+            &[PathBuf::from("/")],
+            &home.path().join(CLOUD).join("Trip"),
+        );
+        let above = &inside.crumbs[inside.crumbs.len() - 2];
+        assert_eq!(
+            (above.id, above.name.as_str()),
+            (cloud.place.id, "iCloud Drive")
+        );
+    }
 
     fn find<'a>(found: &'a [Found], name: &str) -> &'a Found {
         found

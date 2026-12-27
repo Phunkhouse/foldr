@@ -1,7 +1,7 @@
 //! Everything the UI can ask Rust to do. Changes to the user's files happen only in `file_ops`.
 use crate::{
     access::{self, Access, AccessChoice, Intro},
-    browse::{self, Entry, Place},
+    browse::{self, Entry, Place, Places},
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
@@ -32,6 +32,8 @@ pub struct Foldr {
     window: Mutex<Option<WindowBox>>,
     /// One watch for each pane.
     watches: Mutex<[Option<FolderWatch>; 2]>,
+    /// Tells the sidebar about disks.
+    disk_watch: Mutex<Option<FolderWatch>>,
     copying: Copying,
     /// What earlier copies left behind, until the user decides what to do with it.
     leftovers: Mutex<Vec<Leftover>>,
@@ -50,6 +52,7 @@ impl Foldr {
             library: Mutex::new(library),
             notices,
             watches: Mutex::default(),
+            disk_watch: Mutex::default(),
             copying,
             leftovers: Mutex::default(),
         }
@@ -460,6 +463,29 @@ pub async fn list_volumes(foldr: State<'_, Shared>) -> Result<Vec<Place>> {
     .await
 }
 
+/// The sidebar's favorites and locations.
+#[tauri::command]
+pub async fn list_places(foldr: State<'_, Shared>) -> Result<Places> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let volumes = platform::mounted_volumes();
+        Ok(browse::places(&foldr.registry, &volumes, &foldr.home))
+    })
+    .await
+}
+
+/// Tell the sidebar when a disk connects or disconnects. This replaces the earlier watch.
+#[tauri::command]
+pub async fn watch_disks(on_change: Channel<()>, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let mut watch = foldr.disk_watch.lock().unwrap_or_else(|e| e.into_inner());
+        *watch = Some(FolderWatch::disks(move || drop(on_change.send(())))?);
+        Ok(())
+    })
+    .await
+}
+
 /// Watch one pane's folder. This replaces the pane's earlier watch.
 #[tauri::command]
 pub async fn watch_folder(
@@ -695,6 +721,14 @@ mod tests {
             .as_array()
             .is_some_and(|v| v.iter().any(|v| v["path"] == "/")));
 
+        let places = call(&main, "list_places", json!({})).unwrap();
+        assert_eq!(places["favorites"][0]["spot"], "home");
+        let disk = &places["locations"][0];
+        assert_eq!(
+            (&disk["spot"], &disk["place"]["path"]),
+            (&json!("disk"), &json!("/"))
+        );
+
         // Items open by ID. This one is a folder, so no other app opens.
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&fs::canonicalize(home.path()).unwrap()).unwrap();
@@ -850,6 +884,8 @@ mod tests {
             "open_entry",
             "go_to_path",
             "list_volumes",
+            "list_places",
+            "watch_disks",
             "create_folder",
             "rename_entry",
             "trash_entries",
@@ -907,7 +943,8 @@ mod tests {
         let (left, right) = (go("Left"), go("Right"));
         let args = json!({ "name": "Work", "left": left, "right": right });
         let pairs = call(&main, "save_pair", args).unwrap();
-        let prefs = json!({ "theme": "dark", "language": "cs", "showHidden": true });
+        let prefs =
+            json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true });
         call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
         let size = json!({ "key": "size", "descending": true });
         let name = json!({ "key": "name", "descending": false });

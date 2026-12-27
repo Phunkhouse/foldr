@@ -4,7 +4,7 @@ import { movePair, type Prefs, savePrefs } from './api'
 
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: vi.fn() }))
 
-const prefs: Prefs = { theme: 'light', language: 'en', showHidden: false }
+const prefs: Prefs = { theme: 'light', language: 'en', showHidden: false, sidebarFolded: false }
 
 it('saves changes one at a time and in order, even after a failure', async () => {
   const calls: { command: string; resolve: (value?: unknown) => void; reject: (error: unknown) => void }[] =

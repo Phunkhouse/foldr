@@ -8,6 +8,8 @@ vi.mock('./api', async (original) => ({
   ...(await original<typeof api>()),
   listFolder: vi.fn(),
   watchFolder: vi.fn(),
+  listPlaces: vi.fn(),
+  watchDisks: vi.fn(),
   saveSession: vi.fn(),
   accessStatus: vi.fn(),
   openAccessSettings: vi.fn(),
@@ -21,7 +23,7 @@ const oneTab = (place: api.Place): api.PaneStart => ({ activeTab: 0, tabs: [{ pl
 
 const start = (accessIntro: api.AccessIntro | null, language: api.Language = 'en'): api.Start => ({
   pairs: [],
-  prefs: { theme: 'system', language, showHidden: false },
+  prefs: { theme: 'system', language, showHidden: false, sidebarFolded: false },
   activePane: 0,
   split: 50,
   panes: [oneTab(home), oneTab(home)],
@@ -41,6 +43,8 @@ beforeEach(() => {
   )
   mock.listFolder.mockResolvedValue([entry(1, 'notes.txt')])
   mock.watchFolder.mockResolvedValue(undefined)
+  mock.listPlaces.mockResolvedValue({ favorites: [], locations: [] })
+  mock.watchDisks.mockResolvedValue(undefined)
   mock.saveSession.mockResolvedValue(undefined)
   mock.openAccessSettings.mockResolvedValue(undefined)
   mock.showApp.mockResolvedValue(undefined)

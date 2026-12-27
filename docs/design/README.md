@@ -13,11 +13,13 @@ Decided by the owner on 2026-11-29:
 - Use English by default, with Czech as an option in settings (D-07).
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).
+- Use one sidebar for both panes, with pairs, favorites and locations. It can be folded to icons (D-12, FLD-20). Pairs are no longer in the title bar.
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).
 
 ## Visual system
 
 - The owner approved the [clickable prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC)'s overall direction on 2026-11-29, including light and dark themes. The link is private. This approval doesn't make every detail in it a requirement.
+- For the sidebar, follow variant A of the [sidebar prototype](https://claude.ai/artifact/Wm2HEm1wMJPviE9xU37Dc3), linked by the owner in FLD-20. The link is private.
 - [Approved logo](../assets/logo.png)
 - [Original UI concept](../assets/ui-concept.png), kept as a reference
 

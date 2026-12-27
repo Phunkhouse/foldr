@@ -13,11 +13,23 @@ export type Entry = {
 export type Crumb = { id: number; name: string }
 /** The path is only for display. Use the ID in commands. */
 export type Place = { id: number; name: string; path: string; crumbs: Crumb[] }
+export type Spot =
+  | 'home'
+  | 'desktop'
+  | 'documents'
+  | 'downloads'
+  | 'pictures'
+  | 'applications'
+  | 'cloud'
+  | 'disk'
+/** A place in the sidebar. Only disks have free space, in bytes. */
+export type Shortcut = { place: Place; spot: Spot; free: number | null }
+export type Places = { favorites: Shortcut[]; locations: Shortcut[] }
 export type SortKey = 'name' | 'size' | 'modified'
 export type Sort = { key: SortKey; descending: boolean }
 export type Theme = 'system' | 'light' | 'dark'
 export type Language = 'en' | 'cs'
-export type Prefs = { theme: Theme; language: Language; showHidden: boolean }
+export type Prefs = { theme: Theme; language: Language; showHidden: boolean; sidebarFolded: boolean }
 export type Pair = { id: string; name: string }
 export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
@@ -111,6 +123,13 @@ export async function listFolder(slot: number, place: number): Promise<Entry[]> 
 export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
+export const listPlaces = () => invoke<Places>('list_places')
+/** Tells when a disk connects or disconnects. */
+export function watchDisks(changed: () => void) {
+  const onChange = new Channel<null>()
+  onChange.onmessage = changed
+  return invoke<void>('watch_disks', { onChange })
+}
 export const createFolder = (place: number, name: string) => invoke<void>('create_folder', { place, name })
 /** Returns the items that weren't moved, and why. */
 export const trashEntries = (entries: number[]) =>

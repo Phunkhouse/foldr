@@ -17,6 +17,11 @@ const LONGEST_WAIT: Duration = Duration::from_secs(1);
 pub struct FolderWatch(#[allow(dead_code)] RecommendedWatcher);
 
 impl FolderWatch {
+    /// Tells when a disk connects or disconnects.
+    pub fn disks(changed: impl Fn() + Send + 'static) -> Result<Self> {
+        Self::new(Path::new(DISKS), changed)
+    }
+
     pub fn new(folder: &Path, changed: impl Fn() + Send + 'static) -> Result<Self> {
         Self::with_disks(folder, Path::new(DISKS), changed)
     }

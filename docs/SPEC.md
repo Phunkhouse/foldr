@@ -43,6 +43,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-09 | Add sorting by name, size and modified date (AC-02), and copy and paste with Finder (AC-13), to the MVP. Keep Quick Look and network drives out. |
 | D-10 | Accept the exFAT limits for the MVP because exFAT doesn't support the safe rename Foldr uses. Foldr must refuse to rename items on exFAT, move items to or from it, or copy items onto it. It must explain why before changing anything. Copying from exFAT and browsing it must be tested before they are supported. |
 | D-11 | Before opening any folders, offer to set up Full Disk Access once, so macOS doesn't ask about each folder. The user turns it on in System Settings. Explain what it includes, and let the user skip it and still use Foldr. Sign installed versions with the same free local certificate. See [decision 0004](decisions/0004-general-file-access-and-local-signing.md). |
+| D-12 | Add one sidebar for both panes, with saved pairs (moved from the title bar), favorites and locations (R18). Decided by the owner on 2026-12-27 in FLD-20. |
 
 ### Outside the MVP
 
@@ -52,7 +53,7 @@ FTP, SFTP and remote filesystem clients, file-content synchronization, advanced 
 
 ## Important workflows and requirements
 
-The MVP covers R3–R13 and R17 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
+The MVP covers R3–R13, R17 and R18 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
 
 ### R3 / AC-01 — Independent dual panes
 
@@ -194,6 +195,17 @@ Custom shortcut remapping is not mandatory for MVP.
 - Copy items in Finder and paste them in Foldr.
 - Move the copied items instead with ⌥⌘V, as in Finder (owner, 2026-12-27).
 - Pasting in Foldr uses the same validated file operations and conflict rules as other copies and moves.
+
+### R18 / AC-14 — Sidebar
+
+- Show one sidebar for both panes with three sections: Pairs, Favorites and Locations.
+- Favorites are Home, Desktop, Documents, Downloads, Pictures, Applications and folders the user pins.
+- Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button.
+- A pair opens in both panes. A place opens in the active pane, or in the other pane with ⌥ click.
+- Dropping files on a place copies them there.
+- The sidebar can be folded to icons.
+
+Pinned folders are paths, so they stay on this device.
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 
