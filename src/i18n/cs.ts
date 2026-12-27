@@ -39,6 +39,16 @@ export const cs: Dict = {
     `Problém při přesunu do koše u ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
   copyTo: (folder) => `Kopírovat do: ${folder}`,
   moveTo: (folder) => `Přesunout do: ${folder}`,
+  quoted: (name) => `„${name}“`,
+  dropCopy: (what, folder) => `Kopírovat ${what} do: ${folder}`,
+  dropMove: (what, folder) => `Přesunout ${what} do: ${folder}`,
+  dropCopyHint: 'Podržením ⌘ přesunete',
+  dropMoveHint: 'Uvolněním ⌘ zkopírujete',
+  dropProblems: {
+    same: 'Už je v této složce',
+    itself: 'Složku nelze vložit do ní samotné',
+    unavailable: 'Tato složka není dostupná',
+  },
   readyToPaste: (n) => `Ve schránce: ${items(n)}. ⌘V zkopíruje obsah schránky do složky, ⌥⌘V ho přesune.`,
   working: (name, item, total, step) => {
     const verb = {

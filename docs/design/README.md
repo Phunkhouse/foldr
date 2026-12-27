@@ -12,6 +12,7 @@ Decided by the owner on 2026-11-29:
 - Let people sort by name, size and modified date (D-09).
 - Use English by default, with Czech as an option in settings (D-07).
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
+- Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).
 
 ## Visual system
@@ -27,5 +28,5 @@ The prototype shows both panes, tabs, saved pairs, settings, conflicts, transfer
 ## Open design questions
 
 - **Proposal:** offer Skip, Keep both and Cancel for conflicts, with no Replace or folder merging.
-- **Proposal:** hold ⌘ while dragging to move, and use ← and → to switch panes when a file list is focused.
+- **Proposal:** use ← and → to switch panes when a file list is focused.
 - **Needs testing:** VoiceOver, and the final design in the real app. The owner said the native test app felt good, but its basic UI is not the final design.

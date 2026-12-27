@@ -143,10 +143,12 @@ export function copyEntries(
   place: number,
   moving: boolean,
   onNews: (event: CopyEvent) => void,
+  /** A folder listed in a pane, to use instead of `place`. */
+  inside: number | null = null,
 ) {
   const onEvent = new Channel<CopyEvent>()
   onEvent.onmessage = onNews
-  return invoke<CopyReport>('copy_entries', { entries, place, moving, onEvent })
+  return invoke<CopyReport>('copy_entries', { entries, place, inside, moving, onEvent })
 }
 /** Copies or moves the files on the clipboard into a folder. Only Rust sees where they come from. */
 export function pasteEntries(place: number, moving: boolean, onNews: (event: CopyEvent) => void) {

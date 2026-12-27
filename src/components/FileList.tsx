@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { flushSync } from 'react-dom'
 import type { Entry } from '../api'
 import { formatDate, formatSize } from '../format'
@@ -22,6 +30,10 @@ type Props = {
   onCopy: () => void
   onMove: () => void
   onPasteMove: () => void
+  /** The pointer was pressed on a row, which can start a drag. */
+  onPress: (e: PointerEvent, entry: Entry) => void
+  /** The folder where dragged items would go. */
+  target: number | null
   onParent: () => void
   onSwitch: (slot: number) => void
 }
@@ -38,6 +50,8 @@ export function FileList({
   onCopy,
   onMove,
   onPasteMove,
+  onPress,
+  target,
   onParent,
   onSwitch,
 }: Props) {
@@ -198,7 +212,8 @@ export function FileList({
             <div
               key={entry.id}
               id={`row-${slot}-${entry.id}`}
-              className={`row${entry.hidden ? ' hidden-item' : ''}`}
+              className={`row${entry.hidden ? ' hidden-item' : ''}${entry.id === target ? ' target' : ''}`}
+              data-entry={entry.id}
               role="option"
               tabIndex={-1}
               aria-label={spoken.join(', ')}
@@ -206,6 +221,7 @@ export function FileList({
               aria-setsize={rows.length}
               aria-posinset={first + k + 1}
               style={{ top: (first + k) * ROW }}
+              onPointerDown={(e) => onPress(e, entry)}
               onMouseDown={(e) => {
                 // Keep keyboard focus on the list, not on a row.
                 e.preventDefault()

@@ -491,7 +491,7 @@ describe('copying', () => {
     fireEvent.click(left().getByRole('button', { name: 'Copy to Photos' }))
     await row(right(), /notes/)
     folders[4] = [entry(40, 'hill.jpg'), entry(41, 'lake.jpg')]
-    expect(mock.copyEntries).toHaveBeenCalledWith([21], photos.id, false, expect.any(Function))
+    expect(mock.copyEntries).toHaveBeenCalledWith([21], photos.id, false, expect.any(Function), undefined)
     await waitFor(() => expect(selected(right())).toEqual(['notes.txt']))
     expect(selected(left())).toEqual(['notes.txt'])
     expect(screen.getByRole('status').textContent).toContain('Copied 1 item to Photos.')
@@ -575,7 +575,7 @@ describe('copying', () => {
     mock.listFolder.mockResolvedValue([entry(50, 'notes.txt')])
     fireEvent.click(left().getByRole('button', { name: 'Move to Photos' }))
     expect((await screen.findByText(/Moved/)).textContent).toContain('Moved 1 item to Photos.')
-    expect(mock.copyEntries).toHaveBeenCalledWith([20], photos.id, true, expect.any(Function))
+    expect(mock.copyEntries).toHaveBeenCalledWith([20], photos.id, true, expect.any(Function), undefined)
     expect(left().queryByRole('option', { name: /^Work/ })).toBeNull()
     // The next item isn't selected, so pressing the keys again does nothing.
     expect(selected(left())).toEqual([])
@@ -674,6 +674,143 @@ describe('copying', () => {
     expect(held(true)).toBe(false)
   })
 
+  describe('dragging', () => {
+    let under: Element | null = null
+    const content = (side: ReturnType<typeof pane>) => list(side).parentElement as Element
+    const at = (to: Element | null) => {
+      under = to
+      fireEvent.pointerMove(window, { clientX: 300, clientY: 200 })
+    }
+    const press = (row: Element) => fireEvent.pointerDown(row, { button: 0, clientX: 10, clientY: 10 })
+    const preview = () => document.querySelector('.drag-preview')?.textContent
+    beforeEach(() => {
+      document.elementFromPoint = () => under
+      mock.copyEntries.mockResolvedValue(report({ copied: ['x'] }))
+    })
+
+    it('copies the selection, and says so before the drop', async () => {
+      await open()
+      fireEvent.click(await row(left(), /Work/))
+      fireEvent.click(await row(left(), /notes\.txt/), { metaKey: true })
+      const start = await row(left(), /notes\.txt/)
+      press(start)
+      fireEvent.pointerMove(window, { clientX: 12, clientY: 12 })
+      expect(preview()).toBeUndefined()
+      at(content(left()))
+      expect(preview()).toBe('2 items')
+      at(content(right()))
+      expect(preview()).toBe('Copy 2 items to PhotosHold ⌘ to move')
+      expect(content(right()).className).toBe('content target')
+      fireEvent.pointerUp(window)
+      fireEvent.click(start)
+      expect(mock.copyEntries).toHaveBeenCalledExactlyOnceWith(
+        [20, 21],
+        4,
+        false,
+        expect.any(Function),
+        undefined,
+      )
+      expect(preview()).toBeUndefined()
+      expect(content(right()).className).toBe('content')
+      // The end of a drag isn't a click, which would select only one item.
+      expect(selected(left())).toEqual(['Work', 'notes.txt'])
+      expect(await screen.findByText('Copied 1 item to Photos.')).toBeTruthy()
+    })
+
+    it('moves with ⌘ into a folder in the list, but not into an app', async () => {
+      const before = folders[4] ?? []
+      folders[4] = [folder(42, 'Trips'), entry(43, 'Some.app', { kind: 'package' })]
+      try {
+        render(<App start={appStart()} />)
+        press(await row(left(), /notes\.txt/))
+        at(await row(right(), /Some\.app/))
+        expect(preview()).toBe('Copy “notes.txt” to PhotosHold ⌘ to move')
+        at(await row(right(), /Trips/))
+        fireEvent.keyDown(window, { key: 'Meta', metaKey: true })
+        expect(preview()).toBe('Move “notes.txt” to TripsRelease ⌘ to copy')
+        expect((await row(right(), /Trips/)).className).toBe('row target')
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries).toHaveBeenCalledExactlyOnceWith([21], 4, true, expect.any(Function), 42)
+        expect(await screen.findByText('Moved 1 item to Trips.')).toBeTruthy()
+      } finally {
+        folders[4] = before
+      }
+    })
+
+    it('does nothing after Escape, or outside the other pane', async () => {
+      await open()
+      press(await row(left(), /notes\.txt/))
+      at(content(right()))
+      fireEvent.keyDown(window, { key: 'Escape' })
+      expect(preview()).toBeUndefined()
+      fireEvent.pointerUp(window)
+      for (const place of [content(left()), document.body, null]) {
+        press(await row(left(), /notes\.txt/))
+        at(place)
+        expect(preview()).toBe('“notes.txt”')
+        fireEvent.pointerUp(window)
+      }
+      // The release was missed, so the next press ends the drag without a drop.
+      press(await row(left(), /notes\.txt/))
+      at(content(right()))
+      fireEvent.pointerDown(document.body)
+      expect(preview()).toBeUndefined()
+      // A right click doesn't start a drag.
+      fireEvent.pointerDown(await row(left(), /notes\.txt/), { button: 2, clientX: 10, clientY: 10 })
+      at(content(right()))
+      expect(preview()).toBeUndefined()
+      expect(mock.copyEntries).not.toHaveBeenCalled()
+    })
+
+    it('explains why items can’t go there', async () => {
+      const both = { place: home, sort }
+      render(<App start={appStart({ panes: [both, both] })} />)
+      press(await row(left(), /Work/))
+      at(content(right()))
+      expect(preview()).toBe('Already in this folder')
+      at(await row(right(), /Work/))
+      expect(preview()).toBe('A folder can’t go inside itself')
+      fireEvent.pointerUp(window)
+      cleanup()
+      // Into its own contents, and onto the folder the items are already in.
+      render(<App start={appStart({ panes: [both, { place: work, sort }] })} />)
+      press(await row(left(), /Work/))
+      await row(right(), /plan\.pdf/)
+      at(content(right()))
+      expect(preview()).toBe('A folder can’t go inside itself')
+      fireEvent.pointerUp(window)
+      press(await row(right(), /plan\.pdf/))
+      at(await row(left(), /Work/))
+      expect(preview()).toBe('Already in this folder')
+      fireEvent.pointerUp(window)
+      cleanup()
+      render(<App start={appStart({ panes: [both, { place: missing, sort }] })} />)
+      press(await row(left(), /Work/))
+      await right().findByRole('alert')
+      at(content(right()))
+      expect(preview()).toBe('This folder isn’t available')
+      fireEvent.pointerUp(window)
+      expect(mock.copyEntries).not.toHaveBeenCalled()
+    })
+
+    it('follows the items when the folder is read again during a drag', async () => {
+      await open()
+      press(await row(left(), /notes\.txt/))
+      at(content(right()))
+      const before = folders[2] ?? []
+      folders[2] = [entry(70, 'new.txt'), entry(71, 'notes.txt')]
+      try {
+        fireEvent.focus(window)
+        await row(left(), /new\.txt/)
+        expect(preview()).toBe('Copy “notes.txt” to PhotosHold ⌘ to move')
+        fireEvent.pointerUp(window)
+        expect(mock.copyEntries.mock.lastCall?.[0]).toEqual([71])
+      } finally {
+        folders[2] = before
+      }
+    })
+  })
+
   it('asks about a copy that Foldr didn’t finish', async () => {
     mock.clearUnfinished.mockRejectedValueOnce({ code: 'trashFailed' }).mockResolvedValue(undefined)
     await open({ unfinished: ['/Volumes/USB'] })
@@ -688,7 +825,7 @@ describe('copying', () => {
   })
 })
 
-const appStart = () => start()
+const appStart = (more?: Partial<api.Start>) => start(more)
 
 describe('saved pairs', () => {
   it('opens both folders with one click and highlights the pair', async () => {

@@ -535,6 +535,61 @@ svg {
   color: var(--sel-ink);
 }
 
+.row.target,
+.pane .row.target:hover {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.content.target::after {
+  position: absolute;
+  inset: 2px 4px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
+  content: "";
+}
+
+.drag-preview {
+  position: fixed;
+  z-index: 50;
+  max-width: 260px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--win);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.drag-preview p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drag-preview small {
+  color: var(--muted);
+}
+
+.drag-preview.none {
+  color: var(--muted);
+}
+
+:root[data-drag="copy"] * {
+  cursor: copy;
+}
+
+:root[data-drag="move"] * {
+  cursor: grabbing;
+}
+
+:root[data-drag="none"] * {
+  cursor: default;
+}
+
 .row.hidden-item {
   opacity: 0.6;
 }
