@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compress-entries"
+description = "Enables the compress_entries command without any pre-configured scope."
+commands.allow = ["compress_entries"]
+
+[[permission]]
+identifier = "deny-compress-entries"
+description = "Denies the compress_entries command without any pre-configured scope."
+commands.deny = ["compress_entries"]

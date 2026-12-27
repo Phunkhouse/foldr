@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CopyAnswer, CopyEvent } from '../api'
+import type { CopyAnswer, CopyEvent, Job } from '../api'
 import { useTexts } from '../i18n'
 
 /** Quick copies finish before this, so nothing flashes on the screen. */
@@ -9,13 +9,13 @@ type Props = {
   /** The latest news. Null before the first one and after an answer. */
   event: CopyEvent | null
   folder: string
-  moving: boolean
+  job: Job
   onAnswer: (answer: CopyAnswer) => void
   onCancel: () => void
 }
 
-/** Shows progress while copying or moving, and asks what to do if names are taken. */
-export function CopyBar({ event, folder, moving, onAnswer, onCancel }: Props) {
+/** Shows progress while copying, moving or archiving, and asks what to do if names are taken. */
+export function CopyBar({ event, folder, job, onAnswer, onCancel }: Props) {
   const t = useTexts()
   const first = useRef<HTMLButtonElement>(null)
   const [slow, setSlow] = useState(false)
@@ -64,11 +64,7 @@ export function CopyBar({ event, folder, moving, onAnswer, onCancel }: Props) {
   }
   if (!slow) return null
   const percent = event?.total ? Math.floor((event.done / event.total) * 100) : 0
-  const text = event
-    ? t.working(event.name, event.item, event.items, event.step)
-    : moving
-      ? t.preparingMove
-      : t.preparingCopy
+  const text = event ? t.working(event.name, event.item, event.items, event.step) : t.preparing[job]
   return (
     <div className="notice copy">
       <p title={event?.name}>{text}</p>

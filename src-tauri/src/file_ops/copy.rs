@@ -27,7 +27,7 @@ use std::{
     time::Duration,
 };
 
-const CHUNK: usize = 1 << 20;
+pub(super) const CHUNK: usize = 1 << 20;
 const LOCKED: u32 = libc::UF_IMMUTABLE | libc::UF_APPEND;
 /// Flags that belong to the item. The disk manages others, such as the one for compressed files.
 const FLAGS: u32 = LOCKED | libc::UF_HIDDEN | libc::UF_NODUMP | libc::UF_OPAQUE;
@@ -36,6 +36,8 @@ const FLAGS: u32 = LOCKED | libc::UF_HIDDEN | libc::UF_NODUMP | libc::UF_OPAQUE;
 #[serde(rename_all = "camelCase")]
 pub enum Step {
     Copying,
+    Compressing,
+    Extracting,
     Checking,
     /// Everything is checked. The copy is about to get its final name.
     Publishing,
@@ -113,13 +115,13 @@ pub(super) enum Kind {
 
 pub(super) struct Item {
     /// Path inside the copied item. It's empty for the item itself.
-    path: PathBuf,
+    pub(super) path: PathBuf,
     pub(super) kind: Kind,
     pub(super) meta: Metadata,
 }
 
 impl Item {
-    fn size(&self) -> u64 {
+    pub(super) fn size(&self) -> u64 {
         if self.kind == Kind::File {
             self.meta.len()
         } else {
@@ -131,7 +133,7 @@ impl Item {
         (self.meta.mtime(), self.meta.mtime_nsec())
     }
 
-    fn is_top(&self) -> bool {
+    pub(super) fn is_top(&self) -> bool {
         self.path.as_os_str().is_empty()
     }
 
@@ -145,7 +147,7 @@ impl Item {
 }
 
 /// An item that was there a moment ago is gone or was replaced with a link.
-fn reading(e: io::Error) -> AppError {
+pub(super) fn reading(e: io::Error) -> AppError {
     match e.raw_os_error() {
         Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP) => AppError::Changed,
         _ => e.into(),
@@ -153,7 +155,7 @@ fn reading(e: io::Error) -> AppError {
 }
 
 /// Only this copy uses the hidden folder, so a name can be taken only by another copied item.
-fn writing(e: io::Error) -> AppError {
+pub(super) fn writing(e: io::Error) -> AppError {
     match AppError::from_change(e) {
         AppError::NameTaken => AppError::NamesClash,
         other => other,
@@ -208,7 +210,7 @@ pub(super) fn list(top: &Path, apple_format: bool, control: &Control) -> Result<
     Ok(items)
 }
 
-fn open(path: &Path) -> io::Result<File> {
+pub(super) fn open(path: &Path) -> io::Result<File> {
     // If the file was replaced with a link or a pipe, don't follow it or wait for it.
     OpenOptions::new()
         .read(true)
@@ -217,17 +219,30 @@ fn open(path: &Path) -> io::Result<File> {
 }
 
 /// Read until the buffer is full or the file ends.
-fn fill(file: &mut File, buffer: &mut [u8]) -> Result<usize> {
+pub(super) fn fill(file: &mut impl Read, buffer: &mut [u8]) -> io::Result<usize> {
     let mut length = 0;
     while length < buffer.len() {
         match file.read(&mut buffer[length..]) {
             Ok(0) => break,
             Ok(n) => length += n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-            Err(e) => return Err(reading(e)),
+            Err(e) => return Err(e),
         }
     }
     Ok(length)
+}
+
+/// Open a listed file, if it hasn't changed since then.
+pub(super) fn open_unchanged(item: &Item, top: &Path) -> Result<(File, Metadata)> {
+    let file = open(&item.at(top)).map_err(reading)?;
+    let now = file.metadata().map_err(reading)?;
+    if !now.is_file()
+        || now.len() != item.size()
+        || (now.mtime(), now.mtime_nsec()) != item.modified()
+    {
+        return Err(AppError::Changed);
+    }
+    Ok((file, now))
 }
 
 struct Job<'a> {
@@ -249,14 +264,7 @@ impl Job<'_> {
     /// Returns true if the copy shares its data with the original.
     fn copy_file(&self, item: &Item, done: &mut u64) -> Result<bool> {
         let to = item.at(self.to);
-        let mut from = open(&item.at(self.from)).map_err(reading)?;
-        let now = from.metadata().map_err(reading)?;
-        if !now.is_file()
-            || now.len() != item.size()
-            || (now.mtime(), now.mtime_nsec()) != item.modified()
-        {
-            return Err(AppError::Changed);
-        }
+        let (mut from, now) = open_unchanged(item, self.from)?;
         if self.clones && clone_file(&from, &to).is_ok() {
             // A clone is locked if the original is. `finish` locks it again.
             if now.st_flags() & LOCKED != 0 {
@@ -273,7 +281,7 @@ impl Job<'_> {
         let mut length = 0;
         loop {
             self.control.check()?;
-            let n = fill(&mut from, &mut buffer)?;
+            let n = fill(&mut from, &mut buffer).map_err(reading)?;
             if n == 0 {
                 break;
             }
@@ -330,8 +338,8 @@ impl Job<'_> {
             skip_cache(&copy);
             loop {
                 self.control.check()?;
-                let n = fill(&mut from, &mut a)?;
-                if n != fill(&mut copy, &mut b)? || a[..n] != b[..n] {
+                let n = fill(&mut from, &mut a).map_err(reading)?;
+                if n != fill(&mut copy, &mut b).map_err(reading)? || a[..n] != b[..n] {
                     return Err(AppError::CopyDiffers);
                 }
                 if n == 0 {
@@ -515,6 +523,49 @@ fn discard(hidden: &Path, identity: Identity) -> bool {
     fs::remove_dir_all(hidden).is_ok()
 }
 
+/// Do some work in a new hidden folder inside `folder`. If the work fails, the hidden folder and
+/// everything in it is removed. Otherwise the work must leave it empty. Returns its name if it's still there.
+pub(super) fn in_hidden_folder<T>(
+    folder: &Path,
+    control: &Control,
+    work: impl FnOnce(&Path) -> Result<T>,
+) -> std::result::Result<(T, Option<String>), Stopped> {
+    let folder_identity = Identity::of(&fs::metadata(folder).map_err(AppError::from)?);
+    let name = hidden_name(&hidden_prefix(control.id));
+    let hidden = folder.join(&name);
+    DirBuilder::new()
+        .mode(0o700)
+        .create(&hidden)
+        .map_err(|e| explain(folder, AppError::from_change(e)))?;
+    let identity = fs::symlink_metadata(&hidden).map(|m| Identity::of(&m));
+    match work(&hidden) {
+        Ok(done) => {
+            let left = fs::remove_dir(&hidden).is_err().then_some(name);
+            Ok((done, left))
+        }
+        Err(error) => {
+            // If the disk is gone, the hidden folder may still be on it.
+            let connected = folder_identity.check(folder).is_ok();
+            let clean = connected && identity.is_ok_and(|id| discard(&hidden, id));
+            Err(Stopped {
+                error: if connected {
+                    error
+                } else {
+                    explain(folder, AppError::NotFound)
+                },
+                leftover: (!clean).then_some(name),
+            })
+        }
+    }
+}
+
+/// Make the disk store everything in the hidden folder, before anything in it gets its final name.
+pub(super) fn store_all(hidden: &Path) -> Result<()> {
+    File::open(hidden)
+        .and_then(|f| f.sync_all())
+        .map_err(writing)
+}
+
 /// Check that the folder's disk can take a copy without a risk of replacing something.
 pub fn can_copy_to(folder: &Path) -> Result<Volume> {
     let disk = volume(folder)?;
@@ -624,8 +675,7 @@ pub(super) fn make(
     if moving {
         can_remove(from, &items)?;
     }
-    let folder_identity = Identity::of(&fs::metadata(folder).map_err(AppError::from)?);
-    let same_disk = folder_identity.dev == identity.dev;
+    let same_disk = fs::metadata(folder).map_err(AppError::from)?.dev() == identity.dev;
     // Files with empty parts and compressed files use less space than their size.
     let needed: u64 = items
         .iter()
@@ -636,24 +686,17 @@ pub(super) fn make(
         return Err(AppError::DiskFull.into());
     }
 
-    let hidden_name = hidden_name(&hidden_prefix(control.id));
-    let hidden = folder.join(&hidden_name);
-    DirBuilder::new()
-        .mode(0o700)
-        .create(&hidden)
-        .map_err(|e| explain(folder, AppError::from_change(e)))?;
-    let hidden_identity = fs::symlink_metadata(&hidden).map(|m| Identity::of(&m));
-    let made = hidden.join("item");
-    let job = Job {
-        from,
-        to: &made,
-        items: &items,
-        total: items.iter().map(Item::size).sum(),
-        clones,
-        control,
-    };
     let mut lost = BTreeSet::new();
-    let result = (|| -> Result<()> {
+    let mut work = |hidden: &Path| -> Result<()> {
+        let made = hidden.join("item");
+        let job = Job {
+            from,
+            to: &made,
+            items: &items,
+            total: items.iter().map(Item::size).sum(),
+            clones,
+            control,
+        };
         job.report(Step::Copying, 0);
         let unchecked = job.copy_contents()?;
         job.check_contents(&unchecked)?;
@@ -670,35 +713,26 @@ pub(super) fn make(
             return Err(AppError::Changed);
         }
         identity.check(from)?;
-        // Make the disk store everything before the copy gets its name.
-        File::open(&hidden)
-            .and_then(|f| f.sync_all())
-            .map_err(writing)?;
+        store_all(hidden)?;
         job.report(Step::Publishing, job.total);
         control.check()?;
         rename_without_replacing(&made, target).map_err(AppError::from_change)
-    })();
-
-    if let Err(error) = result {
-        // If the disk is gone, the hidden folder may still be on it.
-        let connected = folder_identity.check(folder).is_ok();
-        let clean = connected && hidden_identity.is_ok_and(|id| discard(&hidden, id));
-        return Err(Stopped {
-            error: if connected {
-                gone(from, error)
-            } else {
-                explain(folder, AppError::NotFound)
-            },
-            leftover: (!clean).then_some(hidden_name),
-        });
-    }
+    };
+    let ((), leftover) = in_hidden_folder(folder, control, |hidden| {
+        work(hidden).map_err(|e| gone(from, e))
+    })?;
     if let Some(top) = items.first() {
+        let job = Job {
+            from,
+            to: target,
+            items: &items,
+            total: 0,
+            clones,
+            control,
+        };
         job.finish(top, target, &mut lost);
     }
-    let copied = Copied {
-        lost,
-        leftover: fs::remove_dir(&hidden).is_err().then_some(hidden_name),
-    };
+    let copied = Copied { lost, leftover };
     Ok(Made {
         copied,
         place,

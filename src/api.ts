@@ -91,6 +91,9 @@ const CODES = [
   'detailsLost',
   'namesClash',
   'copyDiffers',
+  'archiveDamaged',
+  'archiveUnsupported',
+  'archiveUnsafe',
   'nothingToPaste',
   'clipboardFailed',
   'ejectFailed',
@@ -144,6 +147,8 @@ export const createFolder = (place: number, name: string) => invoke<void>('creat
 export const trashEntries = (entries: number[]) =>
   invoke<{ entry: number; error: AppError }[]>('trash_entries', { entries })
 
+/** Everything that shows progress and can be canceled. Only one runs at a time. */
+export type Job = 'copy' | 'move' | 'duplicate' | 'compress' | 'extract'
 export type CopyAnswer = 'skip' | 'keepBoth'
 export type CopyEvent =
   | {
@@ -151,7 +156,7 @@ export type CopyEvent =
       name: string
       item: number
       items: number
-      step: 'copying' | 'checking' | 'publishing' | 'removing'
+      step: 'copying' | 'compressing' | 'extracting' | 'checking' | 'publishing' | 'removing'
       done: number
       total: number
     }
@@ -190,6 +195,19 @@ export function pasteEntries(place: number, moving: boolean, onNews: (event: Cop
   onEvent.onmessage = onNews
   return invoke<CopyReport>('paste_entries', { place, moving, onEvent })
 }
+const jobBeside = (command: string, args: Record<string, unknown>, onNews: (event: CopyEvent) => void) => {
+  const onEvent = new Channel<CopyEvent>()
+  onEvent.onmessage = onNews
+  return invoke<CopyReport>(command, { ...args, onEvent })
+}
+/** These add the new items beside the old ones, under free names. */
+export const duplicateEntries = (entries: number[], onNews: (event: CopyEvent) => void) =>
+  jobBeside('duplicate_entries', { entries }, onNews)
+/** The name is for an archive of several items. One item gives its own name to the archive. */
+export const compressEntries = (entries: number[], name: string, onNews: (event: CopyEvent) => void) =>
+  jobBeside('compress_entries', { entries, name }, onNews)
+export const extractEntry = (entry: number, onNews: (event: CopyEvent) => void) =>
+  jobBeside('extract_entry', { entry }, onNews)
 export const copyToClipboard = (entries: number[]) => invoke<void>('copy_to_clipboard', { entries })
 /** The shortcut shown beside a menu item. */
 export type MenuKey =
@@ -199,6 +217,7 @@ export type MenuKey =
   | 'trash'
   | 'info'
   | 'rename'
+  | 'duplicate'
   | 'copy'
   | 'paste'
   | 'newFolder'

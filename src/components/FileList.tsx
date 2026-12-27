@@ -34,6 +34,7 @@ type Props = {
   onMove: () => void
   onPasteMove: () => void
   onInfo: () => void
+  onDuplicate: () => void
   /** The pointer was pressed on a row, which can start a drag. */
   onPress: (e: PointerEvent, entry: Entry) => void
   /** The folder where dragged items would go. */
@@ -57,6 +58,7 @@ export function FileList({
   onMove,
   onPasteMove,
   onInfo,
+  onDuplicate,
   onPress,
   target,
   onParent,
@@ -170,6 +172,8 @@ export function FileList({
       if (!e.repeat) onMove()
     } else if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'i') {
       if (!e.repeat) onInfo()
+    } else if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
+      if (!e.repeat) onDuplicate()
     } else if (key === '⌘a' || (key === '⌘A' && !e.shiftKey)) {
       // Caps Lock can make this a capital A.
       const all = new Set(rows.map((r) => r.id))

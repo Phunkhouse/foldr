@@ -56,14 +56,21 @@ export const cs: Dict = {
   working: (name, item, total, step) => {
     const verb = {
       copying: 'Kopírování',
+      compressing: 'Vytváření',
+      extracting: 'Rozbalování',
       checking: 'Kontrola',
       publishing: 'Kontrola',
       removing: 'Odstraňování originálu',
     }
     return `${verb[step]}: „${name}“${total > 1 ? ` (${count(item)} z ${count(total)})` : ''}`
   },
-  preparingMove: 'Příprava přesunu…',
-  preparingCopy: 'Příprava kopírování…',
+  preparing: {
+    copy: 'Příprava kopírování…',
+    move: 'Příprava přesunu…',
+    duplicate: 'Příprava duplikování…',
+    compress: 'Příprava komprimace…',
+    extract: 'Příprava rozbalení…',
+  },
   cancel: 'Zrušit',
   skip: 'Přeskočit',
   keepBoth: 'Ponechat obě',
@@ -72,20 +79,43 @@ export const cs: Dict = {
   namesTakenIn: (taken, total, name, folder) =>
     `Ve složce ${folder} už se používá ${count(taken)} z ${count(total)} názvů, například „${name}“.`,
   nothingReplaced: 'Nic se nepřepíše.',
-  copyReport: {
-    done: (n, folder) => `Zkopírováno do složky ${folder}: ${items(n)}.`,
-    stopped: (n, total) => `Kopírování bylo zrušeno. Zkopírováno: ${count(n)} z ${count(total)}.`,
-    problem: (name, reason) => `Problém při kopírování položky „${name}“. ${reason}`,
-    problems: (failed, total, name, reason) =>
-      `Problém při kopírování ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+  reports: {
+    copy: {
+      done: (n, folder) => `Zkopírováno do složky ${folder}: ${items(n)}.`,
+      stopped: (n, total) => `Kopírování bylo zrušeno. Zkopírováno: ${count(n)} z ${count(total)}.`,
+      problem: (name, reason) => `Problém při kopírování položky „${name}“. ${reason}`,
+      problems: (failed, total, name, reason) =>
+        `Problém při kopírování ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+    },
+    move: {
+      done: (n, folder) => `Přesunuto do složky ${folder}: ${items(n)}.`,
+      stopped: (n, total) => `Přesun byl zrušen. Přesunuto: ${count(n)} z ${count(total)}.`,
+      problem: (name, reason) => `Problém při přesunu položky „${name}“. ${reason}`,
+      problems: (failed, total, name, reason) =>
+        `Problém při přesunu ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+    },
+    duplicate: {
+      done: (n, _, name) => (n === 1 ? `Vytvořeno: „${name}“.` : `Duplikováno: ${items(n)}.`),
+      stopped: (n, total) => `Duplikování bylo zrušeno. Duplikováno: ${count(n)} z ${count(total)}.`,
+      problem: (name, reason) => `Problém při duplikování položky „${name}“. ${reason}`,
+      problems: (failed, total, name, reason) =>
+        `Problém při duplikování ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
+    },
+    compress: {
+      done: (_, __, name) => `Vytvořeno: „${name}“.`,
+      stopped: () => 'Komprimace byla zrušena. Archiv se nevytvořil.',
+      problem: (name, reason) => `Problém při vytváření archivu „${name}“. ${reason}`,
+      problems: (_, __, name, reason) => `Problém při vytváření archivu „${name}“. ${reason}`,
+    },
+    extract: {
+      done: (_, __, name) => `Rozbaleno: „${name}“.`,
+      stopped: () => 'Rozbalování bylo zrušeno. Nic se nerozbalilo.',
+      problem: (name, reason) => `Problém při rozbalování archivu „${name}“. ${reason}`,
+      problems: (_, __, name, reason) => `Problém při rozbalování archivu „${name}“. ${reason}`,
+    },
   },
-  moveReport: {
-    done: (n, folder) => `Přesunuto do složky ${folder}: ${items(n)}.`,
-    stopped: (n, total) => `Přesun byl zrušen. Přesunuto: ${count(n)} z ${count(total)}.`,
-    problem: (name, reason) => `Problém při přesunu položky „${name}“. ${reason}`,
-    problems: (failed, total, name, reason) =>
-      `Problém při přesunu ${count(failed)} z ${count(total)} položek, například „${name}“. ${reason}`,
-  },
+  archiveDetailsLost:
+    'Archivy zip nedokážou uchovat některé podrobnosti, například štítky. U původních položek zůstaly.',
   originalKept: (n, name, folder, reason) =>
     `Do složky ${folder} se zkopírovalo: ${n === 1 ? `„${name}“` : `${items(n)}, například „${name}“`}. Originál ale zůstal na svém místě. ${reason}`,
   partlyRemoved: 'Část obsahu originálu se už odstranila. Všechno je v kopii.',
@@ -151,6 +181,11 @@ export const cs: Dict = {
   addToFavorites: 'Přidat do oblíbených',
   removeFromFavorites: 'Odebrat z oblíbených',
   rename: 'Přejmenovat',
+  compress: (name) => `Komprimovat „${name}“`,
+  compressAll: (n) => `Komprimovat ${items(n)}`,
+  archiveName: 'Archiv',
+  extract: 'Rozbalit',
+  duplicate: 'Duplikovat',
   copy: 'Kopírovat',
   paste: 'Vložit',
   pasteInto: (folder) => `Vložit do složky „${folder}“`,
@@ -208,7 +243,7 @@ export const cs: Dict = {
     trashFailed: 'macOS nemohl použít koš. Foldr nic nesmazal.',
     whereUnknown: 'V této složce už není, ale macOS nesdělil, kde je. Zkontrolujte koš.',
     cancelled: 'Akce byla zrušena.',
-    busy: 'Foldr ještě kopíruje nebo přesouvá jiné položky. Počkejte, až skončí.',
+    busy: 'Foldr ještě pracuje s jinými položkami. Počkejte, až skončí.',
     diskFull: 'Na disku není dost místa.',
     intoItself: 'Složku nelze zkopírovat ani přesunout do ní samotné.',
     specialItem: 'Je to nebo obsahuje něco, co nelze zkopírovat, například rouru nebo soket.',
@@ -222,6 +257,11 @@ export const cs: Dict = {
       'Druhý disk nedokáže uchovat štítky, data nebo jiné podrobnosti. Položku místo toho zkopírujte.',
     namesClash: 'Obsahuje názvy, které tento disk považuje za stejné, například „a“ a „A“.',
     copyDiffers: 'Kopie neodpovídala originálu, a proto ji Foldr odstranil. Zkuste to znovu.',
+    archiveDamaged: 'Není to úplný archiv zip, nebo je poškozený. Nic se nerozbalilo.',
+    archiveUnsupported:
+      'Foldr nedokáže rozbalit archivy s heslem nebo ve zvláštním formátu. Otevřete ho v jiné aplikaci.',
+    archiveUnsafe:
+      'Archiv se pokouší uložit soubory mimo svou složku, což může být nebezpečné. Nic se nerozbalilo.',
     internal: 'Došlo k neočekávané chybě. Zkuste to znovu.',
   },
   notices: {

@@ -54,6 +54,12 @@ pub enum AppError {
     NamesClash,
     /// The copy isn't the same as the original.
     CopyDiffers,
+    /// The archive can't be read, or its contents don't match its checksums.
+    ArchiveDamaged,
+    /// The archive has a password or uses a format Foldr can't read.
+    ArchiveUnsupported,
+    /// The archive has a path that leads outside the folder it's extracted to.
+    ArchiveUnsafe,
     /// The clipboard has no files or folders.
     NothingToPaste,
     /// macOS didn't accept the items for the clipboard, or didn't answer.

@@ -32,6 +32,10 @@ type Props = {
   onMove: (entries: Entry[], next: string | null, into: Into) => void
   onClipboard: (entries: Entry[]) => void
   onPaste: (moving: boolean) => void
+  /** These add new items to the open folder. */
+  onDuplicate: (entries: Entry[]) => void
+  onCompress: (entries: Entry[]) => void
+  onExtract: (archive: Entry) => void
   /** The folder in the other pane. Null if it isn't available. */
   copyTo: string | null
   other: Pane
@@ -82,6 +86,9 @@ export function PaneView({
   onMove,
   onClipboard,
   onPaste,
+  onDuplicate,
+  onCompress,
+  onExtract,
   copyTo,
   other,
   shortcuts,
@@ -165,7 +172,7 @@ export function PaneView({
     () => paste(false),
   )
   // The list can be read again while a menu is open, which gives the items new IDs.
-  const now = useRef({
+  const latest = {
     chosen,
     copy,
     move,
@@ -176,8 +183,12 @@ export function PaneView({
     onShow,
     onPasteInto,
     onFavorite,
-  })
-  now.current = { chosen, copy, move, trash, paste, onOpenAll, onOpenTab, onShow, onPasteInto, onFavorite }
+    onDuplicate,
+    onCompress,
+    onExtract,
+  }
+  const now = useRef(latest)
+  now.current = latest
   /** The folder with this name in the open folder, or without a name, the open folder. */
   const favorite = (entry: Entry | null, run: (add: boolean) => void) => {
     const { crumbs } = pane.place
@@ -236,6 +247,13 @@ export function PaneView({
           key: 'rename',
           run: one((entry) => dispatch({ type: 'rename', id: entry.id })),
         },
+        only?.kind === 'file' && only.name.toLowerCase().endsWith('.zip')
+          ? { text: t.extract, run: one((entry) => now.current.onExtract(entry)) }
+          : {
+              text: only ? t.compress(short(only.name)) : t.compressAll(items.length),
+              run: () => now.current.onCompress(now.current.chosen),
+            },
+        { text: t.duplicate, key: 'duplicate', run: () => now.current.onDuplicate(now.current.chosen) },
         { text: t.copy, key: 'copy', run: () => onClipboard(now.current.chosen) },
         folder
           ? {
@@ -374,6 +392,7 @@ export function PaneView({
           target={target?.entry?.id ?? null}
           onPasteMove={() => paste(true)}
           onInfo={showInfo}
+          onDuplicate={() => chosen.length > 0 && onDuplicate(chosen)}
           onParent={goUp}
           onSwitch={onSwitch}
         />

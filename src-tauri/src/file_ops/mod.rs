@@ -1,6 +1,9 @@
 //! The only code that may change the user's files. Nothing here replaces an existing item.
 #![allow(clippy::disallowed_methods)]
 
+pub mod archive;
+#[cfg(test)]
+mod archive_tests;
 pub mod copy;
 #[cfg(test)]
 mod copy_tests;
@@ -21,6 +24,9 @@ use crate::{
 };
 use std::{fs, path::Path};
 
+/// The longest file name on macOS disks.
+pub const LONGEST_NAME: usize = 255;
+
 /// macOS checks the length and any extra limits of the disk.
 fn check_name(name: &str) -> Result<()> {
     if name.trim().is_empty() {
@@ -30,6 +36,27 @@ fn check_name(name: &str) -> Result<()> {
         return Err(AppError::NameInvalid);
     }
     Ok(())
+}
+
+/// A free name such as `notes 2.txt`. Whatever uses it must still check at the last moment that it's free.
+/// `whole` means the name has no extension, even if it has a dot.
+pub fn free_name(name: &str, whole: bool, folder: &Path) -> String {
+    let dot = name.rfind('.').filter(|at| *at > 0 && !whole);
+    let (stem, extension) = name.split_at(dot.unwrap_or(name.len()));
+    let mut number = 2;
+    loop {
+        let end = format!(" {number}{extension}");
+        let mut stem = stem;
+        while stem.len() + end.len() > LONGEST_NAME && !stem.is_empty() {
+            let last = stem.chars().next_back().map_or(0, char::len_utf8);
+            stem = &stem[..stem.len() - last];
+        }
+        let free = format!("{stem}{end}");
+        if fs::symlink_metadata(folder.join(&free)).is_err() {
+            return free;
+        }
+        number += 1;
+    }
 }
 
 pub fn create_folder(parent: &Path, name: &str) -> Result<()> {

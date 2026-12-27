@@ -218,7 +218,11 @@ Every favorite can be removed, also the standard ones, and added again. This cho
 - Actions that can't be used now are dimmed. Menus use the same validated commands as shortcuts and dragging.
 - Get info shows the kind, size, location and modified date. A folder shows how many items it has instead of a size. ⌘I does the same for the selected item, or the open folder.
 - Open with lists the apps macOS suggests, with the default one first, and can open any other app.
-- **Not built yet:** duplicate, compress and extract. Quick Look stays out (D-09).
+- **Duplicate** (⌘D) copies the selected items beside themselves under the next free names, such as `notes 2.txt`.
+- **Compress** makes one zip archive beside the items: `name.zip` for one item, `Archive.zip` for several. Foldr reads the whole archive again before giving it its name, and says so if tags or resource forks can't be kept.
+- **Extract** replaces Compress for one `.zip` file. One item keeps its own name; several go into a new folder named after the archive. Foldr refuses damaged archives, passwords, other formats, and paths that lead outside the folder. Links are kept as links, and nothing is written through them. Items from a downloaded archive keep the macOS download mark.
+- All three can be canceled, never replace anything, and leave the originals unchanged. Like copying, they don't work on exFAT and FAT disks.
+- Quick Look stays out (D-09).
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 
