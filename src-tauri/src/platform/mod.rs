@@ -11,7 +11,7 @@ pub use apps::{apps_for, choose_app, open_in_app, share, type_name};
 pub use macos::{
     clipboard_files, clipboard_has_files, copy_files, copy_text, display_name, eject, free_space,
     is_ejectable, is_hidden, is_package, mounted_volumes, open_access_settings, open_file,
-    show_in_finder,
+    show_alert, show_in_finder,
 };
 #[cfg(target_os = "macos")]
 pub use menu::{show_menu, Chosen, MenuItem};

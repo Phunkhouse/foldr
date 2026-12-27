@@ -1,12 +1,12 @@
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject, ClassType};
 use objc2_app_kit::{
-    NSPasteboard, NSPasteboardTypeString, NSPasteboardURLReadingFileURLsOnlyKey,
-    NSPasteboardWriting, NSWorkspace,
+    NSAlert, NSApplication, NSPasteboard, NSPasteboardTypeString,
+    NSPasteboardURLReadingFileURLsOnlyKey, NSPasteboardWriting, NSWorkspace,
 };
 use objc2_foundation::{
-    NSArray, NSDictionary, NSError, NSFileManager, NSFileManagerUnmountOptions, NSNumber, NSString,
-    NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey,
+    MainThreadMarker, NSArray, NSDictionary, NSError, NSFileManager, NSFileManagerUnmountOptions,
+    NSNumber, NSString, NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey,
     NSURLVolumeAvailableCapacityKey, NSURLVolumeIsEjectableKey, NSURLVolumeIsInternalKey,
     NSURLVolumeIsRemovableKey, NSURL,
 };
@@ -61,6 +61,19 @@ pub fn open_access_settings() -> bool {
         "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
     );
     NSURL::URLWithString(&address).is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
+}
+
+/// Show a message without Foldr's window, and wait until the user closes it. Call this on the main thread.
+pub fn show_alert(title: &str, text: &str) {
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    // The message could otherwise stay behind other windows.
+    NSApplication::sharedApplication(main).activate();
+    let alert = NSAlert::new(main);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(text));
+    alert.runModal();
 }
 
 /// Select items in Finder. Call this on the main thread.

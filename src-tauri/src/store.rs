@@ -4,7 +4,7 @@
 use crate::error::{AppError, Result};
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
-    fs::{self, File},
+    fs::{self, File, TryLockError},
     io::{self, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -13,6 +13,34 @@ use std::{
 pub trait Versioned: Serialize + DeserializeOwned + Default + Clone {
     const VERSION: u32;
     const FILE: &'static str;
+}
+
+/// Holds a settings folder for one open copy of Foldr.
+pub struct FolderLock {
+    _file: Option<File>,
+}
+
+const LOCK_FILE: &str = "foldr.lock";
+
+/// Take the settings folder before reading or saving anything in it. Two open copies would overwrite each
+/// other's settings. Returns nothing if another copy has it. macOS frees it when that copy closes, even
+/// after a crash.
+pub fn lock_folder(folder: &Path) -> Option<FolderLock> {
+    let open = || {
+        fs::create_dir_all(folder)?;
+        File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(folder.join(LOCK_FILE))
+    };
+    let locked = open().map(|file| (file.try_lock(), file));
+    match locked {
+        Ok((Ok(()), file)) => Some(FolderLock { _file: Some(file) }),
+        Ok((Err(TryLockError::WouldBlock), _)) => None,
+        // For example, on a full disk. Foldr must still open, even if it can't save its settings.
+        Ok((Err(TryLockError::Error(_)), _)) | Err(_) => Some(FolderLock { _file: None }),
+    }
 }
 
 /// Something to tell the user after loading settings.
@@ -63,6 +91,14 @@ fn read<T: Versioned>(path: &Path) -> Read<T> {
 
 fn sync_folder(path: &Path) -> io::Result<()> {
     File::open(path.parent().unwrap_or(Path::new("/")))?.sync_all()
+}
+
+/// Read one saved file without changing anything. Anything that can't be used gives the default.
+pub fn peek<T: Versioned>(folder: &Path) -> T {
+    match read(&folder.join(T::FILE)) {
+        Read::Good(value) => value,
+        Read::Missing | Read::Damaged | Read::Locked => T::default(),
+    }
 }
 
 impl<T: Versioned> Store<T> {
@@ -184,6 +220,10 @@ fn has_copy(path: &Path, bytes: &[u8]) -> bool {
 mod tests {
     use super::*;
     use serde::Deserialize;
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
 
     #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
     struct Data {
@@ -201,6 +241,61 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap());
         names.filter(|n| n.starts_with("data.damaged-")).count()
+    }
+
+    /// Starts this test again as a separate process, which holds the folder until it's stopped by force.
+    #[test]
+    fn only_one_process_has_the_folder() {
+        const FOLDER: &str = "FOLDR_TEST_LOCK";
+        if let Some(folder) = std::env::var_os(FOLDER) {
+            let folder = PathBuf::from(folder);
+            let _lock = lock_folder(&folder).unwrap();
+            File::create(folder.join("ready")).unwrap();
+            thread::sleep(Duration::from_secs(60));
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        // The first launch has no folder yet.
+        let folder = dir.path().join("new/folder");
+        let mut other = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "store::tests::only_one_process_has_the_folder"])
+            .env(FOLDER, &folder)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        while !folder.join("ready").exists() && start.elapsed() < Duration::from_secs(20) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let refused = lock_folder(&folder).is_none();
+        let elsewhere = lock_folder(dir.path()).is_some();
+        other.kill().unwrap();
+        other.wait().unwrap();
+        assert!(folder.join("ready").exists() && refused && elsewhere);
+        // Nothing has to be cleaned up after a crash.
+        let lock = lock_folder(&folder);
+        assert!(lock.is_some() && lock_folder(&folder).is_none());
+        drop(lock);
+        assert!(lock_folder(&folder).is_some());
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_locked_does_not_stop_foldr() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        fs::write(&file, "").unwrap();
+        assert!(lock_folder(&file).is_some());
+    }
+
+    #[test]
+    fn peeking_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(peek::<Data>(dir.path()), data(""));
+        fs::write(dir.path().join("data.json"), "{ cut off").unwrap();
+        assert_eq!(peek::<Data>(dir.path()), data(""));
+        assert_eq!(damaged_copies(dir.path()), 0);
+        Store::<Data>::load(dir.path()).0.save(data("one")).unwrap();
+        assert_eq!(peek::<Data>(dir.path()), data("one"));
     }
 
     #[test]

@@ -3,7 +3,7 @@ use crate::{
     access::{Access, AccessChoice},
     browse::{saved_path, Spot},
     error::{AppError, Result},
-    store::{Notice, Store, Versioned},
+    store::{peek, Notice, Store, Versioned},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -190,6 +190,11 @@ pub fn clean_split(split: f64) -> f64 {
     } else {
         50.0
     }
+}
+
+/// The chosen language, for a copy of Foldr that must not use these settings.
+pub fn saved_language(folder: &Path) -> Language {
+    peek::<Settings>(folder).prefs.language
 }
 
 impl Library {

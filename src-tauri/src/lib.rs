@@ -13,8 +13,12 @@ mod watch;
 mod window;
 
 use commands::{Foldr, Shared};
-use library::WindowBox;
-use std::sync::Arc;
+use library::{saved_language, Language, WindowBox};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use store::{lock_folder, FolderLock};
 use tauri::{
     App, Builder, Context, Manager, RunEvent, Runtime, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -101,6 +105,27 @@ fn remember_window(main: &WebviewWindow, foldr: &Foldr) {
     }
 }
 
+/// Load the settings, unless another open copy of Foldr uses them. Loading can already write, and that
+/// copy's running job would look like a leftover, so the lock comes first.
+fn open_foldr(home: PathBuf, data: &Path) -> Option<(FolderLock, Foldr)> {
+    let lock = lock_folder(data)?;
+    Some((lock, Foldr::new(home, data)))
+}
+
+/// For a second open copy. It has no window, so it can't use the UI's texts.
+fn already_open(language: Language) -> [&'static str; 2] {
+    match language {
+        Language::En => [
+            "Foldr is already open",
+            "Use the copy that’s open, or quit it first. Two open copies would overwrite each other’s settings.",
+        ],
+        Language::Cs => [
+            "Foldr už je otevřený",
+            "Použijte kopii, která už je otevřená, nebo ji nejdřív ukončete. Dvě otevřené kopie by si navzájem přepisovaly nastavení.",
+        ],
+    }
+}
+
 /// The settings, permissions and UI built into the app.
 fn context<R: Runtime>() -> Context<R> {
     tauri::generate_context!()
@@ -159,11 +184,18 @@ pub fn run() {
     let app = with_commands(Builder::default())
         .setup(|app| {
             // Development and tests can use a separate settings folder.
-            let data = match std::env::var_os("FOLDR_DATA_DIR") {
+            let data: PathBuf = match std::env::var_os("FOLDR_DATA_DIR") {
                 Some(folder) => folder.into(),
                 None => app.path().app_data_dir()?,
             };
-            let foldr: Shared = Arc::new(Foldr::new(app.path().home_dir()?, &data));
+            let Some((lock, foldr)) = open_foldr(app.path().home_dir()?, &data) else {
+                let [title, text] = already_open(saved_language(&data));
+                platform::show_alert(title, text);
+                // Nothing has started yet, so there is nothing to save or stop.
+                std::process::exit(0);
+            };
+            app.manage(lock);
+            let foldr: Shared = Arc::new(foldr);
             app.manage(foldr.clone());
             open_window(app, &foldr)?;
             Ok(())
@@ -181,8 +213,40 @@ pub fn run() {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use std::fs;
+
+    #[test]
+    fn a_second_copy_changes_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join("settings");
+        let open = || open_foldr(home.path().to_path_buf(), &data);
+        let first = open().unwrap();
+        fs::write(
+            data.join("settings.json"),
+            r#"{ "version": 1, "prefs": { "language": "cs" } }"#,
+        )
+        .unwrap();
+        // Loading this one would keep a copy of it.
+        fs::write(data.join("session.json"), "{ cut off").unwrap();
+        let files = || {
+            let entries = fs::read_dir(&data).unwrap().map(|e| e.unwrap().path());
+            let mut files: Vec<_> = entries.map(|p| (fs::read(&p).unwrap(), p)).collect();
+            files.sort();
+            files
+        };
+        let before = files();
+        assert!(open().is_none());
+        // It can still say so in the chosen language.
+        assert_eq!(saved_language(&data), Language::Cs);
+        assert_eq!(files(), before);
+        // After the first one closes, Foldr opens and loads as usual.
+        drop(first);
+        assert!(open().is_some());
+        assert_eq!(files().len(), before.len() + 1);
+    }
 
     #[test]
     fn only_the_built_in_ui_can_open() {
