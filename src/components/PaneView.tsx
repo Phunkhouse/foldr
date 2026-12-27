@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Entry, SortKey } from '../api'
-import { type Target, useDrag } from '../drag'
+import type { Entry, Shortcut, SortKey } from '../api'
+import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
 import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
@@ -25,14 +25,15 @@ type Props = {
   onRename: (entry: Entry, name: string) => Promise<boolean>
   onCreated: (place: number, name: string) => void
   onTrash: (entries: Entry[], next: string | null) => void
-  /** `inside` is a folder in the other pane. Without it, the items go to the folder that pane shows. */
-  onCopy: (entries: Entry[], inside: Entry | null) => void
-  onMove: (entries: Entry[], next: string | null, inside: Entry | null) => void
+  onCopy: (entries: Entry[], into: Into) => void
+  onMove: (entries: Entry[], next: string | null, into: Into) => void
   onClipboard: (entries: Entry[]) => void
   onPaste: (moving: boolean) => void
   /** The folder in the other pane. Null if it isn't available. */
   copyTo: string | null
   other: Pane
+  /** The sidebar's places, where items can be dropped. */
+  shortcuts: Shortcut[]
   /** Where dragged items would go, if it's in this pane. */
   target: Target | null
   onTarget: (target: Target | null) => void
@@ -62,6 +63,7 @@ export function PaneView({
   onPaste,
   copyTo,
   other,
+  shortcuts,
   target,
   onTarget,
   onCrumb,
@@ -108,20 +110,21 @@ export function PaneView({
     action(chosen, next?.name ?? null)
   }
   const trash = () => takeAway(onTrash)
-  const move = (inside: Entry | null = null) => {
-    if (copyTo !== null) takeAway((entries, next) => onMove(entries, next, inside))
+  const move = (into = OTHER_PANE) => {
+    if (into.place || copyTo !== null) takeAway((entries, next) => onMove(entries, next, into))
   }
-  const copy = (inside: Entry | null = null) => {
-    if (chosen.length && copyTo !== null) onCopy(chosen, inside)
+  const copy = (into = OTHER_PANE) => {
+    if (chosen.length && (into.place || copyTo !== null)) onCopy(chosen, into)
   }
   const { onPress, preview } = useDrag({
     slot,
     pane,
     other,
+    shortcuts,
     chosen,
     onSelect: ({ id }) => dispatch({ type: 'select', selected: new Set([id]), focus: id, anchor: id }),
     onTarget,
-    onDrop: (inside, moving) => (moving ? move : copy)(inside),
+    onDrop: (into, moving) => (moving ? move : copy)(into),
   })
   const paste = (moving: boolean) => {
     if (entries) onPaste(moving)

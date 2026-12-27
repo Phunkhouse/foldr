@@ -1,8 +1,9 @@
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
-import type { Pair, Place, Places, Shortcut, Two } from '../api'
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react'
+import type { Pair, Place, Shortcut, Two } from '../api'
 import * as api from '../api'
 import { formatSize } from '../format'
 import { useTexts } from '../i18n'
+import { type PlaceLists, placeName } from '../places'
 import { Icon } from './icons'
 import { type PairActions, PairsPanel } from './PairsPanel'
 import { Popover } from './Popover'
@@ -16,20 +17,20 @@ type Props = {
   actions: PairActions
   /** The folder of the active pane. */
   at: Place
-  /** Changes when free space may have changed. */
-  changes: number
+  lists: PlaceLists
+  /** Dragged items would go to this place. */
+  target: number | null
   onOpen: (place: Place, otherPane: boolean) => void
   /** Finishes when the disk is ejected, or when it couldn't be. */
   onEject: (disk: Place) => Promise<void>
-  onError: (error: unknown) => void
 }
 
 export function Sidebar(props: Props) {
-  const { folded, pairs, current, places, actions, at, changes, onOpen, onEject, onError } = props
+  const { folded, pairs, current, places, actions, at, lists, target, onOpen, onEject } = props
   const t = useTexts()
   const add = useRef<HTMLButtonElement>(null)
   const [managing, setManaging] = useState(false)
-  const { favorites, locations, change } = usePlaces(changes, onError)
+  const { favorites, locations, change } = lists
   const pin = useRef<HTMLButtonElement>(null)
   const [ejecting, setEjecting] = useState<number | null>(null)
   // The nearest place above the open folder, or the folder itself.
@@ -56,6 +57,7 @@ export function Sidebar(props: Props) {
       shortcut={shortcut}
       folded={folded}
       current={shortcut.place.id === here}
+      target={shortcut.place.id === target}
       onOpen={(e) => onOpen(shortcut.place, e.altKey)}
       onUnpin={() => unpin(shortcut.place)}
       onEject={() => eject(shortcut.place)}
@@ -139,6 +141,7 @@ type SpotProps = {
   shortcut: Shortcut
   folded: boolean
   current: boolean
+  target: boolean
   onOpen: (e: MouseEvent) => void
   onUnpin: () => void
   onEject: () => void
@@ -146,20 +149,21 @@ type SpotProps = {
   ejecting: boolean
 }
 
-function SpotButton({ shortcut, folded, current, onOpen, onUnpin, onEject, ejecting }: SpotProps) {
+function SpotButton(props: SpotProps) {
+  const { shortcut, folded, current, target, onOpen, onUnpin, onEject, ejecting } = props
   const t = useTexts()
   const { place, spot, free, ejectable } = shortcut
-  const name = spot === 'home' ? t.home : place.name
+  const name = placeName(shortcut, t)
   const space = free === null ? null : formatSize(free, t)
   const label = space ? `${name}, ${t.freeSpace(space)}` : name
   // Pinned folders can have the same name.
   const title = [label, spot === 'folder' && place.path, t.otherPaneHint].filter(Boolean).join('\n')
   const pinned = spot === 'folder'
   return (
-    <div className="spot-row">
+    <div className="spot-row" data-place={place.id}>
       <button
         type="button"
-        className="spot"
+        className={target ? 'spot target' : 'spot'}
         aria-label={label}
         title={title}
         aria-current={current ? 'location' : undefined}
@@ -215,39 +219,3 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((word) => [...word][0]?.toUpperCase())
     .join('')
-
-/** Reads the places again when a disk connects or disconnects, and when the user returns to Foldr. */
-function usePlaces(changes: number, onError: (error: unknown) => void) {
-  const [places, setPlaces] = useState<Places>({ favorites: [], locations: [] })
-  const report = useRef(onError)
-  report.current = onError
-  const latest = useRef(0)
-  const load = useRef(() => {
-    const now = ++latest.current
-    api.listPlaces().then(
-      // An earlier answer can arrive later.
-      (found) => now === latest.current && setPlaces(found),
-      (error) => now === latest.current && report.current(error),
-    )
-  }).current
-  /** Pins or removes a folder. The answer is newer than any list that's still being read. */
-  const change = async (ask: () => Promise<Places>) => {
-    try {
-      const found = await ask()
-      latest.current++
-      setPlaces(found)
-    } catch (error) {
-      report.current(error)
-    }
-  }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after every change
-  useEffect(load, [load, changes])
-  useEffect(() => {
-    // Without this, the list still updates when the user returns to Foldr.
-    api.watchDisks(load).catch(() => {})
-    window.addEventListener('focus', load)
-    return () => window.removeEventListener('focus', load)
-  }, [load])
-  return { ...places, change }
-}
