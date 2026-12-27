@@ -50,7 +50,7 @@ Open questions:
 ## Last verified
 
 - Command: the parts of `pnpm verify`, run separately: `pnpm build`, `pnpm exec biome ci .`, `pnpm test` and `pnpm verify:rust`
-- Revision: `fa2ff4b`
+- Revision: `d6d7c77` (the app code is the same as in `fa2ff4b`)
 - Working tree: only this file changed
 - Result: passed, with 76 UI tests and 100 Rust tests. The copy and move tests use only temporary APFS, case-sensitive APFS, HFS+ and exFAT disk images. The 12 move tests cover contents and all details; refusals before any change; canceling at every step; originals and copies that change or disappear at each step; new items with the old name; a disk that can't keep an attribute; and a separate process stopped by force at six points, always with one complete copy left. Removing any of eight protections made a test fail.
 - Moving in the real app: the release build of `c4149ef`, before a small review fix, with temporary files and a disk image. ⇧⌘M, the button, Keep both, a tag, and a 1.6 GB file worked. The app was stopped by force while it removed a folder of 6,000 files: all 6,000 were in the copy, and 3,034 originals were still in the hidden folder. The message about that when Foldr opens again wasn't seen on screen, because the Mac was in a full-screen app. Automated tests cover it.
