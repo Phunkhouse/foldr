@@ -116,6 +116,8 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::rename_entry,
         commands::trash_entries,
         commands::copy_entries,
+        commands::copy_to_clipboard,
+        commands::paste_entries,
         commands::answer_copy,
         commands::cancel_copy,
         commands::clear_unfinished,

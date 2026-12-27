@@ -2,7 +2,7 @@
 use crate::{
     access::{self, Access, AccessChoice, Intro},
     browse::{self, Entry, Place},
-    copying::{Answer, Copying, Event, Item, Leftover, Report},
+    copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, Pair, Prefs, Sort, WindowBox},
@@ -99,15 +99,23 @@ fn on_main<R: Runtime>(
     app: &AppHandle<R>,
     open: impl FnOnce() -> bool + Send + 'static,
 ) -> Result<()> {
-    let (tx, rx) = mpsc::channel();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(open());
-    })
-    .map_err(|_| AppError::OpenFailed)?;
-    match rx.recv() {
-        Ok(true) => Ok(()),
+    match from_main(app, open) {
+        Some(true) => Ok(()),
         _ => Err(AppError::OpenFailed),
     }
+}
+
+/// Run something on the main thread and wait for the result.
+fn from_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(work());
+    })
+    .ok()?;
+    rx.recv().ok()
 }
 
 fn pane(slot: u8) -> Result<usize> {
@@ -318,6 +326,48 @@ pub async fn copy_entries(
         foldr
             .copying
             .run(&items, &folder, moving, &|event| drop(on_event.send(event)))
+    })
+    .await
+}
+
+/// Put items on the clipboard, so they can be pasted in Foldr or Finder.
+#[tauri::command]
+pub async fn copy_to_clipboard<R: Runtime>(
+    entries: Vec<u64>,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = |id| foldr.registry.entry_path(id);
+        let paths = entries.into_iter().map(path).collect::<Result<Vec<_>>>()?;
+        match from_main(&app, move || platform::copy_files(&paths)) {
+            Some(true) => Ok(()),
+            _ => Err(AppError::ClipboardFailed),
+        }
+    })
+    .await
+}
+
+/// Copy or move the files on the clipboard into a folder. The UI never sees their paths, and Foldr
+/// reads the clipboard only here, when the user pastes.
+#[tauri::command]
+pub async fn paste_entries<R: Runtime>(
+    place: u64,
+    moving: bool,
+    on_event: Channel<Event>,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<Report> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let folder = foldr.registry.place_path(place)?;
+        let paths = from_main(&app, platform::clipboard_files).ok_or(AppError::ClipboardFailed)?;
+        foldr
+            .copying
+            .run(&pasted_items(paths)?, &folder, moving, &|event| {
+                drop(on_event.send(event))
+            })
     })
     .await
 }
@@ -739,6 +789,8 @@ mod tests {
             "rename_entry",
             "trash_entries",
             "copy_entries",
+            "copy_to_clipboard",
+            "paste_entries",
             "answer_copy",
             "cancel_copy",
             "clear_unfinished",

@@ -10,6 +10,8 @@ The MVP runs only on the owner's Apple Silicon Mac. Run `pnpm app` for developme
 FOLDR_DATA_DIR="$(mktemp -d)" pnpm app
 ```
 
+Add `FOLDR_CLIPBOARD=foldr-test` to use a separate clipboard, so a test doesn't replace what you copied.
+
 The throwaway proof of concept in `foldr-poc` is not a Foldr release.
 
 ## Deploy

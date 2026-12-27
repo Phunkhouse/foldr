@@ -14,6 +14,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     cell::Cell,
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     sync::{
@@ -95,6 +96,36 @@ impl Item {
         let name = self.path.file_name().unwrap_or_default();
         name.to_string_lossy().into_owned()
     }
+}
+
+/// Check the paths another app put on the clipboard, before anything is copied. Every item must exist.
+pub fn pasted_items(paths: Vec<PathBuf>) -> Result<Vec<Item>> {
+    if paths.is_empty() {
+        return Err(AppError::NothingToPaste);
+    }
+    let mut seen = BTreeSet::new();
+    let mut items = Vec::new();
+    for path in paths {
+        // A whole disk such as `/`, or a path that ends in `..`, has no name here.
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return Err(AppError::SpecialItem);
+        };
+        if !path.is_absolute() {
+            return Err(AppError::SpecialItem);
+        }
+        let gone = |error| match error {
+            AppError::NotFound => AppError::Changed,
+            other => other,
+        };
+        // Follow links to the folder, but not the item itself, which may be a link.
+        let path = existing_folder(parent).map_err(gone)?.join(name);
+        let found = fs::symlink_metadata(&path).map_err(|e| gone(e.into()))?;
+        if seen.insert(path.clone()) {
+            let identity = Identity::of(&found);
+            items.push(Item { path, identity });
+        }
+    }
+    Ok(items)
 }
 
 /// A free name such as `notes 2.txt`. Copying still checks that it's free at the last moment.
@@ -263,9 +294,9 @@ pub struct Unfinished {
 struct Started {
     id: String,
     folder: PathBuf,
-    /// The folder that items are moved from. An original can be left there.
+    /// The folders that items are moved from. An original can be left there.
     #[serde(default)]
-    from: Option<PathBuf>,
+    sources: BTreeSet<PathBuf>,
 }
 
 /// A hidden folder that an earlier copy or move left.
@@ -318,7 +349,7 @@ impl Copying {
         (copying, notice)
     }
 
-    /// Copy or move items from one folder, and wait for `answer` when names are taken.
+    /// Copy or move items, and wait for `answer` when names are taken.
     pub fn run(
         &self,
         items: &[Item],
@@ -345,10 +376,11 @@ impl Copying {
         let started = Started {
             id: format!("{}-{time}", std::process::id()),
             folder: folder.to_path_buf(),
-            from: items
-                .first()
+            sources: items
+                .iter()
                 .filter(|_| moving)
-                .and_then(|i| Some(i.path.parent()?.to_path_buf())),
+                .filter_map(|i| Some(i.path.parent()?.to_path_buf()))
+                .collect(),
         };
         // If this can't be saved, copy anyway. A full startup disk must not stop a copy to
         // another disk. Then Foldr just can't find an unfinished copy later.
@@ -408,11 +440,13 @@ impl Copying {
         let mut found = Vec::new();
         let mut empty = Vec::new();
         for started in &lock(&self.unfinished).get().copies {
-            let copies = (Some(&started.folder), hidden_prefix(&started.id), false);
-            let originals = (started.from.as_ref(), original_prefix(&started.id), true);
+            let copies = (&started.folder, hidden_prefix(&started.id), false);
+            let originals = started
+                .sources
+                .iter()
+                .map(|folder| (folder, original_prefix(&started.id), true));
             let mut done = true;
-            for (folder, prefix, original) in [copies, originals] {
-                let Some(folder) = folder else { continue };
+            for (folder, prefix, original) in std::iter::once(copies).chain(originals) {
                 let Ok(entries) = fs::read_dir(folder) else {
                     done = false;
                     continue;
@@ -448,7 +482,7 @@ impl Copying {
             copies.retain(|c| {
                 !leftovers.iter().any(|left| {
                     let folder = left.path.parent();
-                    folder == Some(&c.folder) || folder.is_some() && folder == c.from.as_deref()
+                    folder.is_some_and(|f| f == c.folder || c.sources.contains(f))
                 })
             });
         });
@@ -553,6 +587,66 @@ mod tests {
             assert_eq!(report, expected);
             assert_eq!(f.names().len(), 2 + report.copied.len());
         }
+    }
+
+    #[test]
+    fn checks_pasted_paths() {
+        let f = folders();
+        let file = f.items(&["a"]).remove(0);
+        symlink("/no/such/item", f.from.join("broken")).unwrap();
+        symlink(&f.from, f.to.join("link")).unwrap();
+        // The same item through a linked folder counts once. A link itself isn't followed.
+        let paths = vec![
+            file.path.clone(),
+            f.to.join("link/a"),
+            f.from.join("broken"),
+        ];
+        let items = pasted_items(paths).unwrap();
+        let found: Vec<_> = items.iter().map(|i| i.path.clone()).collect();
+        assert_eq!(found, [file.path.clone(), f.from.join("broken")]);
+        assert_eq!(items[0].identity, file.identity);
+
+        let error = |path: PathBuf| pasted_items(vec![file.path.clone(), path]).err();
+        assert_eq!(
+            pasted_items(Vec::new()).err(),
+            Some(AppError::NothingToPaste)
+        );
+        assert_eq!(error("/".into()), Some(AppError::SpecialItem));
+        assert_eq!(error("a".into()), Some(AppError::SpecialItem));
+        assert_eq!(error(f.from.join("..")), Some(AppError::SpecialItem));
+        assert_eq!(error(f.from.join("gone")), Some(AppError::Changed));
+        assert_eq!(error(f.from.join("gone/a")), Some(AppError::Changed));
+    }
+
+    #[test]
+    fn moves_items_from_several_folders_and_finds_what_is_left_in_each() {
+        let f = folders();
+        let other = f.to.with_file_name("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("b"), "b").unwrap();
+        let mut items = f.items(&["a"]);
+        items.push(item(other.join("b")));
+        let data = tempfile::tempdir().unwrap();
+        let (copying, _) = Copying::new(data.path());
+        let report = copying.run(&items, &f.to, true, &|_| {}).unwrap();
+        assert_eq!(report.copied, ["a", "b"]);
+        assert!(!f.from.join("a").exists() && !other.join("b").exists());
+
+        let left = Started {
+            id: "x".into(),
+            folder: f.to.clone(),
+            sources: [f.from.clone(), other.clone()].into(),
+        };
+        copying.change(|copies| copies.push(left));
+        for folder in [&f.from, &other] {
+            fs::create_dir(folder.join(format!("{}1", original_prefix("x")))).unwrap();
+        }
+        // It must still know both folders after Foldr is opened again.
+        let (copying, _) = Copying::new(data.path());
+        let found = copying.leftovers();
+        assert_eq!(found.iter().filter(|l| l.original).count(), 2);
+        copying.forget(&found);
+        assert!(copying.leftovers().is_empty());
     }
 
     #[test]
@@ -681,7 +775,7 @@ mod tests {
         let started = Started {
             id: "1-2".into(),
             folder: f.to.join("disk that is off"),
-            from: Some(f.from.clone()),
+            sources: [f.from.clone()].into(),
         };
         copying.change(|c| c.push(started.clone()));
         let left = f.from.join(format!("{}0", original_prefix("1-2")));
@@ -712,7 +806,7 @@ mod tests {
         let started = |folder: &str| Started {
             id: "1-2".into(),
             folder: f.to.join(folder),
-            from: None,
+            sources: BTreeSet::new(),
         };
         copying.change(|c| c.extend([started(""), started("disk that is off")]));
         let left = f.to.join(format!("{}0", hidden_prefix("1-2")));

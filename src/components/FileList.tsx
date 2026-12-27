@@ -21,6 +21,7 @@ type Props = {
   onTrash: () => void
   onCopy: () => void
   onMove: () => void
+  onPasteMove: () => void
   onParent: () => void
   onSwitch: (slot: number) => void
 }
@@ -36,6 +37,7 @@ export function FileList({
   onTrash,
   onCopy,
   onMove,
+  onPasteMove,
   onParent,
   onSwitch,
 }: Props) {
@@ -109,6 +111,14 @@ export function FileList({
   const onClick = (e: MouseEvent, i: number) => select(i, e.shiftKey ? 'range' : e.metaKey ? 'toggle' : 'one')
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // ⌥ changes the letter, so check the key itself.
+    if (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyV') {
+      e.preventDefault()
+      if (!e.repeat) onPasteMove()
+      return
+    }
+    // Holding ⌘V must not paste again and again. The first press goes to the Edit menu.
+    if (e.metaKey && e.repeat && e.key.toLowerCase() === 'v') return e.preventDefault()
     if (e.ctrlKey || e.altKey) return
     const how = e.shiftKey ? 'range' : 'one'
     const page = Math.max(1, Math.floor(view.height / ROW) - 1)
