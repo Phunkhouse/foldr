@@ -30,6 +30,8 @@ vi.mock('./api', async (original) => ({
   accessStatus: vi.fn(),
   openAccessSettings: vi.fn(),
   watchFolder: vi.fn(),
+  listPlaces: vi.fn(),
+  watchDisks: vi.fn(),
 }))
 const mock = vi.mocked(api)
 
@@ -45,7 +47,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
     { id: 'p1', name: 'Daily' },
     { id: 'p2', name: 'Backup' },
   ],
-  prefs: { theme: 'system', language: 'en', showHidden: false },
+  prefs: { theme: 'system', language: 'en', showHidden: false, sidebarFolded: false },
   activePane: 0,
   split: 50,
   panes: [oneTab(home), oneTab(photos)],
@@ -91,6 +93,8 @@ beforeEach(() => {
     return found
   })
   mock.watchFolder.mockResolvedValue(undefined)
+  mock.listPlaces.mockResolvedValue({ favorites: [], locations: [] })
+  mock.watchDisks.mockResolvedValue(undefined)
   mock.saveSession.mockResolvedValue(undefined)
   mock.savePrefs.mockResolvedValue(undefined)
   mock.accessStatus.mockResolvedValue('off')
@@ -154,7 +158,7 @@ describe('browsing', () => {
     await open()
     expect(left().queryByRole('option', { name: /\.secret/ })).toBeNull()
     cleanup()
-    await open({ prefs: { theme: 'system', language: 'en', showHidden: true } })
+    await open({ prefs: { theme: 'system', language: 'en', showHidden: true, sidebarFolded: false } })
     await row(left(), /\.secret/)
   })
 
@@ -1052,6 +1056,89 @@ describe('tabs', () => {
   })
 })
 
+describe('sidebar', () => {
+  const desktop = place([1, 'Macintosh HD'], [2, 'me'], [5, 'Desktop'])
+  const usb = place([9, 'USB'])
+  const places: api.Places = {
+    favorites: [
+      { place: home, spot: 'home', free: null },
+      { place: desktop, spot: 'desktop', free: null },
+    ],
+    locations: [{ place: place([1, 'Macintosh HD']), spot: 'disk', free: 91_000_000_000 }],
+  }
+  const bar = () => within(screen.getByRole('navigation', { name: 'Places' }))
+  const spot = (name: string) => bar().findByRole('button', { name })
+  const at = () =>
+    bar()
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-current'))
+      .map((b) => b.getAttribute('aria-label'))
+  beforeEach(() => mock.listPlaces.mockResolvedValue(places))
+
+  it('opens a place in the active pane, or in the other one with ⌥', async () => {
+    mock.listFolder.mockImplementation(async (_slot, id) => folders[id] ?? [entry(50, 'todo.md')])
+    await open()
+    fireEvent.click(await spot('Desktop'))
+    await row(left(), /todo\.md/)
+    expect(document.activeElement).toBe(list(left()))
+    await row(right(), /hill\.jpg/)
+
+    fireEvent.click(await spot('Home'), { altKey: true })
+    await row(right(), /notes\.txt/)
+    expect(document.activeElement).toBe(list(right()))
+    await row(left(), /todo\.md/)
+  })
+
+  it('marks the nearest place of the active pane', async () => {
+    render(<App start={start({ panes: [oneTab(work), oneTab(photos)] })} />)
+    await row(left(), /plan\.pdf/)
+    await spot('Home')
+    expect(at()).toEqual(['Home'])
+    act(() => list(right()).focus())
+    expect(at()).toEqual(['Macintosh HD, 91 GB free'])
+  })
+
+  it('updates when a disk connects, and ignores an older answer', async () => {
+    await open()
+    await spot('Home')
+    const changed = mock.watchDisks.mock.lastCall?.[0]
+    let old = (_: api.Places) => {}
+    mock.listPlaces.mockReturnValueOnce(new Promise((resolve) => (old = resolve)))
+    act(() => changed?.())
+    const disk: api.Shortcut = { place: usb, spot: 'disk', free: 2_000_000_000 }
+    mock.listPlaces.mockResolvedValue({ ...places, locations: [...places.locations, disk] })
+    act(() => changed?.())
+    await spot('USB, 2 GB free')
+    await act(async () => old(places))
+    expect(bar().getByRole('button', { name: 'USB, 2 GB free' })).toBeTruthy()
+  })
+
+  it('folds to icons that keep their names, and saves it', async () => {
+    await open()
+    await spot('Home')
+    fireEvent.click(screen.getByRole('button', { name: 'Fold sidebar to icons' }))
+    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ sidebarFolded: true }))
+    await screen.findByRole('button', { name: 'Show sidebar names' })
+    expect(bar().queryByText('Favorites')).toBeNull()
+    expect((await spot('Daily')).textContent).toBe('D')
+    expect((await spot('Desktop')).textContent).toBe('')
+    // Pairs can still be saved and managed.
+    fireEvent.click(await spot('Save and manage pairs'))
+    expect(screen.getByRole('dialog', { name: 'Saved pairs' })).toBeTruthy()
+  })
+
+  it('moves with ↑ and ↓ across the sections', async () => {
+    await open()
+    const backup = await spot('Backup')
+    await spot('Home')
+    backup.focus()
+    fireEvent.keyDown(backup, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(await spot('Home'))
+    fireEvent.keyDown(await spot('Home'), { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(backup)
+  })
+})
+
 describe('saved pairs', () => {
   it('opens both folders with one click and highlights the pair', async () => {
     mock.openPair.mockResolvedValue([work, home])
@@ -1117,7 +1204,9 @@ describe('settings and session', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show hidden files' }))
     await row(left(), /\.secret/)
-    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ showHidden: true }))
+    expect(mock.savePrefs).toHaveBeenCalledWith(
+      expect.objectContaining({ showHidden: true, sidebarFolded: false }),
+    )
   })
 
   it('switches to Czech without changing file or pair names', async () => {
@@ -1219,7 +1308,11 @@ describe('window', () => {
   })
 
   it('uses the saved language, but keeps file names', async () => {
-    render(<App start={start({ prefs: { theme: 'system', language: 'cs', showHidden: false } })} />)
+    render(
+      <App
+        start={start({ prefs: { theme: 'system', language: 'cs', showHidden: false, sidebarFolded: false } })}
+      />,
+    )
     await row(pane('Levý panel'), /notes\.txt, soubor/)
   })
 })

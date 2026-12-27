@@ -3,6 +3,6 @@
 mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{
-    clipboard_files, copy_files, display_name, is_hidden, is_package, mounted_volumes,
+    clipboard_files, copy_files, display_name, free_space, is_hidden, is_package, mounted_volumes,
     open_access_settings, open_file, show_in_finder,
 };

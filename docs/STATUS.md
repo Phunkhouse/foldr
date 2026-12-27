@@ -6,10 +6,13 @@ Updated: 2026-12-27 by Claude Code
 
 ## Goal
 
-Stage 4, personal acceptance (FLD-15): check the installed app against the MVP requirements in [SPEC.md](SPEC.md), then a seven-day trial alongside ForkLift (O-07). It passes with no critical workflow blockers and no file safety incidents. The trial hasn't started. The owner decides when.
+The sidebar (FLD-20, D-12, R18), in three PRs: 1. the sidebar with pairs, standard favorites and locations, 2. pinned folders and eject, 3. dropping files on a place.
+
+After that, stage 4, personal acceptance (FLD-15): check the installed app against the MVP requirements in [SPEC.md](SPEC.md), then a seven-day trial alongside ForkLift (O-07). It passes with no critical workflow blockers and no file safety incidents. The trial hasn't started. The owner decides when.
 
 ## State
 
+- Part 1 of the sidebar is on `feat/sidebar`. It moves pairs out of the title bar, lists favorites and locations with free space, updates when a disk connects or disconnects, opens a place in the other pane with ⌥ click, and folds to icons.
 - Stages 1–3 are merged (PRs 1–25), except the stage 1 checks the owner postponed to before the first release (FLD-19): Full Disk Access after another update, a real USB drive, Reduce Motion and VoiceOver.
 - `db7fa82` is installed in Applications, with the same signing identity. The earlier version is in `.local/previous`.
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
@@ -18,7 +21,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-When the owner starts the trial, claim FLD-15 and check the MVP requirements. Fix what the owner reports in small PRs.
+The owner reviews and merges part 1. Then build part 2, pinned folders and eject. When the owner starts the trial, claim FLD-15 and check the MVP requirements. Fix what the owner reports in small PRs.
 
 ## Blockers and open questions
 
@@ -28,7 +31,8 @@ When the owner starts the trial, claim FLD-15 and check the MVP requirements. Fi
 
 ## Last verified
 
-- Revision: `db7fa82`. `pnpm verify:web` and `pnpm verify:rust` passed before the merge, on the same code: 93 UI tests and 100 Rust tests. Only documentation changed after that.
-- Hosted CI: passed on PR 25. `rust` was skipped, as planned for an interface-only PR.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 98 UI tests and 102 Rust tests.
+- In a test copy of the app with temporary folders and a disposable disk image: opening places and a pair, folding, light and dark, Czech, the smallest window, and a disk that connects and disconnects. ⌥ click was tested only in the UI tests.
+- Hosted CI: not run yet for this PR. It needs the Mac job.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against ForkLift.

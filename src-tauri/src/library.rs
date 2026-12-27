@@ -37,6 +37,8 @@ pub struct Prefs {
     pub theme: Theme,
     pub language: Language,
     pub show_hidden: bool,
+    /// The sidebar shows only icons.
+    pub sidebar_folded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -564,6 +566,7 @@ mod tests {
             theme: Theme::Dark,
             language: Language::Cs,
             show_hidden: true,
+            sidebar_folded: true,
         };
         lib.save_prefs(prefs.clone()).unwrap();
         let (lib, _) = Library::load(dir.path());

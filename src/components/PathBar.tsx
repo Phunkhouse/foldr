@@ -168,7 +168,7 @@ export function PathBar({
       </button>
       <button
         type="button"
-        className="tool"
+        className="tool refresh"
         aria-label={t.refresh}
         title={`${t.refresh} (⌘R)`}
         onClick={() => dispatch({ type: 'refresh' })}

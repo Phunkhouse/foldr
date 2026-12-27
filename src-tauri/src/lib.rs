@@ -112,6 +112,8 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::open_entry,
         commands::go_to_path,
         commands::list_volumes,
+        commands::list_places,
+        commands::watch_disks,
         commands::create_folder,
         commands::rename_entry,
         commands::trash_entries,

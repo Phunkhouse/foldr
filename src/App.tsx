@@ -4,8 +4,10 @@ import * as api from './api'
 import { CopyBar } from './components/CopyBar'
 import { Divider } from './components/Divider'
 import { Icon } from './components/icons'
+import type { PairActions } from './components/PairsPanel'
 import { focusList, PaneView } from './components/PaneView'
-import { type PairActions, TitleBar } from './components/TitleBar'
+import { Sidebar } from './components/Sidebar'
+import { TitleBar } from './components/TitleBar'
 import type { Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { crossfade } from './motion'
@@ -171,6 +173,8 @@ export function App({ start }: { start: Start }) {
     event: api.CopyEvent | null
   } | null>(null)
   const copying = useRef(false)
+  /** Counts finished copies and moves, because they change the free space. */
+  const [finished, setFinished] = useState(0)
   const [target, setTarget] = useState<Target | null>(null)
   /** Runs one copy or move into a pane, and says what happened. `slot` is where the keyboard was. */
   const transfer = async (
@@ -208,6 +212,7 @@ export function App({ start }: { start: Start }) {
     } finally {
       copying.current = false
       setCopy(null)
+      setFinished((n) => n + 1)
     }
   }
   /** `next` is the item where the keyboard continues after the selected ones have moved away. */
@@ -268,6 +273,12 @@ export function App({ start }: { start: Start }) {
     if (!crumb) return
     const crumbs = pane.place.crumbs.slice(0, at + 1)
     dispatch({ type: 'go', place: { ...crumb, path: parentPath(pane.place, crumbs.length), crumbs } })
+    focusList(slot)
+  }
+
+  const openPlace = (place: Place, otherPane: boolean) => {
+    const slot = (active === 1) === otherPane ? 0 : 1
+    panes[slot][1]({ type: 'go', place })
     focusList(slot)
   }
 
@@ -343,51 +354,60 @@ export function App({ start }: { start: Start }) {
   return (
     <TextsProvider value={t}>
       <main className="app">
-        <TitleBar
-          pairs={pairs}
-          current={current}
-          places={places}
-          actions={actions}
-          prefs={prefs}
-          onPrefs={changePrefs}
-        />
-        <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
-          {([0, 1] as const)
-            .map((slot) => {
-              const [pane, dispatch, tabs, onTabs] = panes[slot]
-              return (
-                <PaneView
-                  key={slot}
-                  slot={slot}
-                  active={active === slot}
-                  pane={pane}
-                  tabs={tabs}
-                  onTabs={onTabs}
-                  showHidden={prefs.showHidden}
-                  dispatch={dispatch}
-                  onActive={() => setActive(slot)}
-                  onOpen={(entry) => openEntry(slot, entry)}
-                  onRename={(entry, name) => renameEntry(slot, entry, name)}
-                  onCreated={(place, name) => changed(slot, place, name)}
-                  onTrash={(entries, next) => trashEntries(slot, entries, next)}
-                  onCopy={(entries, inside) => copyEntries(slot, entries, inside)}
-                  onMove={(entries, next, inside) => copyEntries(slot, entries, inside, true, next)}
-                  other={panes[slot ? 0 : 1][0]}
-                  target={target?.slot === slot ? target : null}
-                  onTarget={setTarget}
-                  onClipboard={copyToClipboard}
-                  onPaste={(moving) => pasteEntries(slot, moving)}
-                  copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}
-                  onCrumb={(id) => openCrumb(slot, id)}
-                  onSwitch={focusList}
-                />
-              )
-            })
-            .flatMap((pane, i) =>
-              i
-                ? [<Divider key="divider" split={split} onChange={setSplit} onDragging={setDragging} />, pane]
-                : [pane],
-            )}
+        <TitleBar prefs={prefs} onPrefs={changePrefs} />
+        <div className="body">
+          <Sidebar
+            folded={prefs.sidebarFolded}
+            pairs={pairs}
+            current={current}
+            places={places}
+            actions={actions}
+            at={places[active ? 1 : 0]}
+            changes={finished}
+            onOpen={openPlace}
+            onError={fail}
+          />
+          <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
+            {([0, 1] as const)
+              .map((slot) => {
+                const [pane, dispatch, tabs, onTabs] = panes[slot]
+                return (
+                  <PaneView
+                    key={slot}
+                    slot={slot}
+                    active={active === slot}
+                    pane={pane}
+                    tabs={tabs}
+                    onTabs={onTabs}
+                    showHidden={prefs.showHidden}
+                    dispatch={dispatch}
+                    onActive={() => setActive(slot)}
+                    onOpen={(entry) => openEntry(slot, entry)}
+                    onRename={(entry, name) => renameEntry(slot, entry, name)}
+                    onCreated={(place, name) => changed(slot, place, name)}
+                    onTrash={(entries, next) => trashEntries(slot, entries, next)}
+                    onCopy={(entries, inside) => copyEntries(slot, entries, inside)}
+                    onMove={(entries, next, inside) => copyEntries(slot, entries, inside, true, next)}
+                    other={panes[slot ? 0 : 1][0]}
+                    target={target?.slot === slot ? target : null}
+                    onTarget={setTarget}
+                    onClipboard={copyToClipboard}
+                    onPaste={(moving) => pasteEntries(slot, moving)}
+                    copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}
+                    onCrumb={(id) => openCrumb(slot, id)}
+                    onSwitch={focusList}
+                  />
+                )
+              })
+              .flatMap((pane, i) =>
+                i
+                  ? [
+                      <Divider key="divider" split={split} onChange={setSplit} onDragging={setDragging} />,
+                      pane,
+                    ]
+                  : [pane],
+              )}
+          </div>
         </div>
         {copy && (
           <CopyBar

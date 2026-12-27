@@ -1,4 +1,4 @@
-/* One Mac window: saved pairs in the title bar, two equal panes, quiet blue details. */
+/* One Mac window: a sidebar with pairs and places, two equal panes, quiet blue details. */
 :root {
   --win: #fcfdff;
   --chrome: #f2f5fc;
@@ -205,15 +205,18 @@ svg {
 
 /* The space on the left is for the macOS window buttons. */
 .title-bar {
-  display: grid;
+  display: flex;
   flex: none;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
-  gap: 16px;
+  gap: 9px;
   align-items: center;
   height: 48px;
   padding: 0 12px 0 98px;
   border-bottom: 1px solid var(--line);
   background: var(--chrome);
+}
+
+.title-bar .last {
+  margin-left: auto;
 }
 
 .brand {
@@ -236,62 +239,135 @@ svg {
   fill: #91c2fb;
 }
 
-.tools {
+.body {
   display: flex;
-  gap: 2px;
-  justify-content: flex-end;
+  flex: 1;
+  min-height: 0;
 }
 
-.pairs {
-  position: relative;
+.sidebar {
   display: flex;
-  min-width: 0;
-  padding: 2px 0;
-  overflow-x: auto;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  width: 212px;
+  padding: 8px;
+  overflow: hidden auto;
+  border-right: 1px solid var(--line);
+  background: var(--chrome);
   scrollbar-width: none;
 }
 
-.pair {
-  position: relative;
-  flex: none;
-  padding: 5px 11px;
-  border-radius: 7px;
+.sidebar.folded {
+  gap: 0;
+  width: 48px;
+}
+
+.sidebar.folded section + section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sidebar-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding-left: 8px;
+}
+
+.folded .sidebar-title {
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+}
+
+.sidebar-title h2 {
+  margin: 0;
   color: var(--muted);
-  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.pair:hover,
-.pair[aria-pressed="true"] {
-  color: var(--ink);
+.sidebar-title .tool {
+  width: 24px;
+  height: 24px;
 }
 
-.pair:focus-visible {
+.sidebar-title .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.spot {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  text-align: left;
+}
+
+.folded .spot {
+  justify-content: center;
+  padding: 0;
+}
+
+.spot:hover {
+  background: var(--sel-off);
+}
+
+.spot:focus-visible {
   outline-offset: -2px;
 }
 
-.pill {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 0;
-  border-radius: 7px;
-  background: var(--win);
-  box-shadow: inset 0 0 0 1px var(--line);
-  opacity: 0;
-  transition:
-    transform var(--mid) var(--ease),
-    width var(--mid) var(--ease),
-    opacity var(--fast);
+.spot .icon,
+.initials {
+  color: var(--accent);
 }
 
-.pill.on {
-  opacity: 1;
+.initials {
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.spot-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot small {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spot[aria-pressed="true"] {
+  background: var(--sel-off);
+  font-weight: 600;
+}
+
+.spot[aria-current] {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+
+.spot[aria-current] :is(.icon, small) {
+  color: inherit;
 }
 
 .panes {
   position: relative;
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -796,6 +872,15 @@ svg {
   .column.modified,
   .cell-date,
   .step.earlier {
+    display: none;
+  }
+}
+
+/* Keep the current folder's name visible. Disks are in the sidebar, and ⌘R or a click on the name refreshes. */
+@container (max-width: 320px) {
+  .crumb.disk:not([aria-current]),
+  .crumbs .sep,
+  .path .refresh {
     display: none;
   }
 }

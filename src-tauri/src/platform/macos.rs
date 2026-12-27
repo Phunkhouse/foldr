@@ -2,7 +2,10 @@ use objc2::{rc::Retained, runtime::ProtocolObject, ClassType};
 use objc2_app_kit::{
     NSPasteboard, NSPasteboardURLReadingFileURLsOnlyKey, NSPasteboardWriting, NSWorkspace,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSFileManager, NSNumber, NSString, NSURL};
+use objc2_foundation::{
+    NSArray, NSDictionary, NSFileManager, NSNumber, NSString,
+    NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey, NSURL,
+};
 use std::{
     ffi::{CStr, OsStr},
     fs::Metadata,
@@ -112,6 +115,31 @@ fn read_files(board: &NSPasteboard) -> Vec<PathBuf> {
     })
 }
 
+/// Free space in bytes, as Finder counts it: with what macOS can clear by itself. Other disks than APFS
+/// may only know the plain number.
+pub fn free_space(volume: &Path) -> Option<u64> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(volume.to_str()?));
+    let keys = unsafe {
+        [
+            NSURLVolumeAvailableCapacityForImportantUsageKey,
+            NSURLVolumeAvailableCapacityKey,
+        ]
+    };
+    let found = url
+        .resourceValuesForKeys_error(&NSArray::from_slice(&keys))
+        .ok()?;
+    let bytes = |key| {
+        Some(
+            found
+                .objectForKey(key)?
+                .downcast::<NSNumber>()
+                .ok()?
+                .as_u64(),
+        )
+    };
+    bytes(keys[0]).filter(|n| *n > 0).or_else(|| bytes(keys[1]))
+}
+
 /// Local disks that Finder shows. This leaves out network drives and hidden system volumes.
 pub fn mounted_volumes() -> Vec<PathBuf> {
     // A disk can be connected between the two calls, so leave room for a few more.
@@ -157,6 +185,12 @@ mod tests {
             "{volumes:?}"
         );
         assert!(display_name(Path::new("/")).is_some_and(|n| !n.is_empty() && n != "/"));
+    }
+
+    #[test]
+    fn free_space_is_known_for_the_startup_disk() {
+        assert!(free_space(Path::new("/")).is_some_and(|n| n > 0));
+        assert_eq!(free_space(Path::new("/no/such/disk")), None);
     }
 
     /// These use private clipboards, never the user's.
