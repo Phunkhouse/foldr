@@ -38,6 +38,7 @@ const work = place([1, 'Macintosh HD'], [2, 'me'], [3, 'Work'])
 const photos = place([1, 'Macintosh HD'], [4, 'Photos'])
 const missing = place([1, 'Macintosh HD'], [8, 'Volumes'], [9, 'USB'])
 const sort: api.Sort = { key: 'name', descending: false }
+const oneTab = (place: api.Place): api.PaneStart => ({ activeTab: 0, tabs: [{ place, sort }] })
 
 const start = (more: Partial<api.Start> = {}): api.Start => ({
   pairs: [
@@ -47,10 +48,7 @@ const start = (more: Partial<api.Start> = {}): api.Start => ({
   prefs: { theme: 'system', language: 'en', showHidden: false },
   activePane: 0,
   split: 50,
-  panes: [
-    { place: home, sort },
-    { place: photos, sort },
-  ],
+  panes: [oneTab(home), oneTab(photos)],
   notices: [],
   accessIntro: null,
   unfinished: [],
@@ -610,7 +608,7 @@ describe('copying', () => {
   })
 
   it('can’t copy into a folder that isn’t available', async () => {
-    render(<App start={{ ...appStart(), panes: [appStart().panes[0], { place: missing, sort }] }} />)
+    render(<App start={{ ...appStart(), panes: [appStart().panes[0], oneTab(missing)] }} />)
     fireEvent.click(await row(left(), /notes/))
     await right().findByRole('alert')
     expect(left().queryByRole('button', { name: /Copy to/ })).toBeNull()
@@ -763,7 +761,7 @@ describe('copying', () => {
     })
 
     it('explains why items can’t go there', async () => {
-      const both = { place: home, sort }
+      const both = oneTab(home)
       render(<App start={appStart({ panes: [both, both] })} />)
       press(await row(left(), /Work/))
       at(content(right()))
@@ -773,7 +771,7 @@ describe('copying', () => {
       fireEvent.pointerUp(window)
       cleanup()
       // Into its own contents, and onto the folder the items are already in.
-      render(<App start={appStart({ panes: [both, { place: work, sort }] })} />)
+      render(<App start={appStart({ panes: [both, oneTab(work)] })} />)
       press(await row(left(), /Work/))
       await row(right(), /plan\.pdf/)
       at(content(right()))
@@ -784,7 +782,7 @@ describe('copying', () => {
       expect(preview()).toBe('Already in this folder')
       fireEvent.pointerUp(window)
       cleanup()
-      render(<App start={appStart({ panes: [both, { place: missing, sort }] })} />)
+      render(<App start={appStart({ panes: [both, oneTab(missing)] })} />)
       press(await row(left(), /Work/))
       await right().findByRole('alert')
       at(content(right()))
@@ -826,6 +824,149 @@ describe('copying', () => {
 })
 
 const appStart = (more?: Partial<api.Start>) => start(more)
+
+describe('tabs', () => {
+  const tabs = (side: ReturnType<typeof pane>) => side.getAllByRole('tab').map((tab) => tab.textContent)
+  const opened = (side: ReturnType<typeof pane>) => side.getByRole('tab', { selected: true }).textContent
+  const tab = (side: ReturnType<typeof pane>, name: string) => side.getByRole('tab', { name })
+  const press = (key: string, more = {}) =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key, metaKey: true, ...more })
+  const two = {
+    activeTab: 0,
+    tabs: [
+      { place: home, sort },
+      { place: work, sort },
+    ],
+  }
+
+  it('opens a tab beside the current one, with its own folder and history', async () => {
+    mock.openEntry.mockResolvedValue({ type: 'folder', place: work })
+    await open()
+    list(left()).focus()
+    press('t')
+    expect(tabs(left())).toEqual(['me', 'me'])
+    expect(tabs(right())).toEqual(['Photos'])
+    expect(document.activeElement).toBe(list(left()))
+    // The list is there at once.
+    fireEvent.doubleClick(left().getByRole('option', { name: /^Work/ }))
+    await row(left(), /plan\.pdf/)
+    expect([tabs(left()), opened(left())]).toEqual([['me', 'Work'], 'Work'])
+
+    fireEvent.click(tab(left(), 'me'))
+    await row(left(), /notes\.txt/)
+    expect(left().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(true)
+    fireEvent.click(tab(left(), 'Work'))
+    expect(left().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(false)
+  })
+
+  it('closes with ⌘W, but never the last one', async () => {
+    await open({ panes: [two, oneTab(photos)] })
+    list(left()).focus()
+    // Holding the key closes only one.
+    press('w', { repeat: true })
+    expect(tabs(left())).toEqual(['me', 'Work'])
+    press('w')
+    expect(tabs(left())).toEqual(['Work'])
+    await row(left(), /plan\.pdf/)
+    expect(document.activeElement).toBe(list(left()))
+    // macOS must not get the shortcut, because it would close the window.
+    expect(press('w')).toBe(false)
+    expect(tabs(left())).toEqual(['Work'])
+    expect(left().queryByTitle(/^Close tab/)).toBeNull()
+  })
+
+  it('uses the active pane, also while the user types in a field', async () => {
+    mock.renameEntry.mockResolvedValue(undefined)
+    await open()
+    fireEvent.click(await row(right(), /lake/))
+    list(right()).focus()
+    fireEvent.keyDown(list(right()), { key: 'Enter' })
+    const input = right().getByRole<HTMLInputElement>('textbox')
+    input.value = 'sea.jpg'
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    expect(press('t')).toBe(false)
+    expect([tabs(left()), tabs(right())]).toEqual([['me'], ['Photos', 'Photos']])
+    expect(mock.renameEntry).toHaveBeenCalledExactlyOnceWith(41, 'sea.jpg')
+    expect(right().queryByRole('textbox')).toBeNull()
+  })
+
+  it('keeps the selection, and reads the folder again when a tab opens', async () => {
+    await open({ panes: [two, oneTab(photos)] })
+    fireEvent.click(await row(left(), /notes\.txt/))
+    fireEvent.click(tab(left(), 'Work'))
+    await row(left(), /plan\.pdf/)
+    expect(selected(left())).toEqual([])
+    const before = folders[2] ?? []
+    folders[2] = [entry(80, 'new.txt'), entry(81, 'notes.txt')]
+    try {
+      fireEvent.click(tab(left(), 'me'))
+      expect(selected(left())).toEqual(['notes.txt'])
+      await row(left(), /new\.txt/)
+      expect(selected(left())).toEqual(['notes.txt'])
+    } finally {
+      folders[2] = before
+    }
+  })
+
+  it('a slow folder opens in the tab where the user opened it', async () => {
+    let finish = (_: api.Opened) => {}
+    mock.openEntry.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await open()
+    fireEvent.doubleClick(await row(left(), /^Work/))
+    fireEvent.click(left().getByRole('button', { name: 'New tab' }))
+    await act(async () => finish({ type: 'folder', place: work }))
+    expect([tabs(left()), opened(left())]).toEqual([['Work', 'me'], 'me'])
+    await row(left(), /notes\.txt/)
+  })
+
+  it('closes a tab with the mouse without opening it', async () => {
+    await open({ panes: [two, oneTab(photos)] })
+    const close = within(tab(left(), 'Work').parentElement as HTMLElement).getByTitle('Close tab')
+    fireEvent.click(close)
+    expect([tabs(left()), opened(left())]).toEqual([['me'], 'me'])
+  })
+
+  it('moves along the tabs with the arrow keys', async () => {
+    await open({ panes: [two, oneTab(photos)] })
+    tab(left(), 'me').focus()
+    fireEvent.keyDown(tab(left(), 'me'), { key: 'ArrowRight' })
+    expect(opened(left())).toBe('Work')
+    expect(document.activeElement).toBe(tab(left(), 'Work'))
+    fireEvent.keyDown(tab(left(), 'Work'), { key: 'ArrowRight' })
+    expect(opened(left())).toBe('Work')
+  })
+
+  it('restores and saves all tabs, and a saved pair keeps the others', async () => {
+    mock.openPair.mockResolvedValue([photos, home])
+    render(<App start={start({ panes: [{ ...two, activeTab: 1 }, oneTab(photos)] })} />)
+    await row(left(), /plan\.pdf/)
+    expect([tabs(left()), opened(left())]).toEqual([['me', 'Work'], 'Work'])
+    // Only the open tabs are read.
+    expect(mock.listFolder.mock.calls).toEqual([
+      [0, work.id],
+      [1, photos.id],
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
+    await row(left(), /hill\.jpg/)
+    expect(tabs(left())).toEqual(['me', 'Photos'])
+    await waitFor(() =>
+      expect(mock.saveSession).toHaveBeenLastCalledWith({
+        activePane: 0,
+        split: 50,
+        panes: [
+          {
+            activeTab: 1,
+            tabs: [
+              { place: home.id, sort },
+              { place: photos.id, sort },
+            ],
+          },
+          { activeTab: 0, tabs: [{ place: home.id, sort }] },
+        ],
+      }),
+    )
+  })
+})
 
 describe('saved pairs', () => {
   it('opens both folders with one click and highlights the pair', async () => {
@@ -945,8 +1086,8 @@ describe('settings and session', () => {
         activePane: 0,
         split: 50,
         panes: [
-          { place: work.id, sort },
-          { place: photos.id, sort },
+          { activeTab: 0, tabs: [{ place: work.id, sort }] },
+          { activeTab: 0, tabs: [{ place: photos.id, sort }] },
         ],
       })
     })

@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Entry, SortKey } from '../api'
 import { type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
-import type { Pane, PaneAction } from '../pane'
+import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
 import { sortEntries } from '../sort'
 import { FileList } from './FileList'
 import { Icon } from './icons'
 import { PathBar } from './PathBar'
+import { TabBar } from './TabBar'
 
 const COLUMNS: SortKey[] = ['name', 'size', 'modified']
 
@@ -15,6 +16,8 @@ type Props = {
   slot: number
   active: boolean
   pane: Pane
+  tabs: Tabs
+  onTabs: (action: TabsAction) => void
   showHidden: boolean
   dispatch: (action: PaneAction) => void
   onActive: () => void
@@ -44,6 +47,8 @@ export function PaneView({
   slot,
   active,
   pane,
+  tabs,
+  onTabs,
   showHidden,
   dispatch,
   onActive,
@@ -65,6 +70,21 @@ export function PaneView({
   const t = useTexts()
   const [editing, setEditing] = useState(false)
   const [creating, setCreating] = useState(false)
+  /** How far each tab is scrolled. */
+  const scrolls = useRef(new Map<number, number>())
+  const tab = tabs.active
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these belong to the tab where they were opened
+  useEffect(() => {
+    setEditing(false)
+    setCreating(false)
+  }, [tab])
+  const shown = useRef(tab)
+  useLayoutEffect(() => {
+    if (shown.current === tab) return
+    shown.current = tab
+    // The other tab's list is gone. If it had keyboard focus, this one continues.
+    if (document.activeElement === document.body) focusList(slot)
+  }, [tab, slot])
   const { entries, error, sort, selected } = pane
   const rows = useMemo(
     () =>
@@ -112,7 +132,7 @@ export function PaneView({
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
   const goUp = () => parent && onCrumb(parent.id)
-  const slow = useSlow(entries === null && !error, pane.moves)
+  const slow = useSlow(entries === null && !error, `${tab} ${pane.moves}`)
 
   return (
     <section
@@ -126,7 +146,16 @@ export function PaneView({
         if (entries) setCreating(true)
       }}
     >
+      <TabBar
+        tabs={tabs.tabs}
+        active={tab}
+        onNew={() => onTabs({ type: 'new' })}
+        onOpen={(tab) => onTabs({ type: 'open', tab })}
+        onClose={(tab) => onTabs({ type: 'close', tab })}
+        onDone={() => focusList(slot)}
+      />
       <PathBar
+        key={`path-${tab}`}
         slot={slot}
         pane={pane}
         dispatch={dispatch}
@@ -163,6 +192,9 @@ export function PaneView({
       </div>
       <div className={target && !target.entry ? 'content target' : 'content'} data-drop={slot}>
         <FileList
+          key={tab}
+          start={scrolls.current.get(tab) ?? 0}
+          onScroll={(top) => scrolls.current.set(tab, top)}
           slot={slot}
           label={`${t.files}, ${pane.place.name}`}
           pane={pane}
@@ -286,7 +318,7 @@ function useClipboard(slot: number, onCopy: () => void, onPaste: () => void) {
 }
 
 /** Show "Loading…" only if it takes long enough to notice. */
-function useSlow(waiting: boolean, move: number): boolean {
+function useSlow(waiting: boolean, move: string): boolean {
   const [slow, setSlow] = useState(false)
   // biome-ignore lint/correctness/useExhaustiveDependencies: start the timer again for each folder
   useEffect(() => {

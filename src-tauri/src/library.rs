@@ -105,6 +105,13 @@ pub struct PaneState {
     pub tabs: Vec<TabState>,
 }
 
+/// One pane's tabs, with checked folders. `active` is the position of the open one.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct OpenTabs {
+    pub active: usize,
+    pub tabs: Vec<(PathBuf, Sort)>,
+}
+
 /// In logical points, so it also works with Retina displays.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WindowBox {
@@ -310,38 +317,39 @@ impl Library {
         self.session.get()
     }
 
-    /// Each pane's active folder and sort order. If nothing usable was saved, use the home folder.
-    pub fn active_tabs(&self, home: &Path) -> [(PathBuf, Sort); 2] {
+    /// Each pane's tabs. A tab without a usable folder is left out. If none is left, use the home folder.
+    pub fn tabs(&self, home: &Path) -> [OpenTabs; 2] {
         std::array::from_fn(|i| {
             let pane = &self.session.get().panes[i];
-            pane.tabs
-                .get(pane.active_tab)
-                .or(pane.tabs.first())
-                .and_then(|t| saved_path(&t.path).map(|p| (p, t.sort)))
-                .unwrap_or_else(|| (home.to_path_buf(), Sort::default()))
+            let mut open = OpenTabs::default();
+            for (at, tab) in pane.tabs.iter().enumerate() {
+                if let Some(path) = saved_path(&tab.path) {
+                    if at == pane.active_tab {
+                        open.active = open.tabs.len();
+                    }
+                    open.tabs.push((path, tab.sort));
+                }
+            }
+            if open.tabs.is_empty() {
+                open.tabs.push((home.to_path_buf(), Sort::default()));
+            }
+            open
         })
     }
 
-    /// Update only the active tabs, so any other saved tabs are kept.
-    pub fn save_view(
-        &mut self,
-        active_pane: u8,
-        split: f64,
-        tabs: [(PathBuf, Sort); 2],
-    ) -> Result<()> {
+    pub fn save_view(&mut self, active_pane: u8, split: f64, panes: [OpenTabs; 2]) -> Result<()> {
         let mut session = self.session.get().clone();
         session.active_pane = active_pane.min(1);
         session.split = clean_split(split);
-        for (pane, (path, sort)) in session.panes.iter_mut().zip(tabs) {
-            let tab = TabState {
-                path: path_text(&path)?,
-                sort,
-            };
-            pane.active_tab = pane.active_tab.min(pane.tabs.len().saturating_sub(1));
-            match pane.tabs.get_mut(pane.active_tab) {
-                Some(current) => *current = tab,
-                None => pane.tabs.push(tab),
-            }
+        for (pane, open) in session.panes.iter_mut().zip(panes) {
+            let tabs = open.tabs.iter().map(|(path, sort)| {
+                Ok(TabState {
+                    path: path_text(path)?,
+                    sort: *sort,
+                })
+            });
+            pane.tabs = tabs.collect::<Result<_>>()?;
+            pane.active_tab = open.active.min(pane.tabs.len().saturating_sub(1));
         }
         if session == *self.session.get() {
             return Ok(());
@@ -365,6 +373,14 @@ impl Library {
 mod tests {
     use super::*;
     use std::fs;
+
+    fn open(active: usize, paths: &[&str]) -> OpenTabs {
+        let tabs = paths.iter().map(|p| (PathBuf::from(p), Sort::default()));
+        OpenTabs {
+            active,
+            tabs: tabs.collect(),
+        }
+    }
 
     fn names(lib: &Library) -> Vec<&str> {
         lib.pairs().iter().map(|p| p.name.as_str()).collect()
@@ -460,8 +476,8 @@ mod tests {
             1,
             60.0,
             [
-                (PathBuf::from("/private-open"), Sort::default()),
-                (PathBuf::from("/x"), Sort::default()),
+                open(0, &["/private-open", "/private-tab"]),
+                open(0, &["/x"]),
             ],
         )
         .unwrap();
@@ -477,7 +493,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let device = r#"{"version":1,"mappings":{"p":{"left":"../x","right":"/ok"}}}"#;
         fs::write(dir.path().join("device.json"), device).unwrap();
-        let session = r#"{"version":1,"split":1e999,"panes":[{"activeTab":7,"tabs":[{"path":"/kept"}]},{"tabs":[{"path":"bad"}]}]}"#;
+        let session = r#"{"version":1,"split":1e999,"panes":[{"activeTab":7,"tabs":[{"path":"/kept"}]},{"activeTab":2,"tabs":[{"path":"bad"},{"path":"/a"},{"path":"/b"}]}]}"#;
         fs::write(
             dir.path().join("session.json"),
             session.replace("1e999", "999"),
@@ -486,20 +502,28 @@ mod tests {
         let (lib, notices) = Library::load(dir.path());
         assert!(notices.is_empty(), "{notices:?}");
         assert_eq!(lib.pair_paths("p"), Err(AppError::InvalidPath));
-        let [left, right] = lib.active_tabs(Path::new("/home"));
+        // The same tab stays active when one before it is left out.
         assert_eq!(
-            (left.0, right.0),
-            (PathBuf::from("/kept"), PathBuf::from("/home"))
+            lib.tabs(Path::new("/home")),
+            [open(0, &["/kept"]), open(1, &["/a", "/b"])]
+        );
+        fs::write(
+            dir.path().join("session.json"),
+            r#"{"version":1,"panes":[{"tabs":[{"path":"bad"}]},{}]}"#,
+        )
+        .unwrap();
+        let (empty, _) = Library::load(dir.path());
+        assert_eq!(
+            empty.tabs(Path::new("/home")),
+            [open(0, &["/home"]), open(0, &["/home"])]
         );
         assert_eq!(clean_split(lib.session().split), 75.0);
         assert_eq!(clean_split(f64::NAN), 50.0);
     }
 
     #[test]
-    fn saving_the_view_keeps_other_tabs_and_the_window() {
+    fn tabs_and_the_window_survive_a_restart() {
         let dir = tempfile::tempdir().unwrap();
-        let session = r#"{"version":1,"panes":[{"activeTab":1,"tabs":[{"path":"/one"},{"path":"/two"}]},{}]}"#;
-        fs::write(dir.path().join("session.json"), session).unwrap();
         let (mut lib, _) = Library::load(dir.path());
         let window = WindowBox {
             x: 10.0,
@@ -508,35 +532,25 @@ mod tests {
             height: 600.0,
         };
         lib.save_window(window).unwrap();
-        let sort = Sort {
+        let mut left = open(1, &["/one", "/two", "/one"]);
+        left.tabs[1].1 = Sort {
             key: SortKey::Size,
             descending: true,
         };
-        lib.save_view(
-            1,
-            40.0,
-            [
-                (PathBuf::from("/new"), sort),
-                (PathBuf::from("/right"), Sort::default()),
-            ],
-        )
-        .unwrap();
+        let right = open(0, &["/right"]);
+        lib.save_view(1, 40.0, [left.clone(), right.clone()])
+            .unwrap();
 
-        let (lib, _) = Library::load(dir.path());
-        let paths: Vec<_> = lib.session().panes[0]
-            .tabs
-            .iter()
-            .map(|t| t.path.as_str())
-            .collect();
-        assert_eq!(paths, ["/one", "/new"]);
-        assert_eq!(
-            lib.active_tabs(Path::new("/home"))[0],
-            (PathBuf::from("/new"), sort)
-        );
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(lib.tabs(Path::new("/home")), [left, right.clone()]);
         assert_eq!(
             (lib.session().window, lib.session().active_pane),
             (Some(window), 1)
         );
+        // Closed tabs don't come back, and a wrong position can't be saved.
+        lib.save_view(0, 40.0, [open(9, &["/one", "/two"]), right])
+            .unwrap();
+        assert_eq!(lib.tabs(Path::new("/home"))[0], open(1, &["/one", "/two"]));
     }
 
     #[test]

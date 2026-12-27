@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { Entry, Pair, Place, Prefs, Start } from './api'
 import * as api from './api'
 import { CopyBar } from './components/CopyBar'
@@ -9,7 +9,7 @@ import { type PairActions, TitleBar } from './components/TitleBar'
 import type { Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { crossfade } from './motion'
-import { usePane } from './pane'
+import { type Tabs, usePane } from './pane'
 
 const SAVE_DELAY = 150
 
@@ -72,18 +72,12 @@ export function App({ start }: { start: Start }) {
     api.savePrefs(next).catch(fail)
   }
 
-  // Save the last view shortly after it changes.
-  const view = useMemo(
-    () => ({
-      activePane: active,
-      split,
-      panes: [
-        { place: places[0].id, sort: left[0].sort },
-        { place: places[1].id, sort: right[0].sort },
-      ] as api.View['panes'],
-    }),
-    [active, split, places[0].id, places[1].id, left[0].sort, right[0].sort],
-  )
+  // Save the last view shortly after it changes. As text, it's easy to see whether anything changed.
+  const view = JSON.stringify({
+    activePane: active,
+    split,
+    panes: [viewOf(left[2]), viewOf(right[2])],
+  } satisfies api.View)
   const saved = useRef(view)
   const reportFailure = useRef(fail)
   const saveFailed = useRef(false)
@@ -92,7 +86,7 @@ export function App({ start }: { start: Start }) {
     if (saved.current === view) return
     const timer = setTimeout(() => {
       saved.current = view
-      api.saveSession(view).then(
+      api.saveSession(JSON.parse(view)).then(
         () => {
           saveFailed.current = false
         },
@@ -106,17 +100,13 @@ export function App({ start }: { start: Start }) {
     return () => clearTimeout(timer)
   }, [view])
 
-  const latest = useRef<[number, number]>([places[0].id, places[1].id])
-  latest.current = [places[0].id, places[1].id]
-
   const openEntry = async (slot: 0 | 1, entry: Entry) => {
     const [pane, dispatch] = panes[slot]
     const from = pane.place.id
     try {
       const result = await api.openEntry(entry.id)
-      // Ignore the result if the user has already gone somewhere else.
-      if (result.type === 'folder' && latest.current[slot] === from)
-        dispatch({ type: 'go', place: result.place })
+      // Do nothing if the user has already gone somewhere else.
+      if (result.type === 'folder') dispatch({ type: 'go', place: result.place, from })
     } catch (error) {
       fail(error)
       if (api.toError(error).code === 'changed') dispatch({ type: 'refresh' })
@@ -281,6 +271,30 @@ export function App({ start }: { start: Start }) {
     focusList(slot)
   }
 
+  // ⌘T and ⌘W work in the active pane, wherever the keyboard is.
+  const tabKeys = useRef((_key: 't' | 'w') => {})
+  tabKeys.current = (key) => {
+    const [, , { tabs, active: tab }, change] = panes[active ? 1 : 0]
+    if (key === 'w' && tabs.length < 2) return
+    // Clicking a tab would also finish typing in a text field, such as a new name.
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+    change(key === 't' ? { type: 'new' } : { type: 'close', tab })
+    if (copy?.event?.type !== 'conflict') focusList(active)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase()
+      if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (key !== 't' && key !== 'w')) return
+      // A drag uses all keys until it ends.
+      if (e.defaultPrevented) return
+      // Otherwise macOS would close the window, even when ⌘W has no tab to close.
+      e.preventDefault()
+      if (!e.repeat) tabKeys.current(key)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
   const changePairs = async (change: Promise<Pair[]>) => {
     try {
       setPairs(await change)
@@ -339,13 +353,15 @@ export function App({ start }: { start: Start }) {
         <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>
           {([0, 1] as const)
             .map((slot) => {
-              const [pane, dispatch] = panes[slot]
+              const [pane, dispatch, tabs, onTabs] = panes[slot]
               return (
                 <PaneView
                   key={slot}
                   slot={slot}
                   active={active === slot}
                   pane={pane}
+                  tabs={tabs}
+                  onTabs={onTabs}
                   showHidden={prefs.showHidden}
                   dispatch={dispatch}
                   onActive={() => setActive(slot)}
@@ -412,6 +428,11 @@ export function App({ start }: { start: Start }) {
     </TextsProvider>
   )
 }
+
+const viewOf = ({ tabs, active }: Tabs) => ({
+  activeTab: tabs.findIndex((tab) => tab.id === active),
+  tabs: tabs.map(({ pane }) => ({ place: pane.place.id, sort: pane.sort })),
+})
 
 /** The path of a parent folder, only for display. Remove one name for each level. */
 function parentPath(place: Place, depth: number): string {

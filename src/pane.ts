@@ -1,5 +1,5 @@
-import { type Dispatch, useEffect, useReducer } from 'react'
-import type { AppError, Entry, Place, Sort } from './api'
+import { type Dispatch, useCallback, useEffect, useReducer } from 'react'
+import type { AppError, Entry, PaneStart, Place, Sort } from './api'
 import * as api from './api'
 
 export type Pane = {
@@ -31,7 +31,8 @@ export type Pane = {
 }
 
 export type PaneAction =
-  | { type: 'go'; place: Place }
+  /** With `from`, only if the tab still shows that folder. */
+  | { type: 'go'; place: Place; from?: number }
   | { type: 'back' }
   | { type: 'forward' }
   | { type: 'refresh' }
@@ -112,6 +113,7 @@ const finish = (pane: Pane): Pane => ({
 export function paneReducer(pane: Pane, action: PaneAction): Pane {
   switch (action.type) {
     case 'go': {
+      if (action.from !== undefined && action.from !== pane.place.id) return pane
       if (action.place.id === pane.place.id) return refresh(pane)
       const up = pane.place.crumbs.some((c) => c.id === action.place.id)
       const down = action.place.crumbs.some((c) => c.id === pane.place.id)
@@ -192,9 +194,76 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
   }
 }
 
-/** Reads and watches one pane's folder. Results from an earlier request are ignored. */
-export function usePane(slot: number, start: { place: Place; sort: Sort }): [Pane, Dispatch<PaneAction>] {
-  const [pane, dispatch] = useReducer(paneReducer, start, newPane)
+/** Each tab keeps its own folder, history, sorting and selection. */
+export type Tab = { id: number; pane: Pane }
+export type Tabs = { tabs: Tab[]; active: number; next: number }
+
+export type TabsAction =
+  /** A change in one tab. It may no longer be the open one. */
+  | { type: 'in'; tab: number; action: PaneAction }
+  | { type: 'new' }
+  | { type: 'open'; tab: number }
+  | { type: 'close'; tab: number }
+
+export const newTabs = ({ activeTab, tabs }: PaneStart): Tabs => ({
+  tabs: tabs.map((tab, id) => ({ id, pane: newPane(tab) })),
+  active: activeTab,
+  next: tabs.length,
+})
+
+const change = (state: Tabs, id: number, to: (pane: Pane) => Pane): Tabs => ({
+  ...state,
+  tabs: state.tabs.map((tab) => (tab.id === id ? { ...tab, pane: to(tab.pane) } : tab)),
+})
+
+/** Only the open tab is watched, so read the folder again. The old list stays visible until then. */
+const open = (state: Tabs, id: number): Tabs =>
+  change({ ...state, active: id }, id, (pane) => ({
+    ...pane,
+    request: pane.request + 1,
+    again: false,
+    renaming: null,
+  }))
+
+export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
+  const { tabs, active, next } = state
+  switch (action.type) {
+    case 'in':
+      return change(state, action.tab, (pane) => paneReducer(pane, action.action))
+    case 'new': {
+      const at = tabs.findIndex((tab) => tab.id === active)
+      const from = tabs[at]?.pane
+      if (!from) return state
+      // The same folder, so its list can be shown at once.
+      const tab = { id: next, pane: { ...newPane(from), entries: from.entries } }
+      return { tabs: [...tabs.slice(0, at + 1), tab, ...tabs.slice(at + 1)], active: next, next: next + 1 }
+    }
+    case 'open':
+      return action.tab === active || !tabs.some((tab) => tab.id === action.tab)
+        ? state
+        : open(state, action.tab)
+    case 'close': {
+      const at = tabs.findIndex((tab) => tab.id === action.tab)
+      if (at < 0 || tabs.length < 2) return state
+      const left = { ...state, tabs: tabs.filter((tab) => tab.id !== action.tab) }
+      const beside = left.tabs[at] ?? left.tabs[at - 1]
+      return action.tab === active && beside ? open(left, beside.id) : left
+    }
+  }
+}
+
+export type PaneState = [Pane, Dispatch<PaneAction>, Tabs, Dispatch<TabsAction>]
+
+/**
+ * One pane's tabs. Reads and watches the open tab's folder. Results from an earlier request are ignored.
+ * The second value changes the tab that's open now, even if it's called after another tab opens.
+ */
+export function usePane(slot: number, start: PaneStart): PaneState {
+  const [state, change] = useReducer(tabsReducer, start, newTabs)
+  const tab = state.active
+  // There is always an open tab.
+  const { pane } = state.tabs.find((t) => t.id === tab) as Tab
+  const dispatch = useCallback((action: PaneAction) => change({ type: 'in', tab, action }), [tab])
   const { request } = pane
   const place = pane.place.id
   const available = pane.error === null
@@ -206,7 +275,7 @@ export function usePane(slot: number, start: { place: Place; sort: Sort }): [Pan
       (entries) => dispatch({ type: 'loaded', place, request, entries }),
       (error) => dispatch({ type: 'failed', place, request, error: api.toError(error) }),
     )
-  }, [slot, place, request])
+  }, [slot, place, request, dispatch])
 
   useEffect(() => {
     if (!available && !mayReturn) return
@@ -216,13 +285,13 @@ export function usePane(slot: number, start: { place: Place; sort: Sort }): [Pan
     return () => {
       current = false
     }
-  }, [slot, place, available, mayReturn])
+  }, [slot, place, available, mayReturn, dispatch])
 
   useEffect(() => {
     const refresh = () => dispatch({ type: 'refresh' })
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [])
+  }, [dispatch])
 
-  return [pane, dispatch]
+  return [pane, dispatch, state, change]
 }
