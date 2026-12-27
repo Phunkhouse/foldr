@@ -266,6 +266,7 @@ fn send_batches(entries: Vec<Entry>, mut send: impl FnMut(Batch) -> Result<()>) 
 pub async fn list_folder(
     slot: u8,
     place: u64,
+    request: u64,
     on_batch: Channel<Batch>,
     foldr: State<'_, Shared>,
 ) -> Result<()> {
@@ -273,7 +274,7 @@ pub async fn list_folder(
     let foldr = foldr.inner().clone();
     background(move || {
         let path = foldr.registry.place_path(place)?;
-        let entries = browse::register(&foldr.registry, slot, browse::read_folder(&path)?);
+        let entries = browse::register(&foldr.registry, slot, request, browse::read_folder(&path)?);
         send_batches(entries, |batch| {
             on_batch
                 .send(batch)
@@ -1104,7 +1105,8 @@ mod tests {
         assert_eq!(place["name"], "Work");
         let id = &place["id"];
         let list = |slot: u8, id: &Value| {
-            let args = json!({ "slot": slot, "place": id, "onBatch": "__CHANNEL__:7" });
+            let args =
+                json!({ "slot": slot, "place": id, "request": 1, "onBatch": "__CHANNEL__:7" });
             call(&main, "list_folder", args)
         };
         assert_eq!(list(0, id), Ok(Value::Null));
@@ -1128,7 +1130,7 @@ mod tests {
         // Items open by ID. This one is a folder, so no other app opens.
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&fs::canonicalize(home.path()).unwrap()).unwrap();
-        let entry = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let entry = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let opened = call(&main, "open_entry", json!({ "entry": entry })).unwrap();
         assert_eq!(
             (&opened["type"], &opened["place"]["id"]),
@@ -1160,7 +1162,7 @@ mod tests {
 
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&real).unwrap();
-        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let rename = |id: &Value, name: &str| {
             call(&main, "rename_entry", json!({ "entry": id, "name": name }))
         };
@@ -1182,7 +1184,7 @@ mod tests {
         let main = window(&app, "main");
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&real).unwrap();
-        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         fs::remove_file(real.join("a")).unwrap();
         assert_eq!(
             call(&main, "trash_entries", json!({ "entries": [id, 999] })),
@@ -1206,7 +1208,7 @@ mod tests {
         // Every list gives new IDs.
         let ids = || {
             let found = browse::read_folder(&real).unwrap();
-            let listed = browse::register(&foldr.registry, 0, found).into_iter();
+            let listed = browse::register(&foldr.registry, 0, 1, found).into_iter();
             listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
         };
         let id = |name: &str| ids()[name];
@@ -1265,7 +1267,7 @@ mod tests {
         let to = call(&main, "go_to_path", json!({ "text": "~/to" })).unwrap()["id"].clone();
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&real.join("from")).unwrap();
-        let id = browse::register(&foldr.registry, 0, found).remove(0).id;
+        let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let send = |id: u64, place: &Value, moving: bool| {
             let channel = "__CHANNEL__:9";
             let args =
@@ -1293,7 +1295,7 @@ mod tests {
         fs::write(real.join("from/c"), "c").unwrap();
         let ids = |slot, name: &str| {
             let found = browse::read_folder(&real.join(name)).unwrap();
-            let listed = browse::register(&foldr.registry, slot, found).into_iter();
+            let listed = browse::register(&foldr.registry, slot, 1, found).into_iter();
             listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
         };
         let (from, inside) = (ids(0, "from"), ids(1, "to"));
@@ -1425,7 +1427,7 @@ mod tests {
         );
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(&real.join("Work")).unwrap();
-        let listed = browse::register(&foldr.registry, 0, found);
+        let listed = browse::register(&foldr.registry, 0, 1, found);
         let id = listed.iter().find(|e| e.name == "a.txt").unwrap().id;
         let file = info("entry_info", json!({ "entry": id }));
         assert_eq!(

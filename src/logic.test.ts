@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { toError } from './api'
 import { formatDate, formatSize } from './format'
 import { dictionaries, errorText } from './i18n'
@@ -64,6 +64,52 @@ describe('formatting', () => {
     expect(formatDate(new Date(2027, 0, 1, 9, 5).getTime(), en, now)).toMatch(/^Today 0?9:05$/)
     expect(formatDate(new Date(2026, 11, 31, 23, 0).getTime(), cs, now)).toBe('Včera 23:00')
     expect(formatDate(new Date(2026, 11, 30).getTime(), en, now)).toBe('30 Dec 2026')
+    expect(formatDate(Number.MAX_SAFE_INTEGER, en, now)).toBe('–')
+  })
+
+  it('gives the same text as the built-in functions, in any time zone', () => {
+    // The Mac's time zone can change while Foldr is open. These are minutes behind UTC in winter.
+    const zones = { 'Europe/Prague': -60, 'America/New_York': 300, 'Asia/Kathmandu': -345 }
+    try {
+      for (const [zone, offset] of Object.entries(zones)) {
+        vi.stubEnv('TZ', zone)
+        expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(offset)
+        const now = new Date(2026, 6, 15, 12, 0)
+        for (const t of [en, cs]) {
+          for (let hours = 0; hours < 24 * 400; hours += 7) {
+            const date = new Date(now.getTime() - hours * 3_600_000)
+            const time = date.toLocaleTimeString(t.locale, { hour: 'numeric', minute: '2-digit' })
+            const day = date.toLocaleDateString(t.locale, { day: 'numeric', month: 'short', year: 'numeric' })
+            // It's noon now, so today is the last 12 hours and yesterday the 24 before that.
+            const wanted = hours <= 12 ? `${t.today} ${time}` : hours <= 36 ? `${t.yesterday} ${time}` : day
+            expect(formatDate(date.getTime(), t, now)).toBe(wanted)
+          }
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('prepares each language only once', () => {
+    const now = new Date(2026, 6, 15, 12, 0)
+    const show = () =>
+      [en, cs].flatMap((t) => [
+        formatSize(1234, t),
+        formatSize(123_456, t),
+        formatDate(now.getTime(), t, now),
+        formatDate(0, t, now),
+      ])
+    const before = show()
+    const slow = [
+      vi.spyOn(Intl, 'DateTimeFormat'),
+      vi.spyOn(Intl, 'NumberFormat'),
+      vi.spyOn(Number.prototype, 'toLocaleString'),
+      vi.spyOn(Date.prototype, 'toLocaleTimeString'),
+      vi.spyOn(Date.prototype, 'toLocaleDateString'),
+    ]
+    expect(show()).toEqual(before)
+    for (const used of slow) expect(used).not.toHaveBeenCalled()
   })
 })
 
