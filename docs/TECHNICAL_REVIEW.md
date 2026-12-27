@@ -265,7 +265,7 @@ It does not allow use of real user files, admin access, paid services, Apple or 
 | 1. Read-only core | Panes, navigation, saved pairs, opening files, session restore, language and transitions | Medium |
 | 2. File operations | Rename, new folder, copy, move, Trash, conflicts and recovery | High |
 | 3. Faster workflows | Tabs, shortcuts and dragging between panes | Medium |
-| 4. Personal trial | All checks, then seven days alongside ForkLift | Medium plus trial |
+| 4. Personal trial | All checks, then seven days alongside the owner's current file manager | Medium plus trial |
 | Later: Windows | Windows file operations, shortcuts, build and real-device tests | High |
 | Later: sync | Folder-based sync and tests with each provider | Medium |
 
@@ -283,5 +283,5 @@ Save tab data in a suitable format from stage 1, even though the full tab featur
 | T-02–T-04: later sync | Plan for a folder the user chooses, with one file per device. Decide the final design when sync is scheduled. |
 | Shortcuts and dragging | Use the Mac shortcuts in the implementation plan. Use ← and → to switch panes when a file list is focused, ⌥⌘V to paste and move, and ⌘ while dragging to move. Test them in the native app. |
 | Running and installing | Use Tauri's development mode while building, then a locally built `.app` for personal use. Compare ad-hoc signing with a free Apple development identity only if repeated prompts are a problem. Using an Apple account needs separate approval. |
-| Other apps | **Still unanswered:** are dragging to or from other apps, copy/paste with Finder, Quick Look or network drives essential? Dragging needs an answer before the native drag design. All four affect whether Foldr can replace ForkLift. |
+| Other apps | **Still unanswered:** are dragging to or from other apps, copy/paste with Finder, Quick Look or network drives essential? Dragging needs an answer before the native drag design. All four affect whether Foldr can replace the owner's current file manager. |
 | Sorting | Add sorting by name, size and modified date to the MVP requirements. It is in the prototype but hasn't been approved as a requirement. |

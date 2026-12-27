@@ -83,6 +83,12 @@ impl Foldr {
         self.copying.stop(Duration::from_secs(5));
     }
 
+    fn places(&self) -> Places {
+        let pinned = self.library().pinned();
+        let volumes = platform::mounted_volumes();
+        browse::places(&self.registry, &volumes, &self.home, &pinned)
+    }
+
     fn describe(&self, path: &Path) -> Place {
         browse::describe(&self.registry, &platform::mounted_volumes(), path)
     }
@@ -467,9 +473,74 @@ pub async fn list_volumes(foldr: State<'_, Shared>) -> Result<Vec<Place>> {
 #[tauri::command]
 pub async fn list_places(foldr: State<'_, Shared>) -> Result<Places> {
     let foldr = foldr.inner().clone();
+    background(move || Ok(foldr.places())).await
+}
+
+/// Add a folder to the sidebar's favorites.
+#[tauri::command]
+pub async fn pin_folder(place: u64, foldr: State<'_, Shared>) -> Result<Places> {
+    let foldr = foldr.inner().clone();
     background(move || {
-        let volumes = platform::mounted_volumes();
-        Ok(browse::places(&foldr.registry, &volumes, &foldr.home))
+        let path = foldr.registry.place_path(place)?;
+        browse::existing_folder(&path)?;
+        let shown = foldr.places();
+        let mut shown = shown.favorites.iter().chain(&shown.locations);
+        if !shown.any(|s| s.place.id == place) {
+            foldr.library().pin(&path)?;
+        }
+        Ok(foldr.places())
+    })
+    .await
+}
+
+/// Take a pinned folder out of the sidebar. The folder itself doesn't change.
+#[tauri::command]
+pub async fn unpin_folder(place: u64, foldr: State<'_, Shared>) -> Result<Places> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = foldr.registry.place_path(place)?;
+        foldr.library().unpin(&path)?;
+        Ok(foldr.places())
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct Ejected {
+    /// Every disk that's gone. One device can have several.
+    disks: Vec<Place>,
+    /// Where the tabs on those disks should go.
+    home: Place,
+}
+
+/// Eject a disk that the sidebar shows with an eject button, but never during a copy.
+#[tauri::command]
+pub async fn eject_disk(place: u64, foldr: State<'_, Shared>) -> Result<Ejected> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let disk = foldr.registry.place_path(place)?;
+        let before = platform::mounted_volumes();
+        if !before.contains(&disk) {
+            return Err(AppError::Changed);
+        }
+        if !platform::is_ejectable(&disk) {
+            return Err(AppError::EjectFailed);
+        }
+        // Get the names while the disks are still connected.
+        let mut disks: Vec<_> = before
+            .iter()
+            .map(|v| (v, browse::describe(&foldr.registry, &before, v)))
+            .collect();
+        let ejected = foldr.copying.while_idle(|| platform::eject(&disk))?;
+        let after = platform::mounted_volumes();
+        if !ejected || after.contains(&disk) {
+            return Err(AppError::EjectFailed);
+        }
+        disks.retain(|(path, _)| !after.contains(path));
+        Ok(Ejected {
+            disks: disks.into_iter().map(|(_, place)| place).collect(),
+            home: foldr.describe(&foldr.home),
+        })
     })
     .await
 }
@@ -874,6 +945,36 @@ mod tests {
     }
 
     #[test]
+    fn pins_folders_and_ejects_only_external_disks() {
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        fs::create_dir(real.join("Trips")).unwrap();
+        let app = app(&real);
+        let main = window(&app, "main");
+        let go = |text: &str| call(&main, "go_to_path", json!({ "text": text })).unwrap();
+        let pinned = |cmd: &str, place: &Value| {
+            let places = call(&main, cmd, json!({ "place": place["id"] })).unwrap();
+            let all = places["favorites"].as_array().unwrap().iter();
+            let pinned = all.filter(|s| s["spot"] == "folder");
+            pinned
+                .map(|s| s["place"]["name"].clone())
+                .collect::<Vec<_>>()
+        };
+        let trips = go("~/Trips");
+        assert_eq!(pinned("pin_folder", &trips), ["Trips"]);
+        // A second time, or a folder that's always there, changes nothing.
+        assert_eq!(pinned("pin_folder", &trips), ["Trips"]);
+        assert_eq!(pinned("pin_folder", &go("~")), ["Trips"]);
+        assert!(pinned("unpin_folder", &trips).is_empty());
+        assert!(real.join("Trips").exists());
+
+        // The startup disk can't be ejected, and a folder isn't a disk.
+        let eject = |place: &Value| call(&main, "eject_disk", json!({ "place": place["id"] }));
+        assert_eq!(eject(&go("/")).unwrap_err()["code"], "ejectFailed");
+        assert_eq!(eject(&trips).unwrap_err()["code"], "changed");
+    }
+
+    #[test]
     fn other_windows_cannot_use_any_command() {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
@@ -885,6 +986,9 @@ mod tests {
             "go_to_path",
             "list_volumes",
             "list_places",
+            "pin_folder",
+            "unpin_folder",
+            "eject_disk",
             "watch_disks",
             "create_folder",
             "rename_entry",

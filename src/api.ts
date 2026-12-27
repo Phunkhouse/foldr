@@ -20,10 +20,11 @@ export type Spot =
   | 'downloads'
   | 'pictures'
   | 'applications'
+  | 'folder'
   | 'cloud'
   | 'disk'
 /** A place in the sidebar. Only disks have free space, in bytes. */
-export type Shortcut = { place: Place; spot: Spot; free: number | null }
+export type Shortcut = { place: Place; spot: Spot; free: number | null; ejectable: boolean }
 export type Places = { favorites: Shortcut[]; locations: Shortcut[] }
 export type SortKey = 'name' | 'size' | 'modified'
 export type Sort = { key: SortKey; descending: boolean }
@@ -90,6 +91,7 @@ const CODES = [
   'copyDiffers',
   'nothingToPaste',
   'clipboardFailed',
+  'ejectFailed',
   'pathNotSupported',
   'saveFailed',
   'settingsLocked',
@@ -124,6 +126,11 @@ export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
 export const listPlaces = () => invoke<Places>('list_places')
+/** Adds a folder to the favorites, or removes a pinned one. Both return the new lists. */
+export const pinFolder = (place: number) => save<Places>('pin_folder', { place })
+export const unpinFolder = (place: number) => save<Places>('unpin_folder', { place })
+/** Returns every disk that was ejected with it, because one device can have several. */
+export const ejectDisk = (place: number) => invoke<{ disks: Place[]; home: Place }>('eject_disk', { place })
 /** Tells when a disk connects or disconnects. */
 export function watchDisks(changed: () => void) {
   const onChange = new Channel<null>()

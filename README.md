@@ -1,8 +1,8 @@
 # Foldr
 
-Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets macOS on Apple Silicon. Windows 11 x64 and cloud sync are planned for later releases. It is designed for quick navigation, saved directory pairs and safe everyday file operations. The product goal is to replace ForkLift in David Křapka’s daily workflow.
+Foldr is a sleek, minimalist personal dual-pane file manager. The MVP targets macOS on Apple Silicon. Windows 11 x64 and cloud sync are planned for later releases. It is designed for quick navigation, saved directory pairs and safe everyday file operations.
 
-**Status** Product discovery and the Mac technical review are complete. The Mac proof of concept is complete, with some known gaps. The owner approved building the Mac MVP with Tauri. Stage 1, the browsing-only version, is complete except for a few checks. It can't change your files.
+**Status** The Mac version can browse, copy, move, rename and trash files. It hasn't had its final trial yet. See the [current status](docs/STATUS.md).
 
 - Independent panes and tabs, named workspaces, and local session restoration.
 - Copy, move, rename, create folders, native Trash, and open in the default application.
@@ -21,7 +21,7 @@ pnpm verify
 pnpm app
 ```
 
-`pnpm verify` runs every check. `pnpm app` opens Foldr for development. To build and install the app, see the [runbook](docs/runbook.md). For progress, see the [current status](docs/STATUS.md).
+`pnpm verify` runs every check. `pnpm app` opens Foldr for development. To build and install the app, see the [runbook](docs/runbook.md).
 
 ## Documentation
 

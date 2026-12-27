@@ -282,6 +282,18 @@ export function App({ start }: { start: Start }) {
     focusList(slot)
   }
 
+  const ejectDisk = async (disk: Place) => {
+    setMessages((all) => all.filter((m) => !m.change))
+    try {
+      const { disks, home } = await api.ejectDisk(disk.id)
+      const ids = new Set(disks.map((d) => d.id))
+      for (const [, , , onTabs] of panes) onTabs({ type: 'ejected', disks: ids, home })
+      tell(t.ejected(disks.map((d) => d.name)))
+    } catch (error) {
+      fail(error, true)
+    }
+  }
+
   // These work in the active pane, wherever the keyboard is.
   const tabKeys = useRef((_how: TabKey) => {})
   tabKeys.current = (how) => {
@@ -365,6 +377,7 @@ export function App({ start }: { start: Start }) {
             at={places[active ? 1 : 0]}
             changes={finished}
             onOpen={openPlace}
+            onEject={ejectDisk}
             onError={fail}
           />
           <div className={className} style={{ '--split': `${split}%` } as CSSProperties}>

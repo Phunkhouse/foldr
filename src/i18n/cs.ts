@@ -118,6 +118,14 @@ export const cs: Dict = {
   home: 'Domů',
   freeSpace: (size) => `${size} volných`,
   otherPaneHint: '⌥ kliknutím se otevře v druhém panelu',
+  pin: (name) => `Přidat „${name}“ do oblíbených`,
+  alreadyInSidebar: (name) => `„${name}“ už v postranním panelu je`,
+  unpin: (name) => `Odebrat „${name}“ z oblíbených`,
+  eject: (name) => `Vysunout „${name}“`,
+  ejected: (names) => {
+    const all = names.map((name) => `„${name}“`)
+    return `Teď můžete odpojit ${new Intl.ListFormat('cs').format(all)}.`
+  },
   savedPairs: 'Uložené dvojice',
   managePairs: 'Uložit a spravovat dvojice',
   newPair: 'Název nové dvojice',
@@ -157,6 +165,8 @@ export const cs: Dict = {
       'Na tomto disku Foldr nedokáže položky bezpečně přejmenovat, takže se nic nezměnilo. Toto omezení mají disky exFAT a FAT.',
     nothingToPaste: 'Ve schránce nejsou žádné soubory. Nejdřív je zkopírujte ve Foldru nebo Finderu.',
     clipboardFailed: 'Foldr nemohl použít schránku. Zkuste to znovu.',
+    ejectFailed:
+      'Disk se nepodařilo vysunout, takže ho ještě neodpojujte. Možná ho nebo jiný disk na stejném zařízení používá některá aplikace. Zavřete jejich soubory a zkuste to znovu.',
     pathNotSupported: 'Tuto složku nelze uložit, protože její cesta obsahuje nepodporované znaky.',
     saveFailed: 'Nastavení se nepodařilo uložit. Zkontrolujte volné místo na spouštěcím disku.',
     settingsLocked:

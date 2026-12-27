@@ -1,6 +1,6 @@
 # Project specification
 
-**Product owner** David Křapka  
+**Product owner** The repository owner  
 **Approved by the owner** 2026-11-29
 
 This file is the only source for Foldr's requirements. It replaces `docs/DISCOVERY.md`, which is still in Git history, and keeps the same IDs.
@@ -13,16 +13,16 @@ This file is the only source for Foldr's requirements. It replaces `docs/DISCOVE
 
 ## Purpose and users
 
-The owner has paid for ForkLift for about three years. The essential workflows are two independent file browsers side by side, quick restoration of favorite directory pairs, and routine file management between those directories. Foldr is a lightweight personal desktop file manager for those workflows. The owner knows React, TypeScript, modern CSS, SCSS and pnpm and expects AI-assisted development with Claude Code.
+The owner has used a paid file manager for about three years. The essential workflows are two independent file browsers side by side, quick restoration of favorite directory pairs, and routine file management between those directories. Foldr is a lightweight personal desktop file manager for those workflows. The owner knows React, TypeScript, modern CSS, SCSS and pnpm and expects AI-assisted development with Claude Code.
 
 - **R1** Release on macOS first. The MVP build target is macOS ARM64. Windows 11 x64 is planned for a later release.
 - **R2** Target **0 CZK/year** in mandatory recurring infrastructure costs for personal use. Local work must be available offline without an account or a running backend.
-- **Primary success metric** The owner can uninstall ForkLift without losing functionality essential to the daily workflow.
-- **Validation** Restore a saved pair in one interaction. Compare routine operations with the same tasks in ForkLift. Verify local operation offline. Run a seven-day trial alongside ForkLift with zero critical workflow blockers or file safety incidents.
+- **Primary success metric** The owner can uninstall their current file manager without losing functionality essential to the daily workflow.
+- **Validation** Restore a saved pair in one interaction. Compare routine operations with the same tasks in the owner's current file manager. Verify local operation offline. Run a seven-day trial alongside it with zero critical workflow blockers or file safety incidents.
 
 ### Background
 
-The original feasibility assessment supports a small prototype after technical approval. Product uncertainty is low because the owner already uses the workflow. The main MVP engineering risks are file integrity and macOS behavior. Windows behavior and safe sync are risks for later releases. Effort estimates remain provisional until the technical proof of concept. Staying with ForkLift and trying Double Commander or DualCommander were considered. Exact workflow parity for saved directory pairs in those alternatives remained unverified. The owner later ruled out Double Commander because of its UI and wants a sleek, modern and minimalist app. The owner approved the Foldr MVP.
+The original feasibility assessment supports a small prototype after technical approval. Product uncertainty is low because the owner already uses the workflow. The main MVP engineering risks are file integrity and macOS behavior. Windows behavior and safe sync are risks for later releases. Effort estimates remain provisional until the technical proof of concept. Staying with the current file manager and trying Double Commander or DualCommander were considered. Exact workflow parity for saved directory pairs in those alternatives remained unverified. The owner later ruled out Double Commander because of its UI and wants a sleek, modern and minimalist app. The owner approved the Foldr MVP.
 
 ## Scope
 
@@ -200,7 +200,7 @@ Custom shortcut remapping is not mandatory for MVP.
 
 - Show one sidebar for both panes with three sections: Pairs, Favorites and Locations.
 - Favorites are Home, Desktop, Documents, Downloads, Pictures, Applications and folders the user pins.
-- Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button.
+- Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button. macOS ejects every disk on the same device, so say which ones can be unplugged. Never eject during a copy or move. Tabs on an ejected disk go to the home folder.
 - A pair opens in both panes. A place opens in the active pane, or in the other pane with ⌥ click.
 - Dropping files on a place copies them there.
 - The sidebar can be folded to icons.

@@ -10,7 +10,7 @@ pub mod moving;
 #[cfg(test)]
 mod moving_tests;
 #[cfg(test)]
-mod test_disk;
+pub mod test_disk;
 #[cfg(target_os = "macos")]
 use macos::{move_to_trash, rename_without_replacing};
 

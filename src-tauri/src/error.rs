@@ -58,6 +58,8 @@ pub enum AppError {
     NothingToPaste,
     /// macOS didn't accept the items for the clipboard, or didn't answer.
     ClipboardFailed,
+    /// macOS couldn't eject the disk, or only some of the disks on the same device.
+    EjectFailed,
     /// Foldr can't save this path because it isn't valid Unicode.
     PathNotSupported,
     /// Foldr's settings couldn't be saved.

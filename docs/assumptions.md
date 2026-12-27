@@ -34,7 +34,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | O-01 | Tauri can meet the file, performance, dragging and security needs on macOS. The checks run so far passed, but VoiceOver and the gaps in the results remain. | T-01, AC-01, AC-09, NFR-05, NFR-09, NFR-12 | VoiceOver and performance checks in the real app, then the seven-day trial |
 | O-05 | Reading a cloud file that isn't downloaded may start a download. | AC-04, NFR-05 | Later test in a disposable cloud folder, after separate owner approval |
 | O-06 | A cloud-synced folder the user chooses can provide reliable sync. | D-08, T-02–T-04, AC-12 | Test each provider on two devices when sync is scheduled |
-| O-07 | Foldr can replace ForkLift without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |
+| O-07 | Foldr can replace the owner's current file manager without Quick Look or network drives. | Product success measure, D-09 | Seven-day trial |
 | O-09 | macOS never asks for clipboard permission when the user pastes with ⌘V from the Edit menu. Apple documents that a paste started by the user is always allowed. The test app couldn't check this, because macOS already gave it full clipboard access. | D-09, AC-13 | Watch for a question when the owner first pastes in the installed app, and after macOS updates |
 | O-10 | The settings panel closing during automated clicks was probably caused by the testing tool, not Foldr. It stayed open when the owner clicked it. The recorded input couldn't be read, so this isn't proven. | Stage 1 UI | Owner's stage 1 check |
 
