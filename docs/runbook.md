@@ -4,7 +4,7 @@ How to run, build and install Foldr. Add only commands that have been tested, an
 
 ## Environments
 
-The MVP runs only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). Foldr saves its settings in `~/Library/Application Support/app.foldr.desktop`. Development and installed copies share that folder, so give a development copy its own one with `FOLDR_DATA_DIR`:
+The MVP runs only on the owner's Apple Silicon Mac. Run `pnpm app` for development (**unverified**). Foldr saves its settings in `~/Library/Application Support/app.foldr.desktop`. Development and installed copies share that folder, and only one open copy can use it. A second one says that Foldr is already open, and quits. To have both open, give the development copy its own folder with `FOLDR_DATA_DIR`:
 
 ```sh
 FOLDR_DATA_DIR="$(mktemp -d)" pnpm app
@@ -44,6 +44,7 @@ CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.githu
 ## Backup and restore
 
 - Foldr saves three files: `settings.json` (preferences and pair names, without paths), `device.json` (each pair's folders on this Mac) and `session.json` (open folders and window position).
+- The empty `foldr.lock` in the same folder shows macOS which open copy uses the settings. It stays there after Foldr quits and never needs to be deleted. Versions before 2026-12-27 don't check it.
 - Before replacing a valid file, Foldr copies it to a `.bak` file. If a file is damaged, Foldr keeps a copy of it and uses the backup. If there is no usable backup, it uses default settings. Automated tests cover these cases.
 - Foldr never overwrites a file saved by a newer version. It uses default settings and doesn't save changes to that file.
 - Restoring settings by hand is **unverified**. Quit Foldr and copy the whole settings folder before changing anything.
