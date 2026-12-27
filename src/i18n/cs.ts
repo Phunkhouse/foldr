@@ -129,6 +129,24 @@ export const cs: Dict = {
   open: 'Otevřít',
   openInNewTab: 'Otevřít na nové kartě',
   openInOtherPane: 'Otevřít v druhém panelu',
+  openWith: 'Otevřít v aplikaci',
+  defaultApp: 'výchozí',
+  otherApp: 'Jiná…',
+  chooseApp: (name) => `Vyberte aplikaci pro otevření položky „${name}“.`,
+  share: 'Sdílet…',
+  getInfo: 'Informace',
+  infoAbout: (name) => `Informace o položce „${name}“`,
+  closeInfo: 'Zavřít informace',
+  kind: 'Druh',
+  kindOf: (kind, _, extension) =>
+    kind === 'folder'
+      ? 'Složka'
+      : extension === 'APP'
+        ? 'Aplikace'
+        : extension
+          ? `Soubor ${extension}`
+          : 'Soubor',
+  where: 'Umístění',
   showInFinder: 'Zobrazit ve Finderu',
   addToFavorites: 'Přidat do oblíbených',
   removeFromFavorites: 'Odebrat z oblíbených',

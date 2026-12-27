@@ -1,14 +1,17 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 
+import type { Point } from '../api'
+
 type Props = {
   label: string
-  anchor: RefObject<HTMLElement | null>
+  /** A button, or a point in the window. */
+  anchor: RefObject<HTMLElement | null> | Point
   align: 'left' | 'right'
   onClose: () => void
   children: ReactNode
 }
 
-/** A small panel below a button. Escape or a click outside closes it, and focus returns to the button. */
+/** A small panel below a button or at a point. Escape or a click outside closes it, and focus returns to the button. */
 export function Popover({ label, anchor, align, onClose, children }: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -16,8 +19,15 @@ export function Popover({ label, anchor, align, onClose, children }: Props) {
 
   useLayoutEffect(() => {
     const box = panel.current
+    if (!box) return
+    if ('x' in anchor) {
+      box.style.left = `${Math.max(8, Math.min(anchor.x, window.innerWidth - box.offsetWidth - 8))}px`
+      box.style.top = `${Math.max(8, Math.min(anchor.y, window.innerHeight - box.offsetHeight - 8))}px`
+      box.querySelector('button')?.focus({ focusVisible: false } as FocusOptions)
+      return
+    }
     const button = anchor.current
-    if (!box || !button) return
+    if (!button) return
     const at = button.getBoundingClientRect()
     const left = align === 'left' ? at.left : at.right - box.offsetWidth
     box.style.left = `${Math.max(8, Math.min(left, window.innerWidth - box.offsetWidth - 8))}px`
@@ -31,7 +41,8 @@ export function Popover({ label, anchor, align, onClose, children }: Props) {
   useEffect(() => {
     const outside = (e: PointerEvent) => {
       const target = e.target as Node
-      if (!panel.current?.contains(target) && !anchor.current?.contains(target)) close.current()
+      const button = 'x' in anchor ? null : anchor.current
+      if (!panel.current?.contains(target) && !button?.contains(target)) close.current()
     }
     const onEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

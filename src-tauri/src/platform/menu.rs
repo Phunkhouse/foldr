@@ -1,14 +1,15 @@
 //! A native macOS menu at a point in Foldr's window. The UI sends the texts and gets back which item was
 //! chosen, so choosing one can only do what the UI could already ask for.
+use super::apps::App;
 use crate::library::Theme;
 use objc2::{define_class, msg_send, rc::Retained, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSWindow,
+    NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSWindow, NSWorkspace,
 };
-use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSPoint, NSString};
+use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSPoint, NSSize, NSString};
 use serde::Deserialize;
-use std::cell::Cell;
+use std::{cell::Cell, path::PathBuf};
 use tauri::{Runtime, WebviewWindow};
 
 /// The shortcut shown beside an item. It's only a reminder, because the menu closes with any key.
@@ -23,6 +24,20 @@ pub enum Key {
     Copy,
     Paste,
     NewFolder,
+    Info,
+    /// It has an icon but no shortcut.
+    Share,
+}
+
+/// Opens a submenu with the apps that can open a file.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenWith {
+    pub entry: u64,
+    /// Shown after the default app's name.
+    pub default_text: String,
+    /// The last item, for choosing any other app.
+    pub other_text: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -33,6 +48,16 @@ pub struct MenuItem {
     pub enabled: bool,
     /// It works only with files on the clipboard, such as Paste.
     pub needs_files: bool,
+    pub open_with: Option<OpenWith>,
+}
+
+/// The number of the chosen item, counted across all groups. For an app in the submenu, it's the number
+/// of the item that opened the submenu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Chosen {
+    Item(usize),
+    App(usize, PathBuf),
+    OtherApp(usize),
 }
 
 impl Key {
@@ -49,18 +74,20 @@ impl Key {
             Self::Copy => ("c", cmd),
             Self::Paste => ("v", cmd),
             Self::NewFolder => ("n", shift),
+            Self::Info => ("i", cmd),
+            Self::Share => ("", NSEventModifierFlags::empty()),
         }
     }
 }
 
 define_class!(
-    // SAFETY: NSObject has no subclassing requirements, and Chosen doesn't implement Drop.
+    // SAFETY: NSObject has no subclassing requirements, and Target doesn't implement Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Cell<Option<usize>>]
-    struct Chosen;
+    struct Target;
 
-    impl Chosen {
+    impl Target {
         #[unsafe(method(choose:))]
         fn choose(&self, item: &NSMenuItem) {
             self.ivars().set(usize::try_from(item.tag()).ok());
@@ -68,10 +95,107 @@ define_class!(
     }
 );
 
-impl Chosen {
+impl Target {
     fn new(main: MainThreadMarker) -> Retained<Self> {
         let this = Self::alloc(main).set_ivars(Cell::new(None));
         unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// The menu's rows report their position in `choices`.
+struct Builder<'a> {
+    target: &'a Target,
+    main: MainThreadMarker,
+    choices: Vec<Chosen>,
+}
+
+impl Builder<'_> {
+    fn row(&mut self, text: &str, key: Option<Key>, choice: Chosen) -> Retained<NSMenuItem> {
+        let (key, modifiers) = key.map_or(("", NSEventModifierFlags::empty()), Key::shortcut);
+        // SAFETY: the target implements this action, and it outlives the menu.
+        let row = unsafe {
+            let row = NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(self.main),
+                &NSString::from_str(text),
+                Some(sel!(choose:)),
+                &NSString::from_str(key),
+            );
+            row.setTarget(Some(self.target));
+            row
+        };
+        row.setKeyEquivalentModifierMask(modifiers);
+        row.setTag(self.choices.len() as isize);
+        self.choices.push(choice);
+        row
+    }
+
+    fn menu(&self) -> Retained<NSMenu> {
+        let menu = NSMenu::new(self.main);
+        menu.setAutoenablesItems(false);
+        menu
+    }
+
+    fn build(&mut self, groups: &[Vec<MenuItem>], apps: &[App]) -> Retained<NSMenu> {
+        let menu = self.menu();
+        let mut number = 0;
+        for (i, group) in groups.iter().enumerate() {
+            if i > 0 {
+                menu.addItem(&NSMenuItem::separatorItem(self.main));
+            }
+            for item in group {
+                let row = self.row(&item.text, item.key, Chosen::Item(number));
+                row.setEnabled(item.enabled);
+                let symbol = match item.key {
+                    Some(Key::Trash) => Some("trash"),
+                    Some(Key::Share) => Some("square.and.arrow.up"),
+                    _ => None,
+                };
+                if let Some(symbol) = symbol {
+                    let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                        &NSString::from_str(symbol),
+                        None,
+                    );
+                    row.setImage(image.as_deref());
+                    show_image(&row);
+                }
+                if let Some(open_with) = &item.open_with {
+                    // Clicking the item itself must only open the submenu, not choose it.
+                    // SAFETY: an item without an action does nothing.
+                    unsafe {
+                        row.setAction(None);
+                        row.setTarget(None);
+                    }
+                    row.setSubmenu(Some(&self.apps(open_with, apps, number)));
+                }
+                menu.addItem(&row);
+                number += 1;
+            }
+        }
+        menu
+    }
+
+    /// The first app is the default one.
+    fn apps(&mut self, texts: &OpenWith, apps: &[App], number: usize) -> Retained<NSMenu> {
+        let menu = self.menu();
+        for (i, app) in apps.iter().enumerate() {
+            let text = match i {
+                0 => format!("{} ({})", app.name, texts.default_text),
+                _ => app.name.clone(),
+            };
+            let row = self.row(&text, None, Chosen::App(number, app.path.clone()));
+            if let Some(path) = app.path.to_str() {
+                let icon = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+                icon.setSize(NSSize::new(16.0, 16.0));
+                row.setImage(Some(&icon));
+                show_image(&row);
+            }
+            menu.addItem(&row);
+        }
+        if !apps.is_empty() {
+            menu.addItem(&NSMenuItem::separatorItem(self.main));
+        }
+        menu.addItem(&self.row(&texts.other_text, None, Chosen::OtherApp(number)));
+        menu
     }
 }
 
@@ -84,45 +208,14 @@ fn show_image(item: &NSMenuItem) {
     }
 }
 
-/// The items are numbered across all groups, with a line between the groups.
-fn build(groups: &[Vec<MenuItem>], target: &Chosen, main: MainThreadMarker) -> Retained<NSMenu> {
-    let menu = NSMenu::new(main);
-    menu.setAutoenablesItems(false);
-    let mut tag = 0;
-    for (i, group) in groups.iter().enumerate() {
-        if i > 0 {
-            menu.addItem(&NSMenuItem::separatorItem(main));
-        }
-        for item in group {
-            let (key, modifiers) = item
-                .key
-                .map_or(("", NSEventModifierFlags::empty()), Key::shortcut);
-            // SAFETY: the target implements this action, and it outlives the menu.
-            let row = unsafe {
-                let row = NSMenuItem::initWithTitle_action_keyEquivalent(
-                    NSMenuItem::alloc(main),
-                    &NSString::from_str(&item.text),
-                    Some(sel!(choose:)),
-                    &NSString::from_str(key),
-                );
-                row.setTarget(Some(target));
-                row
-            };
-            row.setKeyEquivalentModifierMask(modifiers);
-            row.setEnabled(item.enabled);
-            row.setTag(tag);
-            if item.key == Some(Key::Trash) {
-                let trash = NSString::from_str("trash");
-                let image =
-                    NSImage::imageWithSystemSymbolName_accessibilityDescription(&trash, None);
-                row.setImage(image.as_deref());
-                show_image(&row);
-            }
-            menu.addItem(&row);
-            tag += 1;
-        }
-    }
-    menu
+/// Menus and panels follow the theme chosen in Foldr, not only the one in macOS.
+pub fn appearance(theme: Theme) -> Option<Retained<NSAppearance>> {
+    let name = match theme {
+        Theme::System => return None,
+        Theme::Light => unsafe { NSAppearanceNameAqua },
+        Theme::Dark => unsafe { NSAppearanceNameDarkAqua },
+    };
+    NSAppearance::appearanceNamed(name)
 }
 
 /// Show the menu and wait until it closes. `x` and `y` are in points from the top left of the window.
@@ -130,25 +223,27 @@ fn build(groups: &[Vec<MenuItem>], target: &Chosen, main: MainThreadMarker) -> R
 pub fn show_menu<R: Runtime>(
     window: &WebviewWindow<R>,
     groups: &[Vec<MenuItem>],
+    apps: &[App],
     (x, y): (f64, f64),
     theme: Theme,
-) -> Option<usize> {
+) -> Option<Chosen> {
     let main = MainThreadMarker::new()?;
     // SAFETY: Tauri returns its own open window, and this is the main thread.
     let window: &NSWindow = unsafe { window.ns_window().ok()?.cast::<NSWindow>().as_ref()? };
     let height = window.contentView()?.frame().size.height;
-    let target = Chosen::new(main);
-    let menu = build(groups, &target, main);
-    // The menu follows the theme chosen in Foldr, not only the one in macOS.
-    let name = match theme {
-        Theme::System => None,
-        Theme::Light => Some(unsafe { NSAppearanceNameAqua }),
-        Theme::Dark => Some(unsafe { NSAppearanceNameDarkAqua }),
+    let target = Target::new(main);
+    let mut builder = Builder {
+        target: &target,
+        main,
+        choices: vec![],
     };
-    if let Some(look) = name.and_then(NSAppearance::appearanceNamed) {
+    let menu = builder.build(groups, apps);
+    if let Some(look) = appearance(theme) {
         menu.setAppearance(Some(&look));
     }
     let point = window.convertPointToScreen(NSPoint::new(x, height - y));
     menu.popUpMenuPositioningItem_atLocation_inView(None, point, None);
-    target.ivars().get()
+    let mut choices = builder.choices;
+    let chosen = target.ivars().get()?;
+    (chosen < choices.len()).then(|| choices.swap_remove(chosen))
 }

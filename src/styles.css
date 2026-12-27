@@ -1021,6 +1021,47 @@ svg {
   padding: 14px;
 }
 
+.info {
+  position: relative;
+  width: 320px;
+  padding: 8px;
+}
+
+.info h2 {
+  margin: 0 30px 10px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.info > button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.info dl {
+  margin: 0;
+}
+
+.info dl > div {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.info dt {
+  flex: none;
+  width: 72px;
+  color: var(--muted);
+}
+
+.info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .choice {
   display: block;
   width: 100%;

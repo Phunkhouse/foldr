@@ -34,6 +34,8 @@ export type Prefs = { theme: Theme; language: Language; showHidden: boolean; sid
 export type Pair = { id: string; name: string }
 export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
+/** A point in the window. */
+export type Point = { x: number; y: number }
 export type Access = 'on' | 'off' | 'unknown'
 export type AccessIntro = 'first' | 'lost'
 /** What a pane had open. Every pane has at least one tab. */
@@ -190,11 +192,45 @@ export function pasteEntries(place: number, moving: boolean, onNews: (event: Cop
 }
 export const copyToClipboard = (entries: number[]) => invoke<void>('copy_to_clipboard', { entries })
 /** The shortcut shown beside a menu item. */
-export type MenuKey = 'open' | 'copyTo' | 'moveTo' | 'trash' | 'rename' | 'copy' | 'paste' | 'newFolder'
-export type NativeItem = { text: string; key: MenuKey | null; enabled: boolean; needsFiles: boolean }
+export type MenuKey =
+  | 'open'
+  | 'copyTo'
+  | 'moveTo'
+  | 'trash'
+  | 'info'
+  | 'rename'
+  | 'copy'
+  | 'paste'
+  | 'newFolder'
+  /** It has an icon but no shortcut. */
+  | 'share'
+/** Opens a submenu with the apps that can open this item. */
+export type OpenWith = { entry: number; defaultText: string; otherText: string }
+export type NativeItem = {
+  text: string
+  key: MenuKey | null
+  enabled: boolean
+  needsFiles: boolean
+  openWith: OpenWith | null
+}
 /** Finishes when the native menu closes. Returns the number of the chosen item, counted across all groups. */
 export const showMenu = (groups: NativeItem[][], x: number, y: number) =>
   invoke<number | null>('show_menu', { groups, x, y })
+/** Opens the item in the app chosen in the last menu, or asks for an app and shows this message. */
+export const openWith = (message: string) => invoke<void>('open_with', { message })
+/** Shows the macOS share menu at this point. */
+export const shareEntries = (entries: number[], { x, y }: Point) =>
+  invoke<void>('share_entries', { entries, x, y })
+/** What macOS calls this kind of item, and how many items a folder shows. */
+export type Info = {
+  kind: Kind
+  typeName: string | null
+  size: number | null
+  modified: number | null
+  items: number | null
+}
+export const entryInfo = (entry: number) => invoke<Info>('entry_info', { entry })
+export const placeInfo = (place: number) => invoke<Info>('place_info', { place })
 /** These select the items, or a folder or disk, in Finder. */
 export const showEntries = (entries: number[]) => invoke<void>('show_entries', { entries })
 export const showPlace = (place: number) => invoke<void>('show_place', { place })

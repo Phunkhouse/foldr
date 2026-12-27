@@ -39,6 +39,10 @@ vi.mock('./api', async (original) => ({
   showEntries: vi.fn(),
   showPlace: vi.fn(),
   replacePair: vi.fn(),
+  openWith: vi.fn(),
+  shareEntries: vi.fn(),
+  entryInfo: vi.fn(),
+  placeInfo: vi.fn(),
 }))
 const mock = vi.mocked(api)
 
@@ -1312,10 +1316,11 @@ describe('right-click menus', () => {
     fireEvent.click(await row(left(), /Work/))
     const menu = await choose(await row(left(), /notes/), 'Show in Finder')
     expect(menu).toEqual([
-      'Open',
+      'Open, Open with',
       'Copy to Photos, Move to Photos',
       'Move to Trash',
-      'Rename, Copy, Paste',
+      'Get info, Rename, Copy, Paste',
+      'Share…',
       'Show in Finder',
     ])
     expect(selected(left())).toEqual(['notes.txt'])
@@ -1330,7 +1335,14 @@ describe('right-click menus', () => {
     fireEvent.click(await row(right(), /hill/))
     fireEvent.click(await row(right(), /lake/), { metaKey: true })
     const menu = await choose(await row(right(), /lake/), 'Copy')
-    expect(menu).toEqual(['Open', 'Copy to me, Move to me', 'Move to Trash', 'Copy, Paste', 'Show in Finder'])
+    expect(menu).toEqual([
+      'Open',
+      'Copy to me, Move to me',
+      'Move to Trash',
+      'Copy, Paste',
+      'Share…',
+      'Show in Finder',
+    ])
     expect(mock.copyToClipboard).toHaveBeenCalledWith([40, 41])
   })
 
@@ -1352,7 +1364,7 @@ describe('right-click menus', () => {
     await open()
     const menu = await choose(await row(left(), /Work/), 'Add to Favorites')
     expect(menu[0]).toBe('Open, Open in new tab, Add to Favorites')
-    expect(menu[3]).toBe('Rename, Copy, Paste into “Work”')
+    expect(menu[3]).toBe('Get info, Rename, Copy, Paste into “Work”')
     expect(mock.pinFolder).toHaveBeenCalledWith(work.id)
     await choose(await row(left(), /Work/), 'Paste into “Work”')
     await waitFor(() => expect(mock.pasteEntries).toHaveBeenCalledWith(work.id, false, expect.anything()))
@@ -1375,12 +1387,52 @@ describe('right-click menus', () => {
   it('has actions for the open folder on empty space, and activates that pane', async () => {
     await open()
     const menu = await choose(list(right()), 'New folder')
-    expect(menu).toEqual(['New folder, Paste', 'Add to Favorites', 'Show in Finder'])
+    expect(menu).toEqual(['New folder, Paste', 'Add to Favorites', 'Get info, Show in Finder'])
     // Only Rust can see whether there are files to paste.
     expect(mock.showMenu.mock.lastCall?.[0][0]?.[1]?.needsFiles).toBe(true)
     expect(right().getByRole('textbox', { name: 'New folder name' })).toBeTruthy()
     await choose(list(right()), 'Show in Finder')
     expect(mock.showPlace).toHaveBeenCalledWith(photos.id)
+  })
+
+  it('opens a file in a chosen app, and shares the selection', async () => {
+    mock.openWith.mockRejectedValueOnce({ code: 'openFailed' })
+    mock.shareEntries.mockResolvedValue(undefined)
+    await open()
+    await choose(await row(left(), /notes/), 'Open with')
+    const item = mock.showMenu.mock.lastCall?.[0].flat().find((i) => i.text === 'Open with')
+    expect(item?.openWith).toEqual({ entry: 21, defaultText: 'default', otherText: 'Other…' })
+    expect(mock.openWith).toHaveBeenCalledWith('Choose an app to open “notes.txt”.')
+    expect((await screen.findByRole('alert')).textContent).toContain('couldn’t open')
+
+    fireEvent.click(await row(right(), /hill/))
+    fireEvent.click(await row(right(), /lake/), { metaKey: true })
+    await choose(await row(right(), /hill/), 'Share…')
+    expect(mock.shareEntries).toHaveBeenCalledWith([40, 41], { x: 0, y: 0 })
+  })
+
+  it('shows info about an item or the open folder', async () => {
+    const about = { kind: 'file', typeName: 'Plain text', size: 1500, modified: null, items: null } as const
+    mock.entryInfo.mockResolvedValue(about)
+    mock.placeInfo.mockResolvedValue({ ...about, kind: 'folder', typeName: 'Folder', size: null, items: 2 })
+    await open()
+    const texts = () => screen.getAllByRole('definition').map((d) => d.textContent)
+    await choose(await row(left(), /notes/), 'Get info')
+    const panel = await screen.findByRole('dialog', { name: 'Info about “notes.txt”' })
+    expect(mock.entryInfo).toHaveBeenCalledWith(21)
+    expect(texts()).toEqual(['Plain text', '1.5 kB', 'Macintosh HD › me', '–'])
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close info' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(list(left()))
+
+    // Nothing is selected on the right, so it's about the folder.
+    act(() => list(right()).focus())
+    fireEvent.keyDown(list(right()), { key: 'i', metaKey: true })
+    await screen.findByRole('dialog', { name: 'Info about “Photos”' })
+    expect(mock.placeInfo).toHaveBeenCalledWith(photos.id)
+    expect(texts()).toEqual(['Folder', '2 items', 'Macintosh HD', '–'])
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('has actions for favorites and disks', async () => {

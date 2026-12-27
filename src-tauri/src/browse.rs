@@ -146,38 +146,48 @@ pub fn read_folder(path: &Path) -> Result<Vec<Found>> {
         let item = item.map_err(fail)?;
         // An item can disappear while its folder is being read, so skip it.
         let Ok(meta) = item.metadata() else { continue };
-        let (name, path) = (item.file_name(), item.path());
-        let link = meta.is_symlink();
-        // Show a link as a folder if it leads to one. A broken link is shown as a file.
-        let folder = if link {
-            fs::metadata(&path).is_ok_and(|m| m.is_dir())
-        } else {
-            meta.is_dir()
-        };
-        let kind = match folder {
-            true if platform::is_package(&path) => Kind::Package,
-            true => Kind::Folder,
-            false => Kind::File,
-        };
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| match t.duration_since(UNIX_EPOCH) {
-                Ok(d) => i64::try_from(d.as_millis()).ok(),
-                Err(e) => i64::try_from(e.duration().as_millis()).ok().map(|ms| -ms),
-            });
-        found.push(Found {
-            hidden: platform::is_hidden(&name, &meta),
-            identity: Identity::of(&meta),
-            size: (kind == Kind::File).then_some(meta.len()),
-            name,
-            path,
-            kind,
-            link,
-            modified,
-        });
+        found.push(describe_item(item.file_name(), item.path(), &meta));
     }
     Ok(found)
+}
+
+/// One item, without reading its folder.
+pub fn find(path: &Path) -> Result<Found> {
+    let meta = fs::symlink_metadata(path).map_err(|e| explain(path, e.into()))?;
+    let name = path.file_name().unwrap_or_default().to_owned();
+    Ok(describe_item(name, path.to_path_buf(), &meta))
+}
+
+fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
+    let link = meta.is_symlink();
+    // Show a link as a folder if it leads to one. A broken link is shown as a file.
+    let folder = if link {
+        fs::metadata(&path).is_ok_and(|m| m.is_dir())
+    } else {
+        meta.is_dir()
+    };
+    let kind = match folder {
+        true if platform::is_package(&path) => Kind::Package,
+        true => Kind::Folder,
+        false => Kind::File,
+    };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| match t.duration_since(UNIX_EPOCH) {
+            Ok(d) => i64::try_from(d.as_millis()).ok(),
+            Err(e) => i64::try_from(e.duration().as_millis()).ok().map(|ms| -ms),
+        });
+    Found {
+        hidden: platform::is_hidden(&name, meta),
+        identity: Identity::of(meta),
+        size: (kind == Kind::File).then_some(meta.len()),
+        name,
+        path,
+        kind,
+        link,
+        modified,
+    }
 }
 
 /// Give listed items temporary IDs for one pane.
