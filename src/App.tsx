@@ -313,6 +313,19 @@ export function App({ start }: { start: Start }) {
       fail(error, true)
     }
   }
+  const copyPath = async (slot: 0 | 1, entries: Entry[], format: api.PathFormat) => {
+    setMessages((all) => all.filter((m) => !m.change))
+    try {
+      await api.copyPath(
+        entries.map((e) => e.id),
+        places[slot].id,
+        format,
+      )
+      tell(t.pathCopied)
+    } catch (error) {
+      fail(error, true)
+    }
+  }
   const answerCopy = (answer: api.CopyAnswer | null) => {
     if (copy?.event?.type === 'conflict') focusList(copy.slot)
     setCopy((now) => now && { ...now, event: null })
@@ -516,6 +529,7 @@ export function App({ start }: { start: Start }) {
                       if (place) setFavorite(place, add)
                     }}
                     onClipboard={copyToClipboard}
+                    onCopyPath={(entries, format) => copyPath(slot, entries, format)}
                     onDuplicate={(entries) => duplicate(slot, entries)}
                     onCompress={(entries) => compress(slot, entries)}
                     onExtract={(entry) => extract(slot, entry)}

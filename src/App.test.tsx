@@ -19,6 +19,7 @@ vi.mock('./api', async (original) => ({
   compressEntries: vi.fn(),
   extractEntry: vi.fn(),
   copyToClipboard: vi.fn(),
+  copyPath: vi.fn(),
   pasteEntries: vi.fn(),
   answerCopy: vi.fn(),
   cancelCopy: vi.fn(),
@@ -1298,7 +1299,8 @@ describe('right-click menus', () => {
   const choose = async (on: Element, text?: string) => {
     const before = mock.showMenu.mock.calls.length
     mock.showMenu.mockImplementationOnce(async (groups) => {
-      const at = groups.flat().findIndex((i) => i.text === text)
+      const texts = groups.flat().flatMap((i) => [i.text, ...i.submenu])
+      const at = texts.indexOf(text ?? '')
       return at < 0 ? null : at
     })
     fireEvent.contextMenu(on)
@@ -1322,7 +1324,7 @@ describe('right-click menus', () => {
       'Open, Open with',
       'Copy to Photos, Move to Photos',
       'Move to Trash',
-      'Get info, Rename, Compress “notes.txt”, Duplicate, Copy, Paste',
+      'Get info, Rename, Compress “notes.txt”, Duplicate, Copy, Paste, Copy path',
       'Share…',
       'Show in Finder',
     ])
@@ -1342,7 +1344,7 @@ describe('right-click menus', () => {
       'Open',
       'Copy to me, Move to me',
       'Move to Trash',
-      'Compress 2 items, Duplicate, Copy, Paste',
+      'Compress 2 items, Duplicate, Copy, Paste, Copy path',
       'Share…',
       'Show in Finder',
     ])
@@ -1367,7 +1369,7 @@ describe('right-click menus', () => {
     await open()
     const menu = await choose(await row(left(), /Work/), 'Add to Favorites')
     expect(menu[0]).toBe('Open, Open in new tab, Add to Favorites')
-    expect(menu[3]).toBe('Get info, Rename, Compress “Work”, Duplicate, Copy, Paste into “Work”')
+    expect(menu[3]).toBe('Get info, Rename, Compress “Work”, Duplicate, Copy, Paste into “Work”, Copy path')
     expect(mock.pinFolder).toHaveBeenCalledWith(work.id)
     await choose(await row(left(), /Work/), 'Paste into “Work”')
     await waitFor(() => expect(mock.pasteEntries).toHaveBeenCalledWith(work.id, false, expect.anything()))
@@ -1390,12 +1392,33 @@ describe('right-click menus', () => {
   it('has actions for the open folder on empty space, and activates that pane', async () => {
     await open()
     const menu = await choose(list(right()), 'New folder')
-    expect(menu).toEqual(['New folder, Paste', 'Add to Favorites', 'Get info, Show in Finder'])
+    expect(menu).toEqual(['New folder, Paste, Copy path', 'Add to Favorites', 'Get info, Show in Finder'])
     // Only Rust can see whether there are files to paste.
     expect(mock.showMenu.mock.lastCall?.[0][0]?.[1]?.needsFiles).toBe(true)
     expect(right().getByRole('textbox', { name: 'New folder name' })).toBeTruthy()
     await choose(list(right()), 'Show in Finder')
     expect(mock.showPlace).toHaveBeenCalledWith(photos.id)
+  })
+
+  it('copies paths of items or the open folder', async () => {
+    mock.copyPath.mockResolvedValue(undefined)
+    await open()
+    await choose(await row(left(), /notes/), 'For Terminal')
+    expect(mock.copyPath).toHaveBeenLastCalledWith([21], home.id, 'terminal')
+    expect(screen.getByRole('status').textContent).toContain('Copied to the clipboard.')
+    const item = mock.showMenu.mock.lastCall?.[0].flat().find((i) => i.text === 'Copy path')
+    expect(item?.submenu).toEqual(['For Terminal', 'Full path', 'URL', 'Name', 'Windows'])
+    fireEvent.click(await row(right(), /hill/))
+    fireEvent.click(await row(right(), /lake/), { metaKey: true })
+    await choose(await row(right(), /hill/), 'Name')
+    expect(mock.copyPath).toHaveBeenLastCalledWith([40, 41], photos.id, 'name')
+    // Items after the submenu still work.
+    await choose(await row(right(), /hill/), 'Show in Finder')
+    expect(mock.showEntries).toHaveBeenCalledWith([40, 41])
+    mock.copyPath.mockRejectedValue({ code: 'clipboardFailed' })
+    await choose(list(right()), 'Windows')
+    expect(mock.copyPath).toHaveBeenLastCalledWith([], photos.id, 'windows')
+    expect((await screen.findByRole('alert')).textContent).toContain('couldn’t use the clipboard')
   })
 
   it('opens a file in a chosen app, and shares the selection', async () => {
@@ -1478,7 +1501,7 @@ describe('right-click menus', () => {
 
     mock.extractEntry.mockResolvedValueOnce(made('Trip'))
     const menu = await choose(await row(right(), /Trip/), 'Extract')
-    expect(menu[3]).toBe('Get info, Rename, Extract, Duplicate, Copy, Paste')
+    expect(menu[3]).toBe('Get info, Rename, Extract, Duplicate, Copy, Paste, Copy path')
     expect(mock.extractEntry).toHaveBeenCalledWith(42, news)
     await says('Extracted “Trip”.')
     mock.extractEntry.mockResolvedValueOnce({

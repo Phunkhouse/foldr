@@ -1,5 +1,5 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Entry, Point, Shortcut, SortKey } from '../api'
+import type { Entry, PathFormat, Point, Shortcut, SortKey } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
@@ -13,6 +13,7 @@ import { TabBar } from './TabBar'
 
 /** Opening more items at once is probably a mistake. */
 const MAX_OPEN = 20
+const PATH_FORMATS: PathFormat[] = ['terminal', 'full', 'url', 'name', 'windows']
 const COLUMNS: SortKey[] = ['name', 'size', 'modified']
 
 type Props = {
@@ -32,6 +33,8 @@ type Props = {
   onMove: (entries: Entry[], next: string | null, into: Into) => void
   onClipboard: (entries: Entry[]) => void
   onPaste: (moving: boolean) => void
+  /** Without entries, it's the path of the open folder. */
+  onCopyPath: (entries: Entry[], format: PathFormat) => void
   /** These add new items to the open folder. */
   onDuplicate: (entries: Entry[]) => void
   onCompress: (entries: Entry[]) => void
@@ -86,6 +89,7 @@ export function PaneView({
   onMove,
   onClipboard,
   onPaste,
+  onCopyPath,
   onDuplicate,
   onCompress,
   onExtract,
@@ -183,6 +187,7 @@ export function PaneView({
     onShow,
     onPasteInto,
     onFavorite,
+    onCopyPath,
     onDuplicate,
     onCompress,
     onExtract,
@@ -202,6 +207,13 @@ export function PaneView({
     const add = !shown || off
     return { text: add ? t.addToFavorites : t.removeFromFavorites, off, run: () => run(add) }
   }
+  const copyPath = (entries: () => Entry[]) => ({
+    text: t.copyPath,
+    submenu: PATH_FORMATS.map((format) => ({
+      text: t.pathFormats[format],
+      run: () => now.current.onCopyPath(entries(), format),
+    })),
+  })
   const itemMenu = (e: MouseEvent, items: Entry[]) => {
     const point = { x: e.clientX, y: e.clientY }
     const [first] = items
@@ -262,6 +274,7 @@ export function PaneView({
               run: one((entry) => now.current.onPasteInto(entry)),
             }
           : { text: t.paste, key: 'paste', needsFiles: true, run: () => now.current.paste(false) },
+        copyPath(() => now.current.chosen),
       ],
       [{ text: t.share, key: 'share', run: () => onShare(now.current.chosen, point) }],
       [{ text: t.showInFinder, run: () => now.current.onShow(now.current.chosen) }],
@@ -285,6 +298,7 @@ export function PaneView({
       [
         { text: t.newFolder, key: 'newFolder', off, run: () => setCreating(true) },
         { text: t.paste, key: 'paste', off, needsFiles: true, run: () => now.current.paste(false) },
+        { ...copyPath(() => []), off },
       ],
       [{ ...favorite(null, (add) => now.current.onFavorite(null, add)), ...(off && { off }) }],
       [

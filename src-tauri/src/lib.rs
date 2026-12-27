@@ -5,6 +5,7 @@ mod copying;
 mod error;
 mod file_ops;
 mod library;
+mod path_text;
 mod platform;
 mod registry;
 mod store;
@@ -125,6 +126,7 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::compress_entries,
         commands::extract_entry,
         commands::copy_to_clipboard,
+        commands::copy_path,
         commands::show_place,
         commands::show_entries,
         commands::show_menu,

@@ -9,7 +9,9 @@ export type MenuItem = {
   /** Dimmed unless files are on the clipboard. */
   needsFiles?: boolean
   openWith?: api.OpenWith
-  run: () => void
+  /** Opens a submenu with these items, and then `run` isn't used. */
+  submenu?: { text: string; run: () => void }[]
+  run?: () => void
 }
 /** Items in the same group are shown together. Empty groups and items are left out. */
 export type MenuGroups = (MenuItem | false | null | undefined)[][]
@@ -26,16 +28,18 @@ export async function showMenu(e: MouseEvent, groups: MenuGroups) {
   open = true
   try {
     const sent = shown.map((group) =>
-      group.map(({ text, key, off, needsFiles, openWith }) => ({
+      group.map(({ text, key, off, needsFiles, openWith, submenu }) => ({
         text,
         key: key ?? null,
         enabled: !off,
         needsFiles: !!needsFiles,
         openWith: openWith ?? null,
+        submenu: (submenu ?? []).map((i) => i.text),
       })),
     )
     const chosen = await api.showMenu(sent, e.clientX, e.clientY)
-    if (chosen !== null) shown.flat()[chosen]?.run()
+    const all = shown.flat().flatMap((item) => [item, ...(item.submenu ?? [])])
+    if (chosen !== null) all[chosen]?.run?.()
   } finally {
     open = false
   }

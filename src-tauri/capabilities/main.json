@@ -22,6 +22,7 @@
     "allow-compress-entries",
     "allow-extract-entry",
     "allow-copy-to-clipboard",
+    "allow-copy-path",
     "allow-show-place",
     "allow-show-entries",
     "allow-show-menu",
