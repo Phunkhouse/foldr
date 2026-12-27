@@ -289,6 +289,9 @@ struct Started {
     /// The folders that items are moved from. An original can be left there.
     #[serde(default)]
     sources: BTreeSet<PathBuf>,
+    /// Leftovers the user wants to keep, so Foldr doesn't mention them again.
+    #[serde(default)]
+    kept: BTreeSet<PathBuf>,
 }
 
 /// A hidden folder that an earlier copy or move left.
@@ -487,6 +490,7 @@ impl Copying {
             id: format!("{}-{time}", std::process::id()),
             folder: folder.to_path_buf(),
             sources,
+            kept: BTreeSet::new(),
         };
         // If this can't be saved, copy anyway. A full startup disk must not stop a copy to
         // another disk. Then Foldr just can't find an unfinished copy later.
@@ -551,7 +555,7 @@ impl Copying {
                 for entry in entries.flatten() {
                     let ours = entry.file_name().to_string_lossy().starts_with(&prefix);
                     match fs::symlink_metadata(entry.path()) {
-                        Ok(m) if ours && m.is_dir() => {
+                        Ok(m) if ours && m.is_dir() && !started.kept.contains(&entry.path()) => {
                             done = false;
                             found.push(Leftover {
                                 path: entry.path(),
@@ -573,15 +577,24 @@ impl Copying {
         found
     }
 
-    /// The user wants to keep these leftovers, so don't mention them again.
+    /// The user wants to keep these leftovers, so don't mention them again. The same job may have left
+    /// something else on a disk that isn't connected, so its record stays until `leftovers` has checked it.
     pub fn forget(&self, leftovers: &[Leftover]) {
         self.change(|copies| {
-            copies.retain(|c| {
-                !leftovers.iter().any(|left| {
-                    let folder = left.path.parent();
-                    folder.is_some_and(|f| f == c.folder || c.sources.contains(f))
-                })
-            });
+            for job in copies {
+                let (copy, original) = (hidden_prefix(&job.id), original_prefix(&job.id));
+                for Leftover { path, .. } in leftovers {
+                    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+                        continue;
+                    };
+                    let name = name.to_string_lossy();
+                    if (folder == job.folder && name.starts_with(&copy))
+                        || (job.sources.contains(folder) && name.starts_with(&original))
+                    {
+                        job.kept.insert(path.clone());
+                    }
+                }
+            }
         });
     }
 }
@@ -745,6 +758,7 @@ mod tests {
             id: "x".into(),
             folder: f.to.clone(),
             sources: [f.from.clone(), other.clone()].into(),
+            kept: BTreeSet::new(),
         };
         copying.change(|copies| copies.push(left));
         for folder in [&f.from, &other] {
@@ -885,6 +899,7 @@ mod tests {
             id: "1-2".into(),
             folder: f.to.join("disk that is off"),
             sources: [f.from.clone()].into(),
+            kept: BTreeSet::new(),
         };
         copying.change(|c| c.push(started.clone()));
         let left = f.from.join(format!("{}0", original_prefix("1-2")));
@@ -893,12 +908,58 @@ mod tests {
         let found = copying.leftovers();
         assert_eq!(found.len(), 1);
         assert!(found[0].original && found[0].path == left);
-        // Without the leftover, the record stays until the other disk is back.
-        fs::remove_dir(&left).unwrap();
-        assert_eq!(copying.leftovers(), []);
-        assert_eq!(lock(&copying.unfinished).get().copies, [started]);
+        // Keeping it says nothing about the other disk, which may have an unfinished copy.
         copying.forget(&found);
+        let (copying, _) = Copying::new(&data);
+        assert_eq!(copying.leftovers(), []);
+        let copy = started.folder.join(format!("{}1", hidden_prefix("1-2")));
+        fs::create_dir_all(&copy).unwrap();
+        let found = copying.leftovers();
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].original && found[0].path == copy);
+        // After the last answer, nothing is left to remember.
+        copying.forget(&found);
+        assert_eq!(copying.leftovers(), []);
         assert!(lock(&copying.unfinished).get().copies.is_empty());
+        assert!(left.exists() && copy.exists());
+    }
+
+    #[test]
+    fn keeping_a_leftover_does_not_forget_another_job_in_that_folder() {
+        let f = folders();
+        let data = f.from.join("settings");
+        let (copying, _) = Copying::new(&data);
+        let job = |id: &str, folder: &Path, sources: &[&PathBuf]| Started {
+            id: id.into(),
+            folder: folder.to_path_buf(),
+            sources: sources.iter().map(|s| s.to_path_buf()).collect(),
+            kept: BTreeSet::new(),
+        };
+        let off = f.to.join("disk that is off");
+        // One job copied into this folder. Another moved items from it to a disk that is off.
+        let moved = job("3-4", &off, &[&f.to]);
+        copying.change(|c| c.extend([job("1-2", &f.to, &[]), moved.clone()]));
+        fs::create_dir(f.to.join(format!("{}0", hidden_prefix("1-2")))).unwrap();
+        let found = copying.leftovers();
+        assert_eq!(found.len(), 1);
+        copying.forget(&found);
+
+        let (copying, _) = Copying::new(&data);
+        assert_eq!(copying.leftovers(), []);
+        assert_eq!(lock(&copying.unfinished).get().copies, [moved]);
+        // The disk is back.
+        let left = off.join(format!("{}0", hidden_prefix("3-4")));
+        fs::create_dir_all(&left).unwrap();
+        let found = copying.leftovers();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].path, left);
+    }
+
+    #[test]
+    fn reads_records_saved_by_earlier_versions() {
+        let old = r#"{ "id": "1-2", "folder": "/a", "sources": ["/b"] }"#;
+        let started: Started = serde_json::from_str(old).unwrap();
+        assert!(started.kept.is_empty() && started.sources.len() == 1);
     }
 
     #[test]
@@ -916,6 +977,7 @@ mod tests {
             id: "1-2".into(),
             folder: f.to.join(folder),
             sources: BTreeSet::new(),
+            kept: BTreeSet::new(),
         };
         copying.change(|c| c.extend([started(""), started("disk that is off")]));
         let left = f.to.join(format!("{}0", hidden_prefix("1-2")));
