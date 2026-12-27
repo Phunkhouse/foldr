@@ -211,12 +211,14 @@ Every favorite can be removed, also the standard ones, and added again. This cho
 ### R19 / AC-15 — Right-click menus
 
 - Right-clicking an unselected item selects it first. On a selected item, the menu acts on the whole selection.
-- Items: open, open in a new tab (folders), add to or remove from Favorites (folders), copy or move to the other pane, Trash, rename (one item), copy, paste (into the folder, for a folder) and show in Finder.
-- Empty space: new folder, paste, add the open folder to Favorites or remove it, and show it in Finder.
+- Items: open, open with another app (one file), get info (one item), share, open in a new tab (folders), add to or remove from Favorites (folders), copy or move to the other pane, Trash, rename (one item), copy, paste (into the folder, for a folder) and show in Finder.
+- Empty space: new folder, paste, add the open folder to Favorites or remove it, get info about it, and show it in Finder.
 - Favorites and disks: open, open in the other pane or a new tab, show in Finder, and remove or eject.
 - Pairs: open, rename, replace with the open folders, and remove.
 - Actions that can't be used now are dimmed. Menus use the same validated commands as shortcuts and dragging.
-- **Not built yet:** get info, open with, share, duplicate, compress and extract. Quick Look stays out (D-09).
+- Get info shows the kind, size, location and modified date. A folder shows how many items it has instead of a size. ⌘I does the same for the selected item, or the open folder.
+- Open with lists the apps macOS suggests, with the default one first, and can open any other app.
+- **Not built yet:** duplicate, compress and extract. Quick Look stays out (D-09).
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 

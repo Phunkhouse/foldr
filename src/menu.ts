@@ -8,6 +8,7 @@ export type MenuItem = {
   off?: boolean
   /** Dimmed unless files are on the clipboard. */
   needsFiles?: boolean
+  openWith?: api.OpenWith
   run: () => void
 }
 /** Items in the same group are shown together. Empty groups and items are left out. */
@@ -25,11 +26,12 @@ export async function showMenu(e: MouseEvent, groups: MenuGroups) {
   open = true
   try {
     const sent = shown.map((group) =>
-      group.map(({ text, key, off, needsFiles }) => ({
+      group.map(({ text, key, off, needsFiles, openWith }) => ({
         text,
         key: key ?? null,
         enabled: !off,
         needsFiles: !!needsFiles,
+        openWith: openWith ?? null,
       })),
     )
     const chosen = await api.showMenu(sent, e.clientX, e.clientY)

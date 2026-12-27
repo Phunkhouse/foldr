@@ -1,8 +1,9 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import type { Entry, Pair, Place, Prefs, Start } from './api'
+import type { Entry, Pair, Place, Point, Prefs, Start } from './api'
 import * as api from './api'
 import { CopyBar } from './components/CopyBar'
 import { Divider } from './components/Divider'
+import { InfoPanel, type ShownInfo } from './components/InfoPanel'
 import { Icon } from './components/icons'
 import type { PairActions } from './components/PairsPanel'
 import { focusList, PaneView } from './components/PaneView'
@@ -278,6 +279,19 @@ export function App({ start }: { start: Start }) {
     for (const place of folders) openTab(slot, place)
   }
   const openMenu: OpenMenu = (e, groups) => showMenu(e, groups).catch((error) => fail(error))
+  const [info, setInfo] = useState<(ShownInfo & { slot: 0 | 1 }) | null>(null)
+  const showInfo = async (slot: 0 | 1, entry: Entry | null, at: Point) => {
+    const { place } = panes[slot][0]
+    const crumbs = entry ? place.crumbs : place.crumbs.slice(0, -1)
+    const where = crumbs.map((c) => c.name).join(' › ')
+    try {
+      const found = await (entry ? api.entryInfo(entry.id) : api.placeInfo(place.id))
+      setInfo({ slot, name: (entry ?? place).name, where, at, info: found })
+    } catch (error) {
+      fail(error)
+      if (api.toError(error).code === 'changed') panes[slot][1]({ type: 'refresh' })
+    }
+  }
   const setFavorite = (place: Place, add: boolean) =>
     lists.change(() => (add ? api.pinFolder : api.unpinFolder)(place.id))
   const copyToClipboard = async (entries: Entry[]) => {
@@ -477,6 +491,16 @@ export function App({ start }: { start: Start }) {
                       const place = await folderOf(slot, entry)
                       if (place) pasteEntries(slot, false, place)
                     }}
+                    onInfo={(entry, at) => showInfo(slot, entry, at)}
+                    onShare={(entries, at) =>
+                      api
+                        .shareEntries(
+                          entries.map((e) => e.id),
+                          at,
+                        )
+                        .catch(fail)
+                    }
+                    onOpenWith={(entry) => api.openWith(t.chooseApp(entry.name)).catch(fail)}
                     onFavorite={async (entry, add) => {
                       const place = entry ? await folderOf(slot, entry) : pane.place
                       if (place) setFavorite(place, add)
@@ -535,6 +559,15 @@ export function App({ start }: { start: Start }) {
             </div>
           )}
         </div>
+        {info && (
+          <InfoPanel
+            {...info}
+            onClose={() => {
+              setInfo(null)
+              focusList(info.slot, true)
+            }}
+          />
+        )}
       </main>
     </TextsProvider>
   )

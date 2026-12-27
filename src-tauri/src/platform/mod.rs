@@ -1,8 +1,12 @@
 //! Code that depends on the operating system. Windows will get its own version of this API later.
 #[cfg(target_os = "macos")]
+mod apps;
+#[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod menu;
+#[cfg(target_os = "macos")]
+pub use apps::{apps_for, choose_app, open_in_app, share, type_name};
 #[cfg(target_os = "macos")]
 pub use macos::{
     clipboard_files, clipboard_has_files, copy_files, display_name, eject, free_space,
@@ -10,4 +14,4 @@ pub use macos::{
     show_in_finder,
 };
 #[cfg(target_os = "macos")]
-pub use menu::{show_menu, MenuItem};
+pub use menu::{show_menu, Chosen, MenuItem};

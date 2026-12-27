@@ -1,5 +1,5 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Entry, Shortcut, SortKey } from '../api'
+import type { Entry, Point, Shortcut, SortKey } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
@@ -47,6 +47,11 @@ type Props = {
   /** Selects the items in Finder, or without them, the open folder. */
   onShow: (entries: Entry[] | null) => void
   onPasteInto: (folder: Entry) => void
+  /** Without an entry, it's about the open folder. */
+  onInfo: (entry: Entry | null, at: Point) => void
+  onShare: (entries: Entry[], at: Point) => void
+  /** Opens it in the app chosen in the menu. */
+  onOpenWith: (entry: Entry) => void
   /** Adds the folder to the favorites or removes it. Without an entry, it's the open folder. */
   onFavorite: (entry: Entry | null, add: boolean) => void
   onCrumb: (id: number) => void
@@ -87,6 +92,9 @@ export function PaneView({
   onMenu,
   onShow,
   onPasteInto,
+  onInfo,
+  onShare,
+  onOpenWith,
   onFavorite,
   onCrumb,
   onSwitch,
@@ -184,6 +192,7 @@ export function PaneView({
     return { text: add ? t.addToFavorites : t.removeFromFavorites, off, run: () => run(add) }
   }
   const itemMenu = (e: MouseEvent, items: Entry[]) => {
+    const point = { x: e.clientX, y: e.clientY }
     const [first] = items
     const only = items.length === 1 ? first : undefined
     const folder = only?.kind === 'folder' ? only : undefined
@@ -205,6 +214,13 @@ export function PaneView({
           off: items.length > MAX_OPEN,
           run: () => (only ? one(onOpen)() : now.current.onOpenAll(now.current.chosen)),
         },
+        only &&
+          !folder &&
+          !only.name.toLowerCase().endsWith('.app') && {
+            text: t.openWith,
+            openWith: { entry: only.id, defaultText: t.defaultApp, otherText: t.otherApp },
+            run: () => onOpenWith(only),
+          },
         folder && { text: t.openInNewTab, run: one((entry) => now.current.onOpenTab(entry)) },
         folder && favorite(folder, (add) => one((entry) => now.current.onFavorite(entry, add))()),
       ],
@@ -214,6 +230,7 @@ export function PaneView({
       ],
       [{ text: t.moveToTrash, key: 'trash', run: () => now.current.trash() }],
       [
+        only && { text: t.getInfo, key: 'info', run: one((entry) => onInfo(entry, point)) },
         only && {
           text: t.rename,
           key: 'rename',
@@ -228,6 +245,7 @@ export function PaneView({
             }
           : { text: t.paste, key: 'paste', needsFiles: true, run: () => now.current.paste(false) },
       ],
+      [{ text: t.share, key: 'share', run: () => onShare(now.current.chosen, point) }],
       [{ text: t.showInFinder, run: () => now.current.onShow(now.current.chosen) }],
     ])
   }
@@ -251,8 +269,24 @@ export function PaneView({
         { text: t.paste, key: 'paste', off, needsFiles: true, run: () => now.current.paste(false) },
       ],
       [{ ...favorite(null, (add) => now.current.onFavorite(null, add)), ...(off && { off }) }],
-      [{ text: t.showInFinder, off, run: () => now.current.onShow(null) }],
+      [
+        {
+          text: t.getInfo,
+          key: 'info',
+          off,
+          run: () => onInfo(null, { x: e.clientX, y: e.clientY }),
+        },
+        { text: t.showInFinder, off, run: () => now.current.onShow(null) },
+      ],
     ])
+  }
+  /** ⌘I: about the selected item, or the open folder if nothing is selected. */
+  const showInfo = () => {
+    const [entry] = chosen
+    if (!entries || chosen.length > 1) return
+    const near = entry && document.getElementById(`row-${slot}-${entry.id}`)
+    const box = (near ?? document.querySelector(`[data-list="${slot}"]`))?.getBoundingClientRect()
+    if (box) onInfo(entry ?? null, { x: box.left + 40, y: near ? box.bottom : box.top + 8 })
   }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
@@ -339,6 +373,7 @@ export function PaneView({
           onPress={onPress}
           target={target?.entry?.id ?? null}
           onPasteMove={() => paste(true)}
+          onInfo={showInfo}
           onParent={goUp}
           onSwitch={onSwitch}
         />

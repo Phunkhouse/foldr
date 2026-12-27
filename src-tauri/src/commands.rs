@@ -1,13 +1,13 @@
 //! Everything the UI can ask Rust to do. Changes to the user's files happen only in `file_ops`.
 use crate::{
     access::{self, Access, AccessChoice, Intro},
-    browse::{self, Entry, Place, Places, Spot},
+    browse::{self, Entry, Found, Kind, Place, Places, Spot},
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, OpenTabs, Pair, Prefs, Sort, WindowBox},
-    platform::{self, MenuItem},
-    registry::Registry,
+    platform::{self, Chosen, MenuItem},
+    registry::{Identity, Registry},
     store::Notice,
     watch::FolderWatch,
 };
@@ -35,10 +35,19 @@ pub struct Foldr {
     /// Tells the sidebar about disks.
     disk_watch: Mutex<Option<FolderWatch>>,
     copying: Copying,
+    /// The file and app chosen in the last menu, until the UI asks to open it.
+    open_with: Mutex<Option<OpenWith>>,
     /// What earlier copies left behind, until the user decides what to do with it.
     leftovers: Mutex<Vec<Leftover>>,
 }
 pub type Shared = Arc<Foldr>;
+
+struct OpenWith {
+    file: PathBuf,
+    identity: Identity,
+    /// Nothing if the user wants to choose another app.
+    app: Option<PathBuf>,
+}
 
 impl Foldr {
     pub fn new(home: PathBuf, data: &Path) -> Self {
@@ -54,6 +63,7 @@ impl Foldr {
             watches: Mutex::default(),
             disk_watch: Mutex::default(),
             copying,
+            open_with: Mutex::default(),
             leftovers: Mutex::default(),
         }
     }
@@ -413,7 +423,7 @@ const MENU_ITEMS: usize = 50;
 const MENU_TEXT: usize = 400;
 
 /// Show a native menu and wait for the user. Returns the number of the chosen item, counted across all
-/// groups.
+/// groups. After an app is chosen, `open_with` opens the file in it.
 #[tauri::command]
 pub async fn show_menu<R: Runtime>(
     mut groups: Vec<Vec<MenuItem>>,
@@ -423,24 +433,160 @@ pub async fn show_menu<R: Runtime>(
     foldr: State<'_, Shared>,
 ) -> Result<Option<usize>> {
     let items = groups.iter().flatten();
-    let fits = items.clone().all(|i| i.text.chars().count() <= MENU_TEXT);
+    let fits = items.clone().all(|i| {
+        let apps = i.open_with.iter();
+        let mut texts = apps
+            .flat_map(|o| [&o.default_text, &o.other_text])
+            .chain([&i.text]);
+        texts.all(|t| t.chars().count() <= MENU_TEXT)
+    });
     let count = items.count();
     if count == 0 || count > MENU_ITEMS || !fits || !x.is_finite() || !y.is_finite() {
         return Err(AppError::Internal("menu".into()));
     }
-    let theme = foldr.library().prefs().theme;
+    let foldr = foldr.inner().clone();
     background(move || {
+        let theme = foldr.library().prefs().theme;
+        *foldr.open_with() = None;
+        // Finding apps can take a moment, so don't do it on the main thread. Only one item can have them.
+        let mut file = None;
+        for item in groups.iter_mut().flatten() {
+            let Some(open_with) = &item.open_with else {
+                continue;
+            };
+            match foldr.registry.entry(open_with.entry) {
+                Ok(found) if file.is_none() => file = Some(found),
+                _ => (item.enabled, item.open_with) = (false, None),
+            }
+        }
+        let apps = file.as_ref().map(|(path, _)| platform::apps_for(path));
+        let apps = apps.unwrap_or_default();
         let app = window.app_handle().clone();
         let show = move || {
             let has_files = platform::clipboard_has_files();
             for item in groups.iter_mut().flatten() {
                 item.enabled &= has_files || !item.needs_files;
             }
-            platform::show_menu(&window, &groups, (x, y), theme)
+            platform::show_menu(&window, &groups, &apps, (x, y), theme)
         };
-        from_main(&app, show).ok_or(AppError::OpenFailed)
+        let (item, app) = match from_main(&app, show).ok_or(AppError::OpenFailed)? {
+            None => return Ok(None),
+            Some(Chosen::Item(item)) => return Ok(Some(item)),
+            Some(Chosen::App(item, app)) => (item, Some(app)),
+            Some(Chosen::OtherApp(item)) => (item, None),
+        };
+        *foldr.open_with() = file.map(|(file, identity)| OpenWith {
+            file,
+            identity,
+            app,
+        });
+        Ok(Some(item))
     })
     .await
+}
+
+/// Open the file in the app that was chosen in the last menu, or let the user choose any app. The UI
+/// never sees where the app is.
+#[tauri::command]
+pub async fn open_with<R: Runtime>(
+    message: String,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let chosen = foldr.open_with().take().ok_or(AppError::Changed)?;
+        let theme = foldr.library().prefs().theme;
+        let program = match chosen.app {
+            Some(program) => program,
+            None => {
+                let message: String = message.chars().take(MENU_TEXT).collect();
+                let choose = move || platform::choose_app(&message, theme);
+                match from_main(&app, choose).ok_or(AppError::OpenFailed)? {
+                    Some(program) => program,
+                    None => return Ok(()),
+                }
+            }
+        };
+        chosen.identity.check(&chosen.file)?;
+        if platform::open_in_app(&chosen.file, &program) {
+            Ok(())
+        } else {
+            Err(AppError::OpenFailed)
+        }
+    })
+    .await
+}
+
+/// Show the macOS share menu for these items at a point in the window.
+#[tauri::command]
+pub async fn share_entries<R: Runtime>(
+    entries: Vec<u64>,
+    x: f64,
+    y: f64,
+    window: WebviewWindow<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    if entries.is_empty() || !x.is_finite() || !y.is_finite() {
+        return Err(AppError::Internal("share".into()));
+    }
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = |id| foldr.registry.entry_path(id);
+        let paths = entries.into_iter().map(path).collect::<Result<Vec<_>>>()?;
+        let app = window.app_handle().clone();
+        on_main(&app, move || platform::share(&window, &paths, (x, y)))
+    })
+    .await
+}
+
+/// What the info panel can't know from the list.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Info {
+    kind: Kind,
+    /// What macOS calls this kind of file.
+    type_name: Option<String>,
+    size: Option<u64>,
+    modified: Option<i64>,
+    /// How many items a folder shows. Nothing if Foldr can't read it.
+    items: Option<usize>,
+}
+
+impl Foldr {
+    fn open_with(&self) -> MutexGuard<'_, Option<OpenWith>> {
+        self.open_with.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn info(&self, path: &Path) -> Result<Info> {
+        let found = browse::find(path)?;
+        let hidden = self.library().prefs().show_hidden;
+        let count = |all: Vec<Found>| all.iter().filter(|f| hidden || !f.hidden).count();
+        let items = match found.kind {
+            Kind::Folder => browse::read_folder(path).ok().map(count),
+            _ => None,
+        };
+        Ok(Info {
+            kind: found.kind,
+            type_name: platform::type_name(path),
+            size: found.size,
+            modified: found.modified,
+            items,
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn entry_info(entry: u64, foldr: State<'_, Shared>) -> Result<Info> {
+    let foldr = foldr.inner().clone();
+    background(move || foldr.info(&foldr.registry.entry_path(entry)?)).await
+}
+
+/// The same for the open folder.
+#[tauri::command]
+pub async fn place_info(place: u64, foldr: State<'_, Shared>) -> Result<Info> {
+    let foldr = foldr.inner().clone();
+    background(move || foldr.info(&foldr.registry.place_path(place)?)).await
 }
 
 /// Put items on the clipboard, so they can be pasted in Foldr or Finder.
@@ -824,8 +970,6 @@ pub async fn skip_access(foldr: State<'_, Shared>) -> Result<()> {
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
-    use crate::browse::Kind;
-    use crate::registry::Identity;
     use serde_json::{json, Value};
     use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt};
     use tauri::{
@@ -1099,9 +1243,44 @@ mod tests {
         for (cmd, args) in [
             ("show_entries", json!({ "entries": [999] })),
             ("show_place", json!({ "place": 999 })),
+            ("share_entries", json!({ "entries": [999], "x": 1, "y": 1 })),
+            // No app was chosen in a menu.
+            ("open_with", json!({ "message": "" })),
         ] {
             assert_eq!(call(&main, cmd, args).unwrap_err()["code"], "changed");
         }
+    }
+
+    #[test]
+    fn tells_about_items_and_folders_by_id() {
+        let home = tempfile::tempdir().unwrap();
+        let real = fs::canonicalize(home.path()).unwrap();
+        fs::create_dir(real.join("Work")).unwrap();
+        for name in ["a.txt", ".hidden"] {
+            fs::write(real.join("Work").join(name), "text").unwrap();
+        }
+        let app = app(&real);
+        let main = window(&app, "main");
+        let info = |cmd: &str, args: Value| call(&main, cmd, args).unwrap();
+        let place = call(&main, "go_to_path", json!({ "text": "~/Work" })).unwrap();
+        let folder = info("place_info", json!({ "place": place["id"] }));
+        // Hidden items count only if they're shown.
+        assert_eq!(
+            (&folder["kind"], &folder["items"], &folder["size"]),
+            (&json!("folder"), &json!(1), &Value::Null)
+        );
+        let foldr = app.state::<Shared>();
+        let found = browse::read_folder(&real.join("Work")).unwrap();
+        let listed = browse::register(&foldr.registry, 0, found);
+        let id = listed.iter().find(|e| e.name == "a.txt").unwrap().id;
+        let file = info("entry_info", json!({ "entry": id }));
+        assert_eq!(
+            (&file["kind"], &file["items"], &file["size"]),
+            (&json!("file"), &Value::Null, &json!(4))
+        );
+        assert!(file["typeName"].is_string() && file["modified"].is_number());
+        let wrong = call(&main, "entry_info", json!({ "entry": place["id"] }));
+        assert_eq!(wrong.unwrap_err()["code"], "changed");
     }
 
     #[test]
@@ -1128,6 +1307,10 @@ mod tests {
             "show_place",
             "show_entries",
             "show_menu",
+            "place_info",
+            "entry_info",
+            "share_entries",
+            "open_with",
             "paste_entries",
             "answer_copy",
             "cancel_copy",
