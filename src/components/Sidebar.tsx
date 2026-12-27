@@ -1,8 +1,9 @@
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import type { Pair, Place, Shortcut, Two } from '../api'
 import * as api from '../api'
 import { formatSize } from '../format'
 import { useTexts } from '../i18n'
+import type { MenuGroups, OpenMenu } from '../menu'
 import { type PlaceLists, placeName } from '../places'
 import { Icon } from './icons'
 import { type PairActions, PairsPanel } from './PairsPanel'
@@ -21,12 +22,29 @@ type Props = {
   /** Dragged items would go to this place. */
   target: number | null
   onOpen: (place: Place, otherPane: boolean) => void
+  onOpenTab: (place: Place) => void
+  onShow: (place: Place) => void
+  onMenu: OpenMenu
   /** Finishes when the disk is ejected, or when it couldn't be. */
   onEject: (disk: Place) => Promise<void>
 }
 
 export function Sidebar(props: Props) {
-  const { folded, pairs, current, places, actions, at, lists, target, onOpen, onEject } = props
+  const {
+    folded,
+    pairs,
+    current,
+    places,
+    actions,
+    at,
+    lists,
+    target,
+    onOpen,
+    onEject,
+    onOpenTab,
+    onShow,
+    onMenu,
+  } = props
   const t = useTexts()
   const add = useRef<HTMLButtonElement>(null)
   const [managing, setManaging] = useState(false)
@@ -51,6 +69,38 @@ export function Sidebar(props: Props) {
     setEjecting(null)
   }
 
+  /** What the open menu belongs to: the ID of a place or a pair. */
+  const [menuFor, setMenuFor] = useState<number | string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const openMenu = async (e: MouseEvent, id: number | string, groups: MenuGroups) => {
+    setMenuFor(id)
+    await onMenu(e, groups)
+    setMenuFor(null)
+  }
+  const placeMenu = (e: MouseEvent, { place, spot, ejectable }: Shortcut) =>
+    openMenu(e, place.id, [
+      [
+        { text: t.open, run: () => onOpen(place, false) },
+        { text: t.openInOtherPane, run: () => onOpen(place, true) },
+        { text: t.openInNewTab, run: () => onOpenTab(place) },
+      ],
+      [{ text: t.showInFinder, run: () => onShow(place) }],
+      [
+        spot !== 'disk' && spot !== 'cloud' && { text: t.removeFromFavorites, run: () => unpin(place) },
+        ejectable && { text: t.ejectDisk, off: ejecting !== null, run: () => eject(place) },
+      ],
+    ])
+  const pairMenu = (e: MouseEvent, pair: Pair) =>
+    openMenu(e, pair.id, [
+      [{ text: t.open, run: () => actions.open(pair.id) }],
+      [
+        // There's no room to type a name beside the icons.
+        { text: t.rename, run: () => (folded ? setManaging(true) : setRenaming(pair.id)) },
+        { text: t.replacePair, off: pair.id === current, run: () => actions.replace(pair.id) },
+      ],
+      [{ text: t.removePair, run: () => actions.removeNow(pair) }],
+    ])
+
   const spot = (shortcut: Shortcut) => (
     <SpotButton
       key={shortcut.place.id}
@@ -58,6 +108,8 @@ export function Sidebar(props: Props) {
       folded={folded}
       current={shortcut.place.id === here}
       target={shortcut.place.id === target}
+      menuOpen={shortcut.place.id === menuFor}
+      onMenu={(e) => placeMenu(e, shortcut)}
       onOpen={(e) => onOpen(shortcut.place, e.altKey)}
       onUnpin={() => unpin(shortcut.place)}
       onEject={() => eject(shortcut.place)}
@@ -81,22 +133,28 @@ export function Sidebar(props: Props) {
             <Icon name="add" />
           </button>
         </div>
-        {pairs.map((pair) => (
-          <button
-            key={pair.id}
-            type="button"
-            className="spot"
-            aria-label={pair.name}
-            title={pair.name}
-            aria-pressed={pair.id === current}
-            onClick={() => actions.open(pair.id)}
-          >
-            {folded ? <span className="initials">{initials(pair.name)}</span> : <Icon name="pair" />}
-            {!folded && <span className="spot-name">{pair.name}</span>}
-          </button>
-        ))}
+        {pairs.map((pair) =>
+          pair.id === renaming && !folded ? (
+            <PairName key={pair.id} pair={pair} onRename={actions.rename} onClose={() => setRenaming(null)} />
+          ) : (
+            <button
+              key={pair.id}
+              type="button"
+              className={pair.id === menuFor ? 'spot menu-open' : 'spot'}
+              onContextMenu={(e) => pairMenu(e, pair)}
+              aria-label={pair.name}
+              title={pair.name}
+              aria-pressed={pair.id === current}
+              onClick={() => actions.open(pair.id)}
+            >
+              {folded ? <span className="initials">{initials(pair.name)}</span> : <Icon name="pair" />}
+              {!folded && <span className="spot-name">{pair.name}</span>}
+            </button>
+          ),
+        )}
       </section>
-      {favorites.length > 0 && (
+      {/* The + button stays when every favorite is removed. */}
+      {(favorites.length > 0 || locations.length > 0) && (
         <section aria-label={t.favorites}>
           {!folded && (
             <div className="sidebar-title">
@@ -137,11 +195,51 @@ export function Sidebar(props: Props) {
   )
 }
 
+type PairNameProps = { pair: Pair; onRename: PairActions['rename']; onClose: () => void }
+
+/** Edits a pair's name in its row. */
+function PairName({ pair, onRename, onClose }: PairNameProps) {
+  const t = useTexts()
+  const input = useRef<HTMLInputElement>(null)
+  const busy = useRef(false)
+  useEffect(() => input.current?.select(), [])
+  const finish = async (how: 'enter' | 'blur') => {
+    const name = input.current?.value.trim() ?? ''
+    // Closing the field also removes its focus, which must not rename again.
+    if (busy.current) return
+    busy.current = true
+    const done = name === pair.name || (await onRename(pair.id, name))
+    if (done || how === 'blur') onClose()
+    else busy.current = false
+  }
+  return (
+    <input
+      ref={input}
+      type="text"
+      className="pair-name"
+      defaultValue={pair.name}
+      maxLength={80}
+      aria-label={t.pairName(pair.name)}
+      onBlur={() => document.hasFocus() && void finish('blur')}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Enter') void finish('enter')
+        else if (e.key === 'Escape') {
+          busy.current = true
+          onClose()
+        }
+      }}
+    />
+  )
+}
+
 type SpotProps = {
   shortcut: Shortcut
   folded: boolean
   current: boolean
   target: boolean
+  menuOpen: boolean
+  onMenu: (e: MouseEvent) => void
   onOpen: (e: MouseEvent) => void
   onUnpin: () => void
   onEject: () => void
@@ -150,7 +248,7 @@ type SpotProps = {
 }
 
 function SpotButton(props: SpotProps) {
-  const { shortcut, folded, current, target, onOpen, onUnpin, onEject, ejecting } = props
+  const { shortcut, folded, current, target, menuOpen, onMenu, onOpen, onUnpin, onEject, ejecting } = props
   const t = useTexts()
   const { place, spot, free, ejectable } = shortcut
   const name = placeName(shortcut, t)
@@ -163,7 +261,8 @@ function SpotButton(props: SpotProps) {
     <div className="spot-row" data-place={place.id}>
       <button
         type="button"
-        className={target ? 'spot target' : 'spot'}
+        onContextMenu={onMenu}
+        className={`spot${target ? ' target' : ''}${menuOpen ? ' menu-open' : ''}`}
         aria-label={label}
         title={title}
         aria-current={current ? 'location' : undefined}

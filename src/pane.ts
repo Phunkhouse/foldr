@@ -201,7 +201,8 @@ export type Tabs = { tabs: Tab[]; active: number; next: number }
 export type TabsAction =
   /** A change in one tab. It may no longer be the open one. */
   | { type: 'in'; tab: number; action: PaneAction }
-  | { type: 'new' }
+  /** Without a place, it shows the same folder as the current tab. */
+  | { type: 'new'; place?: Place }
   | { type: 'open'; tab: number }
   | { type: 'close'; tab: number }
   /** Opens the tab beside the current one. After the last one comes the first. */
@@ -245,8 +246,11 @@ export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
       const at = tabs.findIndex((tab) => tab.id === active)
       const from = tabs[at]?.pane
       if (!from) return state
-      // The same folder, so its list can be shown at once.
-      const tab = { id: next, pane: { ...newPane(from), entries: from.entries } }
+      // The same folder's list can be shown at once.
+      const pane = action.place
+        ? newPane({ place: action.place, sort: from.sort })
+        : { ...newPane(from), entries: from.entries }
+      const tab = { id: next, pane }
       return { tabs: [...tabs.slice(0, at + 1), tab, ...tabs.slice(at + 1)], active: next, next: next + 1 }
     }
     case 'open':

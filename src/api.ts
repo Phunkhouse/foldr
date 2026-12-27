@@ -126,7 +126,7 @@ export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')
 export const listPlaces = () => invoke<Places>('list_places')
-/** Adds a folder to the favorites, or removes a pinned one. Both return the new lists. */
+/** Adds a folder to the favorites, or removes one. Both return the new lists. */
 export const pinFolder = (place: number) => save<Places>('pin_folder', { place })
 export const unpinFolder = (place: number) => save<Places>('unpin_folder', { place })
 /** Returns every disk that was ejected with it, because one device can have several. */
@@ -189,6 +189,15 @@ export function pasteEntries(place: number, moving: boolean, onNews: (event: Cop
   return invoke<CopyReport>('paste_entries', { place, moving, onEvent })
 }
 export const copyToClipboard = (entries: number[]) => invoke<void>('copy_to_clipboard', { entries })
+/** The shortcut shown beside a menu item. */
+export type MenuKey = 'open' | 'copyTo' | 'moveTo' | 'trash' | 'rename' | 'copy' | 'paste' | 'newFolder'
+export type NativeItem = { text: string; key: MenuKey | null; enabled: boolean; needsFiles: boolean }
+/** Finishes when the native menu closes. Returns the number of the chosen item, counted across all groups. */
+export const showMenu = (groups: NativeItem[][], x: number, y: number) =>
+  invoke<number | null>('show_menu', { groups, x, y })
+/** These select the items, or a folder or disk, in Finder. */
+export const showEntries = (entries: number[]) => invoke<void>('show_entries', { entries })
+export const showPlace = (place: number) => invoke<void>('show_place', { place })
 export const answerCopy = (answer: CopyAnswer) => invoke<void>('answer_copy', { answer })
 export const cancelCopy = () => invoke<void>('cancel_copy')
 export const clearUnfinished = (trash: boolean) => invoke<void>('clear_unfinished', { trash })
@@ -208,6 +217,9 @@ function save<T>(command: string, args: Record<string, unknown>): Promise<T> {
 export const openPair = (id: string) => invoke<Two<Place>>('open_pair', { id })
 export const savePair = (name: string, left: number, right: number) =>
   save<Pair[]>('save_pair', { name, left, right })
+/** Points a pair at two other folders. */
+export const replacePair = (id: string, left: number, right: number) =>
+  save<void>('replace_pair', { id, left, right })
 export const renamePair = (id: string, name: string) => save<Pair[]>('rename_pair', { id, name })
 export const deletePair = (id: string) => save<Pair[]>('delete_pair', { id })
 export const movePair = (id: string, to: number) => save<Pair[]>('move_pair', { id, to })

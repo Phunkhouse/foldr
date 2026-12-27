@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Entry, Shortcut, SortKey } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
+import { type OpenMenu, short } from '../menu'
 import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
 import { sortEntries } from '../sort'
 import { FileList } from './FileList'
@@ -10,6 +11,8 @@ import { Icon } from './icons'
 import { PathBar } from './PathBar'
 import { TabBar } from './TabBar'
 
+/** Opening more items at once is probably a mistake. */
+const MAX_OPEN = 20
 const COLUMNS: SortKey[] = ['name', 'size', 'modified']
 
 type Props = {
@@ -37,12 +40,25 @@ type Props = {
   /** Where dragged items would go, if it's in this pane. */
   target: Target | null
   onTarget: (target: Target | null) => void
+  /** Opens these items, folders in new tabs. */
+  onOpenAll: (entries: Entry[]) => void
+  onOpenTab: (entry: Entry) => void
+  onMenu: OpenMenu
+  /** Selects the items in Finder, or without them, the open folder. */
+  onShow: (entries: Entry[] | null) => void
+  onPasteInto: (folder: Entry) => void
+  /** Adds the folder to the favorites or removes it. Without an entry, it's the open folder. */
+  onFavorite: (entry: Entry | null, add: boolean) => void
   onCrumb: (id: number) => void
   onSwitch: (slot: number) => void
 }
 
-export const focusList = (slot: number) =>
-  document.querySelector<HTMLElement>(`[data-list="${slot}"]`)?.focus({ preventScroll: true })
+/** `byMouse` leaves out the outline that shows where the keyboard is. */
+export const focusList = (slot: number, byMouse = false) =>
+  document.querySelector<HTMLElement>(`[data-list="${slot}"]`)?.focus({
+    preventScroll: true,
+    ...(byMouse && { focusVisible: false }),
+  } as FocusOptions)
 
 export function PaneView({
   slot,
@@ -66,6 +82,12 @@ export function PaneView({
   shortcuts,
   target,
   onTarget,
+  onOpenAll,
+  onOpenTab,
+  onMenu,
+  onShow,
+  onPasteInto,
+  onFavorite,
   onCrumb,
   onSwitch,
 }: Props) {
@@ -134,6 +156,104 @@ export function PaneView({
     () => chosen.length > 0 && onClipboard(chosen),
     () => paste(false),
   )
+  // The list can be read again while a menu is open, which gives the items new IDs.
+  const now = useRef({
+    chosen,
+    copy,
+    move,
+    trash,
+    paste,
+    onOpenAll,
+    onOpenTab,
+    onShow,
+    onPasteInto,
+    onFavorite,
+  })
+  now.current = { chosen, copy, move, trash, paste, onOpenAll, onOpenTab, onShow, onPasteInto, onFavorite }
+  /** The folder with this name in the open folder, or without a name, the open folder. */
+  const favorite = (entry: Entry | null, run: (add: boolean) => void) => {
+    const { crumbs } = pane.place
+    const shown = shortcuts.find(({ place }) =>
+      entry
+        ? place.crumbs.at(-2)?.id === pane.place.id && place.crumbs.at(-1)?.name === entry.name
+        : place.id === crumbs.at(-1)?.id,
+    )
+    // Disks are always in the sidebar.
+    const off = shown?.spot === 'disk' || shown?.spot === 'cloud'
+    const add = !shown || off
+    return { text: add ? t.addToFavorites : t.removeFromFavorites, off, run: () => run(add) }
+  }
+  const itemMenu = (e: MouseEvent, items: Entry[]) => {
+    const [first] = items
+    const only = items.length === 1 ? first : undefined
+    const folder = only?.kind === 'folder' ? only : undefined
+    const one = (run: (entry: Entry) => void) => () => {
+      const [entry] = now.current.chosen
+      if (entry) run(entry)
+    }
+    const { crumbs } = other.place
+    const at = crumbs.findIndex((c) => c.id === pane.place.id)
+    // The other pane shows the same folder, or one inside a selected folder.
+    const inside = at >= 0 && (at === crumbs.length - 1 || items.some((i) => i.name === crumbs[at + 1]?.name))
+    const toOther = { off: copyTo === null || inside }
+    const target = short(copyTo ?? other.place.name)
+    return onMenu(e, [
+      [
+        {
+          text: t.open,
+          key: 'open',
+          off: items.length > MAX_OPEN,
+          run: () => (only ? one(onOpen)() : now.current.onOpenAll(now.current.chosen)),
+        },
+        folder && { text: t.openInNewTab, run: one((entry) => now.current.onOpenTab(entry)) },
+        folder && favorite(folder, (add) => one((entry) => now.current.onFavorite(entry, add))()),
+      ],
+      [
+        { text: t.copyTo(target), key: 'copyTo', ...toOther, run: () => now.current.copy() },
+        { text: t.moveTo(target), key: 'moveTo', ...toOther, run: () => now.current.move() },
+      ],
+      [{ text: t.moveToTrash, key: 'trash', run: () => now.current.trash() }],
+      [
+        only && {
+          text: t.rename,
+          key: 'rename',
+          run: one((entry) => dispatch({ type: 'rename', id: entry.id })),
+        },
+        { text: t.copy, key: 'copy', run: () => onClipboard(now.current.chosen) },
+        folder
+          ? {
+              text: t.pasteInto(short(folder.name)),
+              needsFiles: true,
+              run: one((entry) => now.current.onPasteInto(entry)),
+            }
+          : { text: t.paste, key: 'paste', needsFiles: true, run: () => now.current.paste(false) },
+      ],
+      [{ text: t.showInFinder, run: () => now.current.onShow(now.current.chosen) }],
+    ])
+  }
+  const openMenu = (e: MouseEvent<HTMLElement>) => {
+    const at = e.target as Element
+    // Text fields keep the menu for text.
+    if (at.closest('input')) return
+    const id = at.closest('[data-entry]')?.getAttribute('data-entry')
+    const entry = rows.find((r) => String(r.id) === id)
+    focusList(slot, true)
+    if (entry) {
+      const inSelection = selected.has(entry.id)
+      if (!inSelection)
+        dispatch({ type: 'select', selected: new Set([entry.id]), focus: entry.id, anchor: entry.id })
+      return void itemMenu(e, inSelection ? chosen : [entry])
+    }
+    const off = !entries
+    void onMenu(e, [
+      [
+        { text: t.newFolder, key: 'newFolder', off, run: () => setCreating(true) },
+        { text: t.paste, key: 'paste', off, needsFiles: true, run: () => now.current.paste(false) },
+      ],
+      [{ ...favorite(null, (add) => now.current.onFavorite(null, add)), ...(off && { off }) }],
+      [{ text: t.showInFinder, off, run: () => now.current.onShow(null) }],
+    ])
+  }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
   const goUp = () => parent && onCrumb(parent.id)
@@ -196,7 +316,12 @@ export function PaneView({
           )
         })}
       </div>
-      <div className={target && !target.entry ? 'content target' : 'content'} data-drop={slot}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: every action in the menu also works another way */}
+      <div
+        className={target && !target.entry ? 'content target' : 'content'}
+        data-drop={slot}
+        onContextMenu={openMenu}
+      >
         <FileList
           key={tab}
           start={scrolls.current.get(tab) ?? 0}

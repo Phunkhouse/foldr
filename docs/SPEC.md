@@ -44,6 +44,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-10 | Accept the exFAT limits for the MVP because exFAT doesn't support the safe rename Foldr uses. Foldr must refuse to rename items on exFAT, move items to or from it, or copy items onto it. It must explain why before changing anything. Copying from exFAT and browsing it must be tested before they are supported. |
 | D-11 | Before opening any folders, offer to set up Full Disk Access once, so macOS doesn't ask about each folder. The user turns it on in System Settings. Explain what it includes, and let the user skip it and still use Foldr. Sign installed versions with the same free local certificate. See [decision 0004](decisions/0004-general-file-access-and-local-signing.md). |
 | D-12 | Add one sidebar for both panes, with saved pairs (moved from the title bar), favorites and locations (R18). Decided by the owner on 2026-12-27 in FLD-20. |
+| D-13 | Add right-click menus for items, empty space, favorites, pairs and disks (R19). The owner approved their contents on 2026-12-27 in FLD-22. |
 
 ### Outside the MVP
 
@@ -205,7 +206,17 @@ Custom shortcut remapping is not mandatory for MVP.
 - Dropping files on a place copies them there, or moves them with ⌘, under the same rules as dragging between panes (R11).
 - The sidebar can be folded to icons.
 
-Pinned folders are paths, so they stay on this device.
+Every favorite can be removed, also the standard ones, and added again. This choice and pinned folders stay on this device.
+
+### R19 / AC-15 — Right-click menus
+
+- Right-clicking an unselected item selects it first. On a selected item, the menu acts on the whole selection.
+- Items: open, open in a new tab (folders), add to or remove from Favorites (folders), copy or move to the other pane, Trash, rename (one item), copy, paste (into the folder, for a folder) and show in Finder.
+- Empty space: new folder, paste, add the open folder to Favorites or remove it, and show it in Finder.
+- Favorites and disks: open, open in the other pane or a new tab, show in Finder, and remove or eject.
+- Pairs: open, rename, replace with the open folders, and remove.
+- Actions that can't be used now are dimmed. Menus use the same validated commands as shortcuts and dragging.
+- **Not built yet:** get info, open with, share, duplicate, compress and extract. Quick Look stays out (D-09).
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)
 

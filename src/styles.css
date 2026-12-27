@@ -346,6 +346,11 @@ svg {
   background: var(--sel-off);
 }
 
+.spot.menu-open {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
 .spot:focus-visible {
   outline-offset: -2px;
 }
@@ -618,6 +623,7 @@ svg {
 }
 
 .path-form input,
+.pair-name,
 .line input[type="text"] {
   width: 100%;
   min-width: 0;

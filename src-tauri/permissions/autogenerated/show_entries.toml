@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-entries"
+description = "Enables the show_entries command without any pre-configured scope."
+commands.allow = ["show_entries"]
+
+[[permission]]
+identifier = "deny-show-entries"
+description = "Denies the show_entries command without any pre-configured scope."
+commands.deny = ["show_entries"]

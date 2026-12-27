@@ -14,6 +14,7 @@ Decided by the owner on 2026-11-29:
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).
 - Use one sidebar for both panes, with pairs, favorites and locations. It can be folded to icons (D-12, FLD-20). Pairs are no longer in the title bar.
+- Right-click menus are native macOS menus, so they look and work like those in other apps. For their contents, follow the prototype linked in FLD-22 (D-13).
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).
 
 ## Visual system

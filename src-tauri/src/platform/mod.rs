@@ -2,7 +2,12 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+mod menu;
+#[cfg(target_os = "macos")]
 pub use macos::{
-    clipboard_files, copy_files, display_name, eject, free_space, is_ejectable, is_hidden,
-    is_package, mounted_volumes, open_access_settings, open_file, show_in_finder,
+    clipboard_files, clipboard_has_files, copy_files, display_name, eject, free_space,
+    is_ejectable, is_hidden, is_package, mounted_volumes, open_access_settings, open_file,
+    show_in_finder,
 };
+#[cfg(target_os = "macos")]
+pub use menu::{show_menu, MenuItem};
