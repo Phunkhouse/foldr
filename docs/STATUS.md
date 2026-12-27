@@ -32,7 +32,7 @@ The owner reviews and merges part 3, decides when to install it, and tries parts
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 114 UI tests and 127 Rust tests.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 114 UI tests and 128 Rust tests.
 - In a test copy with temporary folders, in Czech (dark): ⌘D, extracting a good and a damaged archive, compressing two items, and canceling the compression of a 1.5 GB file. This found one flaw, now fixed and covered by a test: extra `._` files from some Mac archives were extracted too.
 - Hosted CI: not run yet for this PR. It runs everything, because Rust changed.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.

@@ -16,7 +16,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, UNIX_EPOCH},
 };
-use zip::{write::SimpleFileOptions, ZipWriter};
+use zip::{write::SimpleFileOptions, System, ZipWriter};
 
 type Outcome = Result<Archived, Stopped>;
 
@@ -271,14 +271,15 @@ fn reads_archives_from_finder() {
     let args = ["-c", "-k", "--sequesterRsrc", "--keepParent"];
     let args = [&args[..], &[work.to_str().unwrap()]].concat();
     run("ditto", &args, &f.at("Work.zip"));
-    assert!(run("unzip", &["-l"], &f.at("Work.zip")).contains("__MACOSX"));
+    // The archive really has what this tests.
+    find(&fs::read(f.at("Work.zip")).unwrap(), b"__MACOSX/");
     assert_eq!(unzip(&f.at("Work.zip")), finished("Work 2"));
     assert_eq!(describe(&f.at("Work 2")), before);
 
     // Without that option, they are beside each file.
     let args = ["-c", "-k", "--keepParent", work.to_str().unwrap()];
     run("ditto", &args, &f.at("Beside.zip"));
-    assert!(run("unzip", &["-l"], &f.at("Beside.zip")).contains("Work/._big"));
+    find(&fs::read(f.at("Beside.zip")).unwrap(), b"Work/._big");
     assert_eq!(unzip(&f.at("Beside.zip")), finished("Work 3"));
     assert_eq!(describe(&f.at("Work 3")), before);
     // But a file that only looks like that is the user's.
@@ -306,14 +307,45 @@ fn downloaded_files_stay_marked() {
         // The mark must be there even if the file can't be changed afterwards.
         let locked = SimpleFileOptions::default().unix_permissions(0o444);
         zip.start_file("Work/locked", locked).unwrap();
+        let options = SimpleFileOptions::default();
+        zip.add_symlink("Work/link", "/no/such/item", options)
+            .unwrap();
     });
     let mark = b"0083;5f0;Safari;";
     set_attribute(&archive, DOWNLOADED, mark).unwrap();
     assert_eq!(unzip(&archive), finished("Work"));
-    for path in ["Work", "Work/new", "Work/new/app", "Work/locked"] {
+    for path in [
+        "Work",
+        "Work/new",
+        "Work/new/app",
+        "Work/locked",
+        "Work/link",
+    ] {
         let found = attributes(&f.at(path)).unwrap();
         assert_eq!(found.get(DOWNLOADED).unwrap(), mark, "{path}");
     }
+}
+
+#[test]
+fn reads_backslashes_only_from_windows() {
+    let windows = |name: &'static str| {
+        move |zip: &mut ZipWriter<fs::File>| {
+            let options = SimpleFileOptions::default().system(System::Dos);
+            zip.start_file(name, options).unwrap();
+        }
+    };
+    let f = Folder::new();
+    assert_eq!(
+        unzip(&f.archive(windows("Work\\new\\a.txt"))),
+        finished("Work")
+    );
+    assert!(f.at("Work/new/a.txt").is_file());
+    let archive = f.archive(windows("..\\evil"));
+    assert_eq!(unzip(&archive), stopped(AppError::ArchiveUnsafe));
+    f.has(&["Work", "test.zip"]);
+    // On a Mac, it can be a part of the name.
+    let archive = f.archive(|zip| add(zip, "a\\b", "x"));
+    assert_eq!(unzip(&archive), finished("a\\b"));
 }
 
 #[test]

@@ -33,7 +33,7 @@ use std::{
 use zip::{
     result::ZipError,
     write::{ExtendedFileOptions, FileOptions},
-    CompressionMethod, DateTime, ExtraField, ZipArchive, ZipWriter,
+    CompressionMethod, DateTime, ExtraField, System, ZipArchive, ZipWriter,
 };
 
 /// macOS marks downloaded files with this, and checks apps that have it before they first open.
@@ -387,10 +387,14 @@ fn entries<R: Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<Vec<Entry>> {
     for index in 0..zip.len() {
         let entry = zip.by_index_raw(index).map_err(zip_reading)?;
         // Finder writes UTF-8 names without saying so.
-        let name = match std::str::from_utf8(entry.name_raw()) {
+        let mut name = match std::str::from_utf8(entry.name_raw()) {
             Ok(name) => name.to_string(),
             Err(_) => entry.name().map_err(zip_reading)?.into_owned(),
         };
+        // Some old Windows tools separate folders with a backslash. On a Mac, it's a normal character.
+        if entry.system() == System::Dos && !name.contains('/') {
+            name = name.replace('\\', "/");
+        }
         let Some(path) = safe_path(&name)? else {
             continue;
         };
@@ -552,7 +556,9 @@ fn write_entries<R: Read + io::Seek>(
         if link.is_empty() || link.contains(&0) || link.len() as u64 != entry.size {
             return Err(AppError::ArchiveDamaged);
         }
-        symlink(OsStr::from_bytes(&link), target.at(&entry.path)).map_err(writing)?;
+        let at = target.at(&entry.path);
+        symlink(OsStr::from_bytes(&link), &at).map_err(writing)?;
+        target.mark(&at)?;
     }
     // Adding items changes a folder's date, so set it at the end, starting with the deepest folders.
     let mut folders: Vec<_> = entries.iter().filter(|e| e.kind == Kind::Folder).collect();
