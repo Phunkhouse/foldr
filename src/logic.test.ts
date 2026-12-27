@@ -106,7 +106,12 @@ describe('pane', () => {
       entries: names.map((name, i) => entry(request * 10 + i, name)),
     })
     // The folder was already being read when the new folder was created.
-    let pane = run(start, list(0, 'a'), { type: 'refresh' }, { type: 'changed', place: 1, name: 'caf\u00e9' })
+    let pane = run(
+      start,
+      list(0, 'a'),
+      { type: 'refresh' },
+      { type: 'created', place: 1, name: 'caf\u00e9', choices: 0 },
+    )
     pane = run(pane, list(1, 'a'))
     expect(pane.selected.size).toBe(0)
     pane = run(pane, list(2, 'a', 'cafe\u0301'))
@@ -116,7 +121,7 @@ describe('pane', () => {
     pane = run(pane, list(3, 'a', 'cafe\u0301'))
     expect(pane.selected.size).toBe(0)
     // A change in a folder the user has left is ignored.
-    expect(run(pane, { type: 'changed', place: 9, name: 'x' })).toBe(pane)
+    expect(run(pane, { type: 'created', place: 9, name: 'x', choices: pane.choices })).toBe(pane)
   })
   const opened = (at = home) => newPane({ place: at, sort: { key: 'name', descending: false } })
   const loaded = (pane: Pane, entries = [entry(10, 'a'), entry(11, 'b')]): PaneAction => ({
@@ -172,6 +177,37 @@ describe('pane', () => {
     )
     pane = run(pane, loaded(pane, [entry(30, 'b'), entry(31, 'same'), entry(32, 'same')]))
     expect([[...pane.selected], pane.focus, pane.anchor]).toEqual([[30], 30, null])
+  })
+
+  it('selects a new item only if the user chose nothing since', () => {
+    const first = opened()
+    const start = run(first, loaded(first))
+    const created: PaneAction = { type: 'created', place: 2, name: 'new', choices: start.choices }
+    const selectedAfter = (...actions: PaneAction[]) => {
+      const pane = run(start, ...actions)
+      return [...run(pane, loaded(pane, [entry(20, 'a'), entry(21, 'b'), entry(22, 'new')])).selected]
+    }
+    const select = (...ids: number[]): PaneAction => {
+      const at = ids[0] ?? null
+      return { type: 'select', selected: new Set(ids), focus: at, anchor: at }
+    }
+    expect(selectedAfter(created)).toEqual([22])
+    expect(selectedAfter(select(), created)).toEqual([22])
+    expect(selectedAfter(select(11), created)).toEqual([21])
+    // The user is faster than the disk: the new item isn't listed yet.
+    expect(selectedAfter(created, select(11))).toEqual([21])
+    // They cleared the selection.
+    expect(selectedAfter(select(11), select(), created)).toEqual([])
+    expect(selectedAfter({ type: 'keep' }, created)).toEqual([])
+    // They renamed something, even if they've already finished.
+    expect(selectedAfter({ type: 'rename', id: 11 }, { type: 'rename', id: null }, created)).toEqual([])
+    // A name was already being typed when the job started.
+    const typing = run(start, { type: 'rename', id: 11 })
+    const after = run(typing, { ...created, choices: typing.choices })
+    const listed = run(after, loaded(after, [entry(20, 'a'), entry(21, 'b'), entry(22, 'new')]))
+    expect([listed.renaming, listed.selected.size]).toEqual([21, 0])
+    // They went away and came back.
+    expect(selectedAfter({ type: 'go', place: work }, { type: 'back' }, created)).toEqual([])
   })
 
   it('can recover after its folder becomes unavailable', () => {

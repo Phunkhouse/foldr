@@ -28,6 +28,8 @@ export type Pane = {
   reveal: number
   /** The item whose name is being edited. */
   renaming: number | null
+  /** Counts the user's own choices, such as selecting an item or going to another folder. */
+  choices: number
 }
 
 export type PaneAction =
@@ -37,8 +39,12 @@ export type PaneAction =
   | { type: 'forward' }
   | { type: 'refresh' }
   | { type: 'rename'; id: number | null }
-  /** Foldr created an item in this place, or renamed the one with this ID. */
-  | { type: 'changed'; place: number; name: string; id?: number }
+  /** The user is doing something with the selected items, such as dragging them, so they must stay selected. */
+  | { type: 'keep' }
+  /** Foldr renamed the item with this ID. */
+  | { type: 'renamed'; place: number; name: string; id: number }
+  /** Foldr created an item. `choices` is the pane's count from when that started. */
+  | { type: 'created'; place: number; name: string; choices: number }
   /** These items are in the Trash. `next` is the name of the item to continue from. */
   | { type: 'removed'; place: number; ids: ReadonlySet<number>; next: string | null }
   | { type: 'loaded'; place: number; request: number; entries: Entry[] }
@@ -64,6 +70,7 @@ export const newPane = ({ place, sort }: { place: Place; sort: Sort }): Pane => 
   choose: null,
   reveal: 0,
   renaming: null,
+  choices: 0,
 })
 
 function moveTo(
@@ -81,6 +88,7 @@ function moveTo(
     moves: pane.moves + 1,
     direction,
     choose: at >= 0 ? (pane.place.crumbs[at + 1]?.name ?? null) : null,
+    choices: pane.choices + 1,
   }
   return next
 }
@@ -109,6 +117,9 @@ const finish = (pane: Pane): Pane => ({
   request: pane.request + (pane.again ? 1 : 0),
   again: false,
 })
+
+/** The user's choice comes first, so a new item that isn't listed yet won't be selected. */
+const choice = (pane: Pane): Pane => ({ ...pane, choices: pane.choices + 1, choose: null })
 
 export function paneReducer(pane: Pane, action: PaneAction): Pane {
   switch (action.type) {
@@ -168,13 +179,21 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
         renaming: null,
       }
     case 'rename':
-      return { ...pane, renaming: action.id }
-    case 'changed': {
+      return action.id === null ? { ...pane, renaming: null } : { ...choice(pane), renaming: action.id }
+    case 'keep':
+      return choice(pane)
+    case 'created': {
+      if (action.place !== pane.place.id) return pane
+      // Otherwise ⌘⌫ or an open menu would act on the new item instead of the one the user chose.
+      const free = action.choices === pane.choices && pane.renaming === null
+      return { ...refresh(pane), choose: free ? action.name : pane.choose }
+    }
+    case 'renamed': {
       if (action.place !== pane.place.id) return pane
       // Show the new name now, so the old one doesn't flash while the folder is read again.
       const entries = pane.entries?.map((e) => (e.id === action.id ? { ...e, name: action.name } : e)) ?? null
       // If the user has already selected something else, leave it selected.
-      const choose = action.id === undefined || pane.selected.has(action.id) ? action.name : pane.choose
+      const choose = pane.selected.has(action.id) ? action.name : pane.choose
       return { ...refresh(pane), entries, choose, renaming: null }
     }
     case 'removed': {
@@ -189,8 +208,12 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
     }
     case 'sort':
       return { ...pane, sort: action.sort }
-    case 'select':
-      return { ...pane, selected: action.selected, focus: action.focus, anchor: action.anchor }
+    case 'select': {
+      const { selected, focus, anchor } = action
+      // Clicking empty space can be just a way to make the pane active.
+      const nothing = !selected.size && !pane.selected.size
+      return { ...(nothing ? pane : choice(pane)), selected, focus, anchor }
+    }
   }
 }
 

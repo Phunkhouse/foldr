@@ -163,7 +163,12 @@ export function PaneView({
     other,
     shortcuts,
     chosen,
-    onSelect: ({ id }) => dispatch({ type: 'select', selected: new Set([id]), focus: id, anchor: id }),
+    onStart: ({ id }) =>
+      dispatch(
+        chosen.some((e) => e.id === id)
+          ? { type: 'keep' }
+          : { type: 'select', selected: new Set([id]), focus: id, anchor: id },
+      ),
     onTarget,
     onDrop: (into, moving) => (moving ? move : copy)(into),
   })
@@ -289,8 +294,11 @@ export function PaneView({
     focusList(slot, true)
     if (entry) {
       const inSelection = selected.has(entry.id)
-      if (!inSelection)
-        dispatch({ type: 'select', selected: new Set([entry.id]), focus: entry.id, anchor: entry.id })
+      dispatch(
+        inSelection
+          ? { type: 'keep' }
+          : { type: 'select', selected: new Set([entry.id]), focus: entry.id, anchor: entry.id },
+      )
       return void itemMenu(e, inSelection ? chosen : [entry])
     }
     const off = !entries

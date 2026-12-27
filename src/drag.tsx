@@ -27,7 +27,8 @@ type Props = {
   shortcuts: Shortcut[]
   /** The selected items the user can see. */
   chosen: Entry[]
-  onSelect: (entry: Entry) => void
+  /** A drag starts on this item. It must be selected, and stay selected. */
+  onStart: (entry: Entry) => void
   onTarget: (target: Target | null) => void
   onDrop: (into: Into, moving: boolean) => void
 }
@@ -107,11 +108,11 @@ export function useDrag(props: Props) {
       setOver(null)
     }
     const onMove = (e: PointerEvent) => {
-      const { drag, chosen, onSelect } = now.current
+      const { drag, onStart } = now.current
       const start = press.current
       if (!drag) {
         if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) < START) return
-        if (!chosen.some((c) => c.id === start.entry.id)) onSelect(start.entry)
+        onStart(start.entry)
       }
       setDrag({ x: e.clientX, y: e.clientY, moving: e.metaKey })
     }
