@@ -6,6 +6,7 @@ use crate::{
     error::{explain, AppError, Result},
     file_ops,
     library::{clean_split, Library, OpenTabs, Pair, Prefs, Sort, WindowBox},
+    path_text::{path_text, PathFormat},
     platform::{self, Chosen, MenuItem},
     registry::{Identity, Registry},
     store::Notice,
@@ -476,7 +477,7 @@ const MENU_ITEMS: usize = 50;
 const MENU_TEXT: usize = 400;
 
 /// Show a native menu and wait for the user. Returns the number of the chosen item, counted across all
-/// groups. After an app is chosen, `open_with` opens the file in it.
+/// groups and plain submenus. After an app is chosen, `open_with` opens the file in it.
 #[tauri::command]
 pub async fn show_menu<R: Runtime>(
     mut groups: Vec<Vec<MenuItem>>,
@@ -490,10 +491,11 @@ pub async fn show_menu<R: Runtime>(
         let apps = i.open_with.iter();
         let mut texts = apps
             .flat_map(|o| [&o.default_text, &o.other_text])
-            .chain([&i.text]);
+            .chain([&i.text])
+            .chain(&i.submenu);
         texts.all(|t| t.chars().count() <= MENU_TEXT)
     });
-    let count = items.count();
+    let count: usize = items.map(|i| 1 + i.submenu.len()).sum();
     if count == 0 || count > MENU_ITEMS || !fits || !x.is_finite() || !y.is_finite() {
         return Err(AppError::Internal("menu".into()));
     }
@@ -654,6 +656,32 @@ pub async fn copy_to_clipboard<R: Runtime>(
         let path = |id| foldr.registry.entry_path(id);
         let paths = entries.into_iter().map(path).collect::<Result<Vec<_>>>()?;
         match from_main(&app, move || platform::copy_files(&paths)) {
+            Some(true) => Ok(()),
+            _ => Err(AppError::ClipboardFailed),
+        }
+    })
+    .await
+}
+
+/// Put the paths of items on the clipboard as text. Without items, it's the path of the open folder.
+#[tauri::command]
+pub async fn copy_path<R: Runtime>(
+    entries: Vec<u64>,
+    place: u64,
+    format: PathFormat,
+    app: AppHandle<R>,
+    foldr: State<'_, Shared>,
+) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let path = |id| foldr.registry.entry_path(id);
+        let paths = if entries.is_empty() {
+            vec![foldr.registry.place_path(place)?]
+        } else {
+            entries.into_iter().map(path).collect::<Result<Vec<_>>>()?
+        };
+        let text = path_text(&paths, format)?;
+        match from_main(&app, move || platform::copy_text(&text)) {
             Some(true) => Ok(()),
             _ => Err(AppError::ClipboardFailed),
         }
@@ -1353,10 +1381,23 @@ mod tests {
         assert_eq!(error(json!([[], []])), "internal");
         assert_eq!(error(json!([[item(&"x".repeat(401))]])), "internal");
         assert_eq!(error(json!([vec![item("x"); 51]])), "internal");
+        for submenu in [vec!["x".repeat(401)], vec!["x".into(); 50]] {
+            let mut parent = item("x");
+            parent["submenu"] = json!(submenu);
+            assert_eq!(error(json!([[parent]])), "internal");
+        }
         for (cmd, args) in [
             ("show_entries", json!({ "entries": [999] })),
             ("show_place", json!({ "place": 999 })),
             ("share_entries", json!({ "entries": [999], "x": 1, "y": 1 })),
+            (
+                "copy_path",
+                json!({ "entries": [999], "place": 999, "format": "full" }),
+            ),
+            (
+                "copy_path",
+                json!({ "entries": [], "place": 999, "format": "full" }),
+            ),
             // No app was chosen in a menu.
             ("open_with", json!({ "message": "" })),
         ] {
@@ -1420,6 +1461,7 @@ mod tests {
             "compress_entries",
             "extract_entry",
             "copy_to_clipboard",
+            "copy_path",
             "show_place",
             "show_entries",
             "show_menu",

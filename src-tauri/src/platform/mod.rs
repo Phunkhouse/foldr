@@ -9,7 +9,7 @@ mod menu;
 pub use apps::{apps_for, choose_app, open_in_app, share, type_name};
 #[cfg(target_os = "macos")]
 pub use macos::{
-    clipboard_files, clipboard_has_files, copy_files, display_name, eject, free_space,
+    clipboard_files, clipboard_has_files, copy_files, copy_text, display_name, eject, free_space,
     is_ejectable, is_hidden, is_package, mounted_volumes, open_access_settings, open_file,
     show_in_finder,
 };

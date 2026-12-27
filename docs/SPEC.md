@@ -221,7 +221,8 @@ Every favorite can be removed, also the standard ones, and added again. This cho
 - **Duplicate** (⌘D) copies the selected items beside themselves under the next free names, such as `notes 2.txt`.
 - **Compress** makes one zip archive beside the items: `name.zip` for one item, `Archive.zip` for several. Foldr reads the whole archive again before giving it its name, and says so if tags or resource forks can't be kept.
 - **Extract** replaces Compress for one `.zip` file. One item keeps its own name; several go into a new folder named after the archive. Foldr refuses damaged archives, passwords, other formats, and paths that lead outside the folder. Links are kept as links, and nothing is written through them. Items from a downloaded archive keep the macOS download mark.
-- All three can be canceled, never replace anything, and leave the originals unchanged. Like copying, they don't work on exFAT and FAT disks.
+- Duplicate, compress and extract can be canceled, never replace anything, and leave the originals unchanged. Like copying, they don't work on exFAT and FAT disks.
+- **Copy path** puts the path of the selected items, or of the open folder, on the clipboard as text: for a terminal, as a full path, as a URL, only the name, or with Windows backslashes. The version for a terminal can be pasted into a zsh or bash command, whatever characters the name has. The owner asked for this on 2026-12-27.
 - Quick Look stays out (D-09).
 
 ### R16 / AC-12 — Cross-device settings synchronization (deferred)

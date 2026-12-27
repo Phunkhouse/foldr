@@ -1,7 +1,8 @@
 use block2::RcBlock;
 use objc2::{rc::Retained, runtime::ProtocolObject, ClassType};
 use objc2_app_kit::{
-    NSPasteboard, NSPasteboardURLReadingFileURLsOnlyKey, NSPasteboardWriting, NSWorkspace,
+    NSPasteboard, NSPasteboardTypeString, NSPasteboardURLReadingFileURLsOnlyKey,
+    NSPasteboardWriting, NSWorkspace,
 };
 use objc2_foundation::{
     NSArray, NSDictionary, NSError, NSFileManager, NSFileManagerUnmountOptions, NSNumber, NSString,
@@ -90,6 +91,11 @@ pub fn copy_files(paths: &[PathBuf]) -> bool {
     write_files(&clipboard(), paths)
 }
 
+/// Put text on the clipboard. Returns false if macOS refuses. Call this on the main thread.
+pub fn copy_text(text: &str) -> bool {
+    write_text(&clipboard(), text)
+}
+
 /// The paths of the files on the clipboard. Any app can put anything there, so check them before use.
 /// Read them only when the user pastes, on the main thread.
 pub fn clipboard_files() -> Vec<PathBuf> {
@@ -120,6 +126,11 @@ fn write_files(board: &NSPasteboard, paths: &[PathBuf]) -> bool {
     }
     board.clearContents();
     board.writeObjects(&NSArray::from_retained_slice(&urls))
+}
+
+fn write_text(board: &NSPasteboard, text: &str) -> bool {
+    board.clearContents();
+    board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
 }
 
 fn read_files(board: &NSPasteboard) -> Vec<PathBuf> {
@@ -336,6 +347,16 @@ mod tests {
         board.clearContents();
         assert!(board.writeObjects(&NSArray::from_retained_slice(&items)));
         assert!(read_files(&board).is_empty());
+    }
+
+    #[test]
+    fn copied_text_replaces_the_files() {
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        assert!(write_files(&board, &[PathBuf::from("/etc/hosts")]));
+        assert!(write_text(&board, "/a\\ b č"));
+        let kind = unsafe { NSPasteboardTypeString };
+        assert_eq!(board.stringForType(kind).unwrap().to_string(), "/a\\ b č");
+        assert!(!has_files(&board));
     }
 
     #[test]

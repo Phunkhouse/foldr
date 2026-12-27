@@ -209,6 +209,10 @@ export const compressEntries = (entries: number[], name: string, onNews: (event:
 export const extractEntry = (entry: number, onNews: (event: CopyEvent) => void) =>
   jobBeside('extract_entry', { entry }, onNews)
 export const copyToClipboard = (entries: number[]) => invoke<void>('copy_to_clipboard', { entries })
+export type PathFormat = 'terminal' | 'full' | 'url' | 'name' | 'windows'
+/** Copies paths as text. Without entries, it's the path of the open folder. */
+export const copyPath = (entries: number[], place: number, format: PathFormat) =>
+  invoke<void>('copy_path', { entries, place, format })
 /** The shortcut shown beside a menu item. */
 export type MenuKey =
   | 'open'
@@ -231,8 +235,10 @@ export type NativeItem = {
   enabled: boolean
   needsFiles: boolean
   openWith: OpenWith | null
+  /** Texts of a plain submenu. Each one is numbered like an item right after this one. */
+  submenu: string[]
 }
-/** Finishes when the native menu closes. Returns the number of the chosen item, counted across all groups. */
+/** Finishes when the native menu closes. Returns the number of the chosen item, counted across all groups and plain submenus. */
 export const showMenu = (groups: NativeItem[][], x: number, y: number) =>
   invoke<number | null>('show_menu', { groups, x, y })
 /** Opens the item in the app chosen in the last menu, or asks for an app and shows this message. */

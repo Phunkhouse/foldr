@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "compress_entries",
     "extract_entry",
     "copy_to_clipboard",
+    "copy_path",
     "show_place",
     "show_entries",
     "show_menu",

@@ -50,6 +50,9 @@ pub struct MenuItem {
     /// It works only with files on the clipboard, such as Paste.
     pub needs_files: bool,
     pub open_with: Option<OpenWith>,
+    /// Texts of a plain submenu. Each one is numbered like an item right after this one.
+    #[serde(default)]
+    pub submenu: Vec<String>,
 }
 
 /// The number of the chosen item, counted across all groups. For an app in the submenu, it's the number
@@ -160,18 +163,32 @@ impl Builder<'_> {
                     row.setImage(image.as_deref());
                     show_image(&row);
                 }
-                if let Some(open_with) = &item.open_with {
+                if item.open_with.is_some() || !item.submenu.is_empty() {
                     // Clicking the item itself must only open the submenu, not choose it.
                     // SAFETY: an item without an action does nothing.
                     unsafe {
                         row.setAction(None);
                         row.setTarget(None);
                     }
+                }
+                if let Some(open_with) = &item.open_with {
                     row.setSubmenu(Some(&self.apps(open_with, apps, number)));
                 }
                 menu.addItem(&row);
                 number += 1;
+                if !item.submenu.is_empty() {
+                    row.setSubmenu(Some(&self.submenu(&item.submenu, number)));
+                    number += item.submenu.len();
+                }
             }
+        }
+        menu
+    }
+
+    fn submenu(&mut self, texts: &[String], first: usize) -> Retained<NSMenu> {
+        let menu = self.menu();
+        for (i, text) in texts.iter().enumerate() {
+            menu.addItem(&self.row(text, None, Chosen::Item(first + i)));
         }
         menu
     }
