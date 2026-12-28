@@ -50,11 +50,11 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 
 Deferred to later releases: Windows 11 x64 and cloud settings sync. The items below have no planned release.
 
-FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, previews and built-in viewers, archive management, bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
+FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, previews and built-in viewers, archive management beyond compressing and extracting zip files (R19), bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
 
 ## Important workflows and requirements
 
-The MVP covers R3–R13, R17 and R18 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
+The MVP covers R3–R13 and R17–R19 on macOS. Windows-specific criteria apply to the later Windows release. R16 / AC-12 applies when sync is added. For AC-03, the MVP stores workspace identities separately from this device's paths. Setting up paths for synced workspaces is part of AC-12.
 
 ### R3 / AC-01 — Independent dual panes
 

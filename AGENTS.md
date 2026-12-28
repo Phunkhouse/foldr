@@ -64,7 +64,7 @@ These apply whatever the profile. Record the ones that apply under Governance.
 
 ## MVP profile
 
-- **Further sources of truth:** assumptions and hypotheses in `docs/assumptions.md`; decisions that constrain future work in `docs/decisions/`; approved design, when there is a UI, in `docs/design/`; deployment and operations in `docs/runbook.md`; the backlog in the Vikunja queue, its only home.
+- **Further sources of truth:** assumptions and hypotheses in `docs/assumptions.md`; decisions that constrain future work in `docs/decisions/`; approved design, when there is a UI, in `docs/design/`; deployment and operations in `docs/runbook.md`; the MVP check and trial in `docs/acceptance.md`; the backlog in the Vikunja queue, its only home.
 - **Hypotheses:** every open assumption in the register says how it gets confirmed: by whom or by what evidence. Build on it as written. When it is confirmed or disproved, update the register and the rules and tests that depend on it in the same change.
 - **Scope:** the owner prioritizes the backlog and decides what comes next. Work found along the way is proposed for the backlog, not built.
 - **Decisions:** write a decision record when a choice constrains future work or is costly to reverse, such as the data model, platform, sign-in or an external service. Explain other meaningful choices in the PR description.
