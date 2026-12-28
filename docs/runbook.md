@@ -19,7 +19,7 @@ The throwaway proof of concept in `foldr-poc` is not a Foldr release.
 Install only from an up-to-date `main`.
 
 1. Run `. "$HOME/.cargo/env"` if Cargo isn't on the command path, then run `pnpm verify`.
-2. Quit every copy of Foldr, then run `pnpm app:install`. It builds Foldr, signs it, installs it in Applications and keeps the earlier version in `.local/previous`. If macOS asks to use the "Foldr Local Signing" key, check that `codesign` is asking. Then enter your Mac password and choose Always Allow.
+2. Quit every copy of Foldr, then run `pnpm app:install`. It builds Foldr, signs it, installs it in Applications and keeps the earlier version in `.local/previous`. macOS asks to use the "Foldr Local Signing" key each time. Check that `codesign` is asking, then enter your Mac password and choose **Allow**, not Always Allow. If macOS asks when you aren't installing Foldr, choose **Deny**.
 3. Open Foldr from Applications. The first time, it offers to set up Full Disk Access: open System Settings, click **+** and choose Foldr from Applications. Then quit and reopen Foldr. This access includes data from Mail, Messages, Safari and Time Machine backups. It's optional.
 4. After an update, access should stay on because the certificate is the same. It did after the first update, on 2026-12-26 (C-13).
 
@@ -38,6 +38,8 @@ An older app doesn't overwrite settings saved in a newer format. It uses default
 The app has none, because the MVP has no accounts or cloud credentials.
 
 The private key for the "Foldr Local Signing" certificate is in the owner's login keychain and can't be exported. The certificate expires on 2036-11-26. If it's lost, don't create another one without the owner's approval. A new one will probably require turning on access again.
+
+No app may use this key without asking ([decision 0004](decisions/0004-general-file-access-and-local-signing.md)). If an install doesn't ask, Always Allow was probably chosen by mistake. To undo it, open Keychain Access, expand the certificate under My Certificates and open its private key. In Access Control, remove `codesign` from the always allowed apps, keep **Confirm before allowing access** selected and save.
 
 CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.github/workflows/claude.yml`. It is set in the GitHub repository under Settings → Secrets and variables → Actions. To replace it, the owner runs `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN -R Phunkhouse/foldr`, and pastes the token when asked. Never put its value in a file, commit, pull request or chat.
 
