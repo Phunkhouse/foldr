@@ -328,7 +328,9 @@ export const en = {
   appearance: 'Appearance',
   themes: { system: 'System', light: 'Light', dark: 'Dark' },
   language: 'Language',
+  general: 'General',
   showHidden: 'Show hidden files',
+  showHiddenNote: 'Such as .config and .gitignore',
   closeMessage: 'Close message',
   errors: {
     notFound: 'This folder doesn’t exist. It may have been moved, renamed or deleted.',
@@ -411,9 +413,14 @@ export const en = {
     stillOff: 'Full Disk Access still seems to be off. If you’ve just turned it on, quit and reopen Foldr.',
     unknown: 'Foldr can’t tell whether Full Disk Access is on. You can still continue by choosing Not now.',
     states: {
-      on: 'Full Disk Access is on.',
-      off: 'Full Disk Access is off.',
-      unknown: 'Foldr can’t tell whether Full Disk Access is on.',
+      on: 'Full Disk Access is on',
+      off: 'Full Disk Access is off',
+      unknown: 'Foldr can’t tell if access is on',
+    },
+    notes: {
+      on: 'macOS won’t ask about each protected folder.',
+      off: 'macOS may ask about each protected folder.',
+      unknown: 'Check Full Disk Access in System Settings.',
     },
   },
   startFailed: 'Foldr couldn’t start. Quit and open it again.',

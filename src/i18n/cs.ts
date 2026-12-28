@@ -325,7 +325,9 @@ export const cs: Dict = {
   appearance: 'Vzhled',
   themes: { system: 'Systém', light: 'Světlý', dark: 'Tmavý' },
   language: 'Jazyk',
+  general: 'Obecné',
   showHidden: 'Zobrazit skryté soubory',
+  showHiddenNote: 'Například .config a .gitignore',
   closeMessage: 'Zavřít zprávu',
   errors: {
     notFound: 'Složka neexistuje. Možná byla přesunuta, přejmenována nebo smazána.',
@@ -411,9 +413,14 @@ export const cs: Dict = {
     unknown:
       'Foldr nedokáže zjistit, zda je plný přístup k disku zapnutý. Pokračovat můžete tlačítkem Teď ne.',
     states: {
-      on: 'Plný přístup k disku je zapnutý.',
-      off: 'Plný přístup k disku je vypnutý.',
-      unknown: 'Foldr nedokáže zjistit, zda je plný přístup k disku zapnutý.',
+      on: 'Plný přístup k disku je zapnutý',
+      off: 'Plný přístup k disku je vypnutý',
+      unknown: 'Stav přístupu nelze zjistit',
+    },
+    notes: {
+      on: 'macOS se nebude ptát na každou chráněnou složku.',
+      off: 'macOS se může ptát na každou chráněnou složku.',
+      unknown: 'Zkontrolujte plný přístup v Nastavení systému.',
     },
   },
   startFailed: 'Foldr se nepodařilo spustit. Ukončete ho a znovu otevřete.',

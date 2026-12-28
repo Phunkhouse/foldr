@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
 import { expect, it, vi } from 'vitest'
-import { listFolder, movePair, type Prefs, savePrefs } from './api'
+import { type Choices, listFolder, movePair, savePrefs } from './api'
 
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {}, invoke: vi.fn() }))
 
-const prefs: Prefs = { theme: 'light', language: 'en', showHidden: false, sidebarFolded: false }
+const prefs: Choices = { theme: 'light', language: 'en', showHidden: false }
 
 it('saves changes one at a time and in order, even after a failure', async () => {
   const calls: { command: string; resolve: (value?: unknown) => void; reject: (error: unknown) => void }[] =
@@ -24,7 +24,7 @@ it('saves changes one at a time and in order, even after a failure', async () =>
   calls[0]?.reject({ code: 'saveFailed' })
   await expect(first).rejects.toEqual({ code: 'saveFailed' })
   await vi.waitFor(() => expect(calls).toHaveLength(2))
-  expect(invoke).toHaveBeenLastCalledWith('save_prefs', { prefs: { ...prefs, theme: 'dark' } })
+  expect(invoke).toHaveBeenLastCalledWith('save_prefs', { choices: { ...prefs, theme: 'dark' } })
 
   calls[1]?.resolve()
   await second

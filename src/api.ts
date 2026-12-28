@@ -38,7 +38,9 @@ export type GroupKey = Exclude<SortKey, 'name'>
 export type Sort = { key: SortKey; descending: boolean; group?: GroupKey }
 export type Theme = 'system' | 'light' | 'dark'
 export type Language = 'en' | 'cs'
-export type Prefs = { theme: Theme; language: Language; showHidden: boolean; sidebarFolded: boolean }
+/** What the settings window changes. */
+export type Choices = { theme: Theme; language: Language; showHidden: boolean }
+export type Prefs = Choices & { sidebarFolded: boolean }
 /** The names of a pair's icon and color, or nothing for the usual ones. They can be unknown to this version. */
 export type Look = { icon?: string | null; color?: string | null }
 export type Pair = { id: string; name: string } & Look
@@ -302,7 +304,16 @@ export const renamePair = (id: string, name: string) => save<Pair[]>('rename_pai
 export const stylePair = (id: string, look: Look) => save<Pair[]>('style_pair', { id, look })
 export const deletePair = (id: string) => save<Pair[]>('delete_pair', { id })
 export const movePair = (id: string, to: number) => save<Pair[]>('move_pair', { id, to })
-export const savePrefs = (prefs: Prefs) => save<void>('save_prefs', { prefs })
+/** Only the settings window can use these four. */
+export const readPrefs = () => invoke<Choices>('read_prefs')
+export const savePrefs = ({ theme, language, showHidden }: Choices) =>
+  save<void>('save_prefs', { choices: { theme, language, showHidden } })
+export const fitSettings = (height: number) => invoke<void>('fit_settings', { height })
+export const closeSettings = () => invoke<void>('close_settings')
+/** Get the settings now and after each change in the settings window. */
+export const watchPrefs = (onChange: (choices: Choices) => void) =>
+  invoke<void>('watch_prefs', { onChange: new Channel<Choices>(onChange) })
+export const foldSidebar = (folded: boolean) => save<void>('fold_sidebar', { folded })
 export const saveSession = (view: View) => save<void>('save_session', { view })
 
 /** This is only a hint. macOS has no official way to check. */

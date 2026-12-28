@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fold-sidebar"
+description = "Enables the fold_sidebar command without any pre-configured scope."
+commands.allow = ["fold_sidebar"]
+
+[[permission]]
+identifier = "deny-fold-sidebar"
+description = "Denies the fold_sidebar command without any pre-configured scope."
+commands.deny = ["fold_sidebar"]

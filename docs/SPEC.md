@@ -47,6 +47,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-13 | Add right-click menus for items, empty space, favorites, pairs and disks (R19). The owner approved their contents on 2026-12-27 in FLD-22. |
 | D-14 | Add sorting by kind, last opened, created, added and tags to D-09, with a sort menu, and then grouping by the same fields except name. The owner approved the design on 2026-12-28 in FLD-29. |
 | D-15 | Move the panes' buttons to the title bar, as one set that acts on the active pane, so that paths have the full width of a pane. The owner approved the design on 2026-12-28 in FLD-30. |
+| D-16 | Open settings from the Foldr menu (⌘,), in a small window of their own, instead of a panel in the title bar. The menu bar follows Foldr's language. The owner approved the design on 2026-12-28 in FLD-33. |
 
 ### Outside the MVP
 

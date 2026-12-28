@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import type { Entry, Pair, Place, Point, Prefs, Start } from './api'
+import type { Entry, Pair, Place, Point, Start } from './api'
 import * as api from './api'
 import { CopyBar } from './components/CopyBar'
 import { Divider } from './components/Divider'
@@ -12,24 +12,16 @@ import { TitleBar } from './components/TitleBar'
 import type { Into, Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
 import { type OpenMenu, showMenu } from './menu'
-import { crossfade } from './motion'
 import { type Tabs, usePane } from './pane'
 import { usePlaces } from './places'
+import { usePrefs } from './prefs'
 
 const SAVE_DELAY = 150
 
 type Message = { kind: 'info' | 'error'; text: string; change?: boolean; unfinished?: boolean }
 
-/** Follow the saved theme and language. */
-export function applyPrefs({ theme, language }: Prefs) {
-  const root = document.documentElement
-  root.lang = language
-  if (theme === 'system') delete root.dataset.theme
-  else root.dataset.theme = theme
-}
-
 export function App({ start }: { start: Start }) {
-  const [prefs, setPrefs] = useState(start.prefs)
+  const [prefs, showPrefs] = usePrefs(start.prefs)
   const [pairs, setPairs] = useState(start.pairs)
   const [opened, setOpened] = useState<{ id: string; places: [number, number] } | null>(null)
   const [active, setActive] = useState(start.activePane)
@@ -70,12 +62,9 @@ export function App({ start }: { start: Start }) {
     return () => clearTimeout(timer)
   }, [message])
 
-  const changePrefs = (next: Prefs) => {
-    crossfade(() => {
-      applyPrefs(next)
-      setPrefs(next)
-    })
-    api.savePrefs(next).catch(fail)
+  const fold = (sidebarFolded: boolean) => {
+    showPrefs({ ...prefs, sidebarFolded })
+    api.foldSidebar(sidebarFolded).catch(fail)
   }
 
   // Save the last view shortly after it changes. As text, it's easy to see whether anything changed.
@@ -461,8 +450,8 @@ export function App({ start }: { start: Start }) {
     <TextsProvider value={t}>
       <main className="app">
         <TitleBar
-          prefs={prefs}
-          onPrefs={changePrefs}
+          folded={prefs.sidebarFolded}
+          onFold={fold}
           paneName={active ? t.rightPane : t.leftPane}
           toolsRef={setTools}
         />

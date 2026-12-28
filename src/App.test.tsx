@@ -30,7 +30,8 @@ vi.mock('./api', async (original) => ({
   stylePair: vi.fn(),
   deletePair: vi.fn(),
   movePair: vi.fn(),
-  savePrefs: vi.fn(),
+  foldSidebar: vi.fn(),
+  watchPrefs: vi.fn(),
   saveSession: vi.fn(),
   accessStatus: vi.fn(),
   openAccessSettings: vi.fn(),
@@ -115,7 +116,8 @@ beforeEach(() => {
   mock.listPlaces.mockResolvedValue({ favorites: [], locations: [] })
   mock.watchDisks.mockResolvedValue(undefined)
   mock.saveSession.mockResolvedValue(undefined)
-  mock.savePrefs.mockResolvedValue(undefined)
+  mock.foldSidebar.mockResolvedValue(undefined)
+  mock.watchPrefs.mockResolvedValue(undefined)
   mock.accessStatus.mockResolvedValue('off')
   mock.openAccessSettings.mockResolvedValue(undefined)
 })
@@ -1627,7 +1629,7 @@ describe('sidebar', () => {
     await open()
     expect((await spot('Home')).title).toContain('Home')
     fireEvent.click(screen.getByRole('button', { name: 'Fold sidebar to icons' }))
-    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ sidebarFolded: true }))
+    expect(mock.foldSidebar).toHaveBeenCalledWith(true)
     await screen.findByRole('button', { name: 'Show sidebar names' })
     expect((await spot('Daily')).querySelector('.initials')?.textContent).toBe('D')
     // Tooltips would cover the places below.
@@ -2177,53 +2179,34 @@ describe('saved pairs', () => {
 })
 
 describe('settings and session', () => {
-  it('shows hidden files after they are turned on', async () => {
+  /** What Rust sends after a change in the settings window. */
+  const choose = (change: Partial<api.Choices>) => {
+    const { theme, language, showHidden } = start().prefs
+    act(() => mock.watchPrefs.mock.lastCall?.[0]({ theme, language, showHidden, ...change }))
+  }
+
+  it('shows hidden files after they are turned on, and keeps the sidebar folded', async () => {
     await open()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show hidden files' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fold sidebar to icons' }))
+    choose({ showHidden: true })
     await row(left(), /\.secret/)
-    expect(mock.savePrefs).toHaveBeenCalledWith(
-      expect.objectContaining({ showHidden: true, sidebarFolded: false }),
-    )
+    expect(screen.getByRole('button', { name: 'Show sidebar names' })).toBeTruthy()
   })
 
   it('switches to Czech without changing file or pair names', async () => {
     await open()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Čeština' }))
+    choose({ language: 'cs' })
     expect(document.documentElement.lang).toBe('cs')
     expect(screen.getByRole('button', { name: 'Daily' })).toBeTruthy()
     await row(pane('Levý panel'), /notes\.txt, soubor/)
-    expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ language: 'cs' }))
   })
 
-  it('keeps the new theme for now and reports if it could not be saved', async () => {
-    mock.savePrefs.mockRejectedValue({ code: 'settingsLocked' })
+  it('follows the theme', async () => {
     await open()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
+    choose({ theme: 'dark' })
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect((await screen.findByRole('alert')).textContent).toContain('didn’t save this change')
-  })
-
-  it('shows whether access is on and opens System Settings', async () => {
-    await open()
-    expect(mock.accessStatus).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-    const panel = within(screen.getByRole('dialog', { name: 'Settings' }))
-    await panel.findByText('Full Disk Access is off.')
-    fireEvent.click(panel.getByRole('button', { name: 'Open System Settings' }))
-    expect(mock.openAccessSettings).toHaveBeenCalledTimes(1)
-  })
-
-  it('closes settings with Escape and returns focus', async () => {
-    await open()
-    const button = screen.getByRole('button', { name: 'Settings' })
-    fireEvent.click(button)
-    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.activeElement).toBe(button)
+    choose({ theme: 'system' })
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 
   it('saves the view after changes, but not when Foldr opens', async () => {
