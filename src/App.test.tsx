@@ -1560,6 +1560,21 @@ describe('sidebar', () => {
     expect(bar().getByRole('button', { name: 'USB, 2 GB free' })).toBeTruthy()
   })
 
+  it("shows different icons for the Mac's own disk and an external one, also when folded", async () => {
+    const disk: api.Shortcut = { place: usb, spot: 'disk', free: 2_000_000_000, ejectable: true }
+    mock.listPlaces.mockResolvedValue({ ...places, locations: [...places.locations, disk] })
+    await open()
+    const icon = async (name: string) => (await spot(name)).querySelector('.icon path')?.getAttribute('d')
+    const differ = async () => {
+      const [mac, external] = [await icon('Macintosh HD, 91 GB free'), await icon('USB, 2 GB free')]
+      expect(mac && external).toBeTruthy()
+      expect(mac).not.toBe(external)
+    }
+    await differ()
+    fireEvent.click(screen.getByRole('button', { name: 'Fold sidebar to icons' }))
+    await differ()
+  })
+
   it('pins the open folder and removes it again', async () => {
     const trips: api.Shortcut = { place: work, spot: 'folder', free: null, ejectable: false }
     mock.pinFolder.mockResolvedValue({ ...places, favorites: [...places.favorites, trips] })
