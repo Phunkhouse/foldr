@@ -35,6 +35,7 @@ const COMMANDS: &[&str] = &[
     "save_pair",
     "replace_pair",
     "rename_pair",
+    "style_pair",
     "delete_pair",
     "move_pair",
     "save_prefs",

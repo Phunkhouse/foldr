@@ -39,7 +39,9 @@ export type Sort = { key: SortKey; descending: boolean; group?: GroupKey }
 export type Theme = 'system' | 'light' | 'dark'
 export type Language = 'en' | 'cs'
 export type Prefs = { theme: Theme; language: Language; showHidden: boolean; sidebarFolded: boolean }
-export type Pair = { id: string; name: string }
+/** The names of a pair's icon and color, or nothing for the usual ones. They can be unknown to this version. */
+export type Look = { icon?: string | null; color?: string | null }
+export type Pair = { id: string; name: string } & Look
 export type Notice = { code: 'recovered' | 'reset' | 'locked'; file: string }
 export type Two<T> = [T, T]
 /** A point in the window. */
@@ -291,12 +293,13 @@ function save<T>(command: string, args: Record<string, unknown>): Promise<T> {
 }
 
 export const openPair = (id: string) => invoke<Two<Place>>('open_pair', { id })
-export const savePair = (name: string, left: number, right: number) =>
-  save<Pair[]>('save_pair', { name, left, right })
+export const savePair = (name: string, left: number, right: number, look: Look) =>
+  save<Pair[]>('save_pair', { name, left, right, look })
 /** Points a pair at two other folders. */
 export const replacePair = (id: string, left: number, right: number) =>
   save<void>('replace_pair', { id, left, right })
 export const renamePair = (id: string, name: string) => save<Pair[]>('rename_pair', { id, name })
+export const stylePair = (id: string, look: Look) => save<Pair[]>('style_pair', { id, look })
 export const deletePair = (id: string) => save<Pair[]>('delete_pair', { id })
 export const movePair = (id: string, to: number) => save<Pair[]>('move_pair', { id, to })
 export const savePrefs = (prefs: Prefs) => save<void>('save_prefs', { prefs })

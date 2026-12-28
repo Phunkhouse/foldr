@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
-import type { Pair, Place, Shortcut, Two } from '../api'
+import type { Pair, Place, Point, Shortcut, Two } from '../api'
 import * as api from '../api'
 import { formatSize } from '../format'
 import { useTexts } from '../i18n'
@@ -7,6 +7,8 @@ import type { MenuGroups, OpenMenu } from '../menu'
 import { type PlaceLists, placeName } from '../places'
 import { useUnfold } from '../unfold'
 import { Icon } from './icons'
+import { PairMark } from './PairLook'
+import { PairPicker } from './PairPicker'
 import { type PairActions, PairsPanel } from './PairsPanel'
 import { Popover } from './Popover'
 
@@ -73,8 +75,12 @@ export function Sidebar(props: Props) {
   /** What the open menu belongs to: the ID of a place or a pair. */
   const [menuFor, setMenuFor] = useState<number | string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  /** The pair whose icon and color are being chosen, its button, and where the panel opens. */
+  const [picking, setPicking] = useState<{ id: string; button: HTMLElement; at: Point } | null>(null)
+  const picked = pairs.find((p) => p.id === picking?.id)
   const bar = useRef<HTMLElement>(null)
-  const over = useUnfold(bar, folded, managing || menuFor !== null || renaming !== null)
+  const held = managing || menuFor !== null || renaming !== null || !!picked
+  const over = useUnfold(bar, folded, held)
   const openMenu = async (e: MouseEvent, id: number | string, groups: MenuGroups) => {
     setMenuFor(id)
     await onMenu(e, groups)
@@ -93,15 +99,27 @@ export function Sidebar(props: Props) {
         ejectable && { text: t.ejectDisk, off: ejecting !== null, run: () => eject(place) },
       ],
     ])
-  const pairMenu = (e: MouseEvent, pair: Pair) =>
-    openMenu(e, pair.id, [
+  const pick = (id: string, button: HTMLElement) => {
+    // Beside the open sidebar, which is still opening if it was folded.
+    const { left, top } = button.getBoundingClientRect()
+    setPicking({ id, button, at: { x: left + 212, y: top - 12 } })
+  }
+  const closePicker = () => {
+    setPicking(null)
+    picking?.button.focus()
+  }
+  const pairMenu = (e: MouseEvent<HTMLElement>, pair: Pair) => {
+    const button = e.currentTarget
+    return openMenu(e, pair.id, [
       [{ text: t.open, run: () => actions.open(pair.id) }],
       [
         { text: t.rename, run: () => setRenaming(pair.id) },
+        { text: t.changeLook, run: () => pick(pair.id, button) },
         { text: t.replacePair, off: pair.id === current, run: () => actions.replace(pair.id) },
       ],
       [{ text: t.removePair, run: () => actions.removeNow(pair) }],
     ])
+  }
 
   const spot = (shortcut: Shortcut) => (
     <SpotButton
@@ -153,7 +171,7 @@ export function Sidebar(props: Props) {
               <button
                 key={pair.id}
                 type="button"
-                className={pair.id === menuFor ? 'spot menu-open' : 'spot'}
+                className={pair.id === menuFor || pair.id === picking?.id ? 'spot menu-open' : 'spot'}
                 onContextMenu={(e) => pairMenu(e, pair)}
                 aria-label={pair.name}
                 title={folded ? undefined : pair.name}
@@ -161,7 +179,7 @@ export function Sidebar(props: Props) {
                 onClick={() => actions.open(pair.id)}
               >
                 <span className="spot-in">
-                  {folded ? <span className="initials">{initials(pair.name)}</span> : <Icon name="pair" />}
+                  <PairMark name={pair.name} look={pair} wide={!folded} />
                   <span className="spot-name fade">{pair.name}</span>
                 </span>
               </button>
@@ -202,6 +220,15 @@ export function Sidebar(props: Props) {
         <Popover label={t.savedPairs} anchor={add} align="left" onClose={() => setManaging(false)}>
           <PairsPanel pairs={pairs} places={places} actions={actions} onSaved={() => setManaging(false)} />
         </Popover>
+      )}
+      {picking && picked && (
+        <PairPicker
+          name={picked.name}
+          look={picked}
+          anchor={picking.at}
+          onPick={(look) => actions.style(picked.id, look)}
+          onClose={closePicker}
+        />
       )}
     </nav>
   )
@@ -326,11 +353,3 @@ function moveFocus(e: KeyboardEvent<HTMLElement>) {
   e.preventDefault()
   next.focus()
 }
-
-/** “Sort downloads” becomes SD. */
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => [...word][0]?.toUpperCase())
-    .join('')

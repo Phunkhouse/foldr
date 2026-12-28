@@ -27,6 +27,7 @@ vi.mock('./api', async (original) => ({
   openPair: vi.fn(),
   savePair: vi.fn(),
   renamePair: vi.fn(),
+  stylePair: vi.fn(),
   deletePair: vi.fn(),
   movePair: vi.fn(),
   savePrefs: vi.fn(),
@@ -2016,7 +2017,7 @@ describe('right-click menus', () => {
     const pair = (name: string) => screen.findByRole('button', { name })
     expect(await choose(await pair('Daily'), 'Rename')).toEqual([
       'Open',
-      'Rename, Replace with open folders',
+      'Rename, Change icon and color…, Replace with open folders',
       'Remove pair',
     ])
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of the Daily pair' })
@@ -2026,13 +2027,84 @@ describe('right-click menus', () => {
     expect(mock.replacePair).toHaveBeenCalledWith('p1', home.id, photos.id)
     // It's the open pair now.
     const menu = await choose(await pair('Mornings'), 'Remove pair')
-    expect(menu[1]).toBe('Rename, [Replace with open folders]')
+    expect(menu[1]).toBe('Rename, Change icon and color…, [Replace with open folders]')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Mornings' })).toBeNull())
     expect(mock.deletePair).toHaveBeenCalledWith('p1')
+  })
+
+  it('changes the icon and color of a pair', async () => {
+    let pairs = start().pairs
+    mock.stylePair.mockImplementation(async (id, look) => {
+      pairs = pairs.map((p) => (p.id === id ? { ...p, ...look } : p))
+      return pairs
+    })
+    await open({ prefs: { ...start().prefs, sidebarFolded: true } })
+    const daily = await screen.findByRole('button', { name: 'Daily' })
+    const mark = () => daily.querySelector('.mark')
+    expect(mark()?.textContent).toBe('D')
+    await choose(daily, 'Change icon and color…')
+    const picker = within(screen.getByRole('dialog', { name: 'Icon and color of Daily' }))
+    const cell = (name: string) => picker.getByRole('button', { name })
+    expect(document.activeElement).toBe(cell('Initials'))
+    expect(cell('Reset').getAttribute('aria-disabled')).toBe('true')
+
+    fireEvent.click(cell('Camera'))
+    await waitFor(() => expect(cell('Camera').getAttribute('aria-pressed')).toBe('true'))
+    fireEvent.click(cell('Teal'))
+    await waitFor(() => expect(mark()?.getAttribute('data-color')).toBe('teal'))
+    expect(mock.stylePair).toHaveBeenLastCalledWith('p1', { icon: 'camera', color: 'teal' })
+    expect(mark()?.textContent).toBe('')
+
+    // The arrows move through both grids.
+    act(() => cell('Initials').focus())
+    fireEvent.keyDown(cell('Initials'), { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(cell('Blue'))
+    fireEvent.keyDown(cell('Blue'), { key: 'ArrowLeft' })
+    expect(document.activeElement).toBe(cell('Blue'))
+    fireEvent.keyDown(cell('Blue'), { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(cell('Teal'))
+
+    fireEvent.click(cell('Reset'))
+    await waitFor(() => expect(mark()?.textContent).toBe('D'))
+    expect(mark()?.getAttribute('data-color')).toBe('blue')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(daily)
   })
 })
 
 describe('saved pairs', () => {
+  it('shows the usual look for pairs without one, or with one it doesn’t know', async () => {
+    const looks: api.Look[] = [{}, { icon: 'rocket', color: 'gold' }, { icon: 'constructor', color: null }]
+    await open({ pairs: looks.map((look, i) => ({ id: `${i}`, name: `Pair ${i}`, ...look })) })
+    const marks = looks.map((_, i) =>
+      screen.getByRole('button', { name: `Pair ${i}` }).querySelector('.mark'),
+    )
+    expect(new Set(marks.map((m) => m?.outerHTML)).size).toBe(1)
+    expect(marks[0]?.getAttribute('data-color')).toBe('blue')
+  })
+
+  it('chooses an icon and color for a new pair before it is saved', async () => {
+    mock.savePair.mockResolvedValue(start().pairs)
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Save and manage pairs' }))
+    const panel = within(screen.getByRole('dialog', { name: 'Saved pairs' }))
+    const button = panel.getByRole('button', { name: 'Icon and color of the new pair' })
+    fireEvent.click(button)
+    const picker = within(screen.getByRole('dialog', { name: 'Icon and color of the new pair' }))
+    fireEvent.click(picker.getByRole('button', { name: 'Music' }))
+    fireEvent.click(picker.getByRole('button', { name: 'Red' }))
+    expect(mock.stylePair).not.toHaveBeenCalled()
+    // Escape closes only the picker, and then the panel.
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Icon and color of the new pair' })).toBeNull()
+    expect(document.activeElement).toBe(button)
+    fireEvent.change(panel.getByRole('textbox', { name: 'New pair name' }), { target: { value: 'Songs' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(mock.savePair).toHaveBeenCalled())
+    expect(mock.savePair.mock.lastCall?.[3]).toEqual({ icon: 'music', color: 'red' })
+  })
+
   it('opens both folders with one click and highlights the pair', async () => {
     mock.openPair.mockResolvedValue([work, home])
     await open()
@@ -2057,7 +2129,7 @@ describe('saved pairs', () => {
     fireEvent.change(panel.getByRole('textbox', { name: 'New pair name' }), { target: { value: 'New one' } })
     fireEvent.click(panel.getByRole('button', { name: 'Save' }))
     const button = await screen.findByRole('button', { name: 'New one' })
-    expect(mock.savePair).toHaveBeenCalledWith('New one', home.id, photos.id)
+    expect(mock.savePair).toHaveBeenCalledWith('New one', home.id, photos.id, {})
     expect(button.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('status').textContent).toContain('“New one” saved')
   })
