@@ -22,7 +22,7 @@ Decided by the owner on 2026-11-29:
 - The owner approved the [clickable prototype](https://claude.ai/artifact/AQCud2KR6ZzHUzrZV8Q8BC)'s overall direction on 2026-11-29, including light and dark themes. The link is private. This approval doesn't make every detail in it a requirement.
 - For the sidebar, follow variant A of the [sidebar prototype](https://claude.ai/artifact/Wm2HEm1wMJPviE9xU37Dc3), linked by the owner in FLD-20. The link is private.
 - The open tab's bottom corners curve out into the pane below, with the same 8 px radius as its top corners (owner, 2026-12-27).
-- For the folded sidebar that opens over the panes, follow the [prototype](https://claude.ai/artifact/9WVNazHadZDfRcGguByKhh), approved by the owner on 2026-12-28 in FLD-28. It opens after 120 ms and closes 180 ms after the pointer leaves. The icons stay in place. Its places and pairs have no tooltips, because those would cover the rows below. The link is private.
+- For the folded sidebar that opens over the panes, follow the [prototype](https://claude.ai/artifact/9WVNazHadZDfRcGguByKhh), approved by the owner on 2026-12-28 in FLD-28. It opens after 120 ms and closes 180 ms after the pointer leaves. The icons stay in place. The space below a heading is the same as in the unfolded sidebar (owner, 2026-12-28). Its places and pairs have no tooltips, because those would cover the rows below. The link is private.
 - [Approved logo](../assets/logo.png)
 - [Original UI concept](../assets/ui-concept.png), kept as a reference
 
