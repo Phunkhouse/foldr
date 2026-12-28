@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type Entry, type Sort, type SortKey, toError } from './api'
+import { fileType } from './fileType'
 import { formatDate, formatSize } from './format'
 import { dictionaries, errorText } from './i18n'
 import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
@@ -168,6 +169,33 @@ describe('grouping', () => {
     const begin = performance.now()
     groups(many, { ...byName, group: 'modified' })
     expect(performance.now() - begin).toBeLessThan(500)
+  })
+})
+
+describe('file types', () => {
+  const type = (name: string, kind: Entry['kind'] = 'file') => fileType({ name, kind })
+
+  it.each([
+    ['Trip plan.pdf', 'pdf'],
+    ['Talk.key', 'slides'],
+    ['Budget.XLSX', 'sheet'],
+    ['Lake.heic', 'image'],
+    ['Sunrise.mov', 'video'],
+    ['Interview.mp3', 'audio'],
+    ['Notes.v2.txt', 'text'],
+    ['Old files.tar.gz', 'archive'],
+    ['index.html', 'code'],
+    ['data.unknown', 'unknown'],
+    ['zip', 'unknown'],
+    ['.zip', 'unknown'],
+    ['constructor.toString', 'unknown'],
+  ])('%s is %s', (name, expected) => expect(type(name)).toBe(expected))
+
+  it('knows apps and folders from their kind, not only the name', () => {
+    expect(type('Player.app', 'package')).toBe('app')
+    expect(type('Player.app')).toBe('unknown')
+    expect(type('Talk.key', 'package')).toBe('slides')
+    expect(type('Photos.zip', 'folder')).toBe('folder')
   })
 })
 

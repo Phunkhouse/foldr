@@ -1,4 +1,5 @@
 import type { Entry } from '../api'
+import { type FileType, fileType } from '../fileType'
 
 const PATHS = {
   back: 'M10 3 5 8l5 5',
@@ -18,17 +19,23 @@ const PATHS = {
   add: 'M8 3v10M3 8h10',
   close: 'm4 4 8 8m0-8-8 8',
   sidebar: 'M2 3.500h12v9H2zM6 3.500v9',
-  pair: 'M2 3.500h12v9H2zM8 3.500v9M4 6h2M10 6h2',
-  home: 'M2.500 7.500 8 3l5.500 4.500M4 6.500V13h8V6.500M6.800 13V9.500h2.400V13',
-  desktop: 'M2 3.500h12v9H2zM4.500 10.200h7',
-  documents: 'M4 2h5l3.500 3.500V14H4zM9 2v3.500h3.500',
+  pair: 'M3.200 3h2.300a1.200 1.200 0 0 1 1.200 1.200v7.600A1.200 1.200 0 0 1 5.500 13H3.200A1.200 1.200 0 0 1 2 11.800V4.200A1.200 1.200 0 0 1 3.200 3zM10.500 3h2.300A1.200 1.200 0 0 1 14 4.200v7.600a1.200 1.200 0 0 1-1.200 1.200h-2.300a1.200 1.200 0 0 1-1.200-1.200V4.200A1.200 1.200 0 0 1 10.500 3z',
+  home: 'M2 7.800 8 2.800l6 5M3.800 6.500V12a1.200 1.200 0 0 0 1.200 1.200h6a1.200 1.200 0 0 0 1.200-1.200V6.500M8 13v-3',
+  desktop:
+    'M3.300 2.800h9.400A1.300 1.300 0 0 1 14 4.100v5.600a1.300 1.300 0 0 1-1.300 1.300H3.300A1.300 1.300 0 0 1 2 9.700V4.100a1.300 1.300 0 0 1 1.300-1.300zM8 11v2.400M5.300 13.400h5.400',
+  documents:
+    'M4.700 2H9l3.700 3.700v7A1.300 1.300 0 0 1 11.400 14H4.700a1.300 1.300 0 0 1-1.300-1.300V3.300A1.300 1.300 0 0 1 4.700 2zM6 8.300h4M6 11h4',
   downloads: 'M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0M8 5v5.500M5.800 8.400 8 10.600l2.200-2.200',
-  pictures: 'M2 3.500h12v9H2zM2.500 11.500 6 8l2.500 2.500 2-2 3 3M11 6h.01',
-  applications: 'M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z',
+  pictures:
+    'M3.500 3h9A1.500 1.500 0 0 1 14 4.500v7a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 2 11.500v-7A1.500 1.500 0 0 1 3.500 3zM2.300 11.300 6 7.600l5.200 5.200M10.700 6.300h.01',
+  applications:
+    'M3.5 2.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM10.5 2.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM3.5 9.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM10.5 9.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z',
   folder:
     'M2 4.500A1.500 1.500 0 0 1 3.500 3h3L8 4.500h4.500A1.500 1.500 0 0 1 14 6v5.500a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 2 11.500z',
   eject: 'M8 4 3.500 9h9zM3.500 11.800h9',
   cloud: 'M4.800 12.500a2.800 2.800 0 0 1-.3-5.600 3.600 3.600 0 0 1 7-.3 3 3 0 0 1 0 5.900z',
+  laptop:
+    'M4.700 3h6.600a1.400 1.400 0 0 1 1.400 1.400v5.300H3.300V4.400A1.400 1.400 0 0 1 4.700 3zM1.600 12.700h12.800',
   disk: 'M4.500 3.500h7L14 9v3.500H2V9zM2 9h12M11.800 10.800h.01',
   settings: 'M2 5h6m4 0h2M2 11h2m4 0h6M10 3.500v3M6 9.500v3',
 } as const
@@ -53,24 +60,46 @@ export function Logo() {
   )
 }
 
-const TINTS: Record<string, string> = {
-  pdf: 'red',
-  key: 'blue',
-  numbers: 'green',
-  xlsx: 'green',
-  csv: 'green',
-  mov: 'purple',
-  mp4: 'purple',
-  mp3: 'purple',
-  png: 'amber',
-  jpg: 'amber',
-  jpeg: 'amber',
-  heic: 'amber',
-  svg: 'amber',
+type Picture = {
+  color: string
+  lines?: string
+  thin?: string
+  shape?: string
+  dots?: [number, number, number][]
+}
+
+const TEXT_LINES = 'M7 8.700h6M7 11.200h6M7 13.700h3.500'
+
+const PICTURES: Partial<Record<FileType, Picture>> = {
+  pdf: { color: 'red', lines: TEXT_LINES },
+  slides: { color: 'blue', shape: 'M6.500 8.800h7v4.900h-7z' },
+  sheet: { color: 'green', thin: 'M7 8.700h6v5H7zM7 11.200h6M10 8.700v5' },
+  image: {
+    color: 'amber',
+    shape: 'M6.300 14.300 9 9.900l1.900 2.700 1-1.200 1.900 2.900z',
+    dots: [[12.2, 8.7, 1.2]],
+  },
+  video: { color: 'purple', shape: 'M7.900 8v6.200l5.200-3.100z' },
+  audio: {
+    color: 'purple',
+    lines: 'M9 13.200V8.200l3.800-.8v4.900',
+    dots: [
+      [8, 13.3, 1.4],
+      [11.8, 12.4, 1.4],
+    ],
+  },
+  text: { color: 'grey', lines: TEXT_LINES },
+  archive: {
+    color: 'grey',
+    shape:
+      'M7 2h1.700v1.700H7zM8.700 3.700h1.700v1.700H8.700zM7 5.400h1.700v1.700H7zM8.700 7.100h1.700v1.700H8.700zM7 9.700h3.400v4.300H7z',
+  },
+  code: { color: 'grey', lines: 'M8.300 8.700 6.500 11l1.800 2.300M11.700 8.700l1.800 2.300-1.800 2.300' },
 }
 
 export function FileIcon({ entry }: { entry: Entry }) {
-  if (entry.kind === 'folder') {
+  const type = fileType(entry)
+  if (type === 'folder') {
     return (
       <svg width="20" height="17" viewBox="0 0 20 17" aria-hidden="true">
         <path
@@ -84,12 +113,29 @@ export function FileIcon({ entry }: { entry: Entry }) {
       </svg>
     )
   }
-  const extension = entry.name.split('.').pop()?.toLowerCase() ?? ''
+  if (type === 'app') {
+    return (
+      <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
+        <rect className="app-tile" x="3" y="2" width="14" height="14" rx="3.6" />
+        <path className="app-letter" d="M7 12.300 10 5.800l3 6.500M8.100 10.300h3.800" />
+      </svg>
+    )
+  }
+  const picture = PICTURES[type]
   return (
     <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
       <path className="paper" d="M4.500 1.500h7l4 4v11h-11z" />
       <path className="paper-fold" d="M11.500 1.500v4h4" />
-      <path className={`tint ${TINTS[extension] ?? ''}`} d="M7 10h6v3.500H7z" />
+      {picture && (
+        <g className={`picture ${picture.color}`}>
+          {picture.lines && <path className="lines" d={picture.lines} />}
+          {picture.thin && <path className="lines thin" d={picture.thin} />}
+          {picture.shape && <path d={picture.shape} />}
+          {picture.dots?.map(([x, y, r]) => (
+            <circle key={x} cx={x} cy={y} r={r} />
+          ))}
+        </g>
+      )}
     </svg>
   )
 }

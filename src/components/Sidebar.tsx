@@ -282,7 +282,8 @@ function SpotButton(props: SpotProps) {
         onClick={onOpen}
       >
         <span className="spot-in">
-          <Icon name={spot} />
+          {/* The Mac's own disk and an external one look different, also when only icons are shown. */}
+          <Icon name={spot === 'disk' && !ejectable ? 'laptop' : spot} />
           <span className="spot-name fade">{name}</span>
           {space && <small className="fade">{space}</small>}
         </span>
