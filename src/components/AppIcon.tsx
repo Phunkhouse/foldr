@@ -22,6 +22,8 @@ export function AppIcon({ entry }: { entry: Entry }) {
     let shown = true
     api.appIcon(id).then(
       (pixels) => {
+        // Drawing any other length would fail.
+        if (pixels.length !== SIDE * SIDE * 4) return
         if (loaded.size >= MOST) loaded.clear()
         loaded.set(icon, pixels)
         if (shown) setPixels(pixels)

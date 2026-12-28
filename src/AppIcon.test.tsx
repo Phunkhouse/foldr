@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as api from './api'
 import { FileIcon } from './components/icons'
@@ -53,12 +53,20 @@ it('keeps the icon when the folder is read again, and loads it once the app chan
 it('keeps the letter if the icon cannot be loaded, and tries again next time', async () => {
   appIcon.mockRejectedValue({ code: 'changed' })
   const first = render(<FileIcon entry={app(1, 'd')} />)
-  await Promise.resolve()
+  await act(async () => {})
   expect(shown(first.container)).toBe('letter')
   first.unmount()
   appIcon.mockResolvedValue(pixels())
   const again = render(<FileIcon entry={app(2, 'd')} />)
   await waitFor(() => expect(shown(again.container)).toBe('icon'))
+})
+
+it('keeps the letter if the pixels have the wrong length', async () => {
+  appIcon.mockResolvedValue(new Uint8ClampedArray(12))
+  const { container } = render(<FileIcon entry={app(1, 'e')} />)
+  await act(async () => {})
+  expect(shown(container)).toBe('letter')
+  expect(draw).not.toHaveBeenCalled()
 })
 
 it('asks only for apps', () => {

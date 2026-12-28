@@ -284,10 +284,15 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
 }
 
 fn icon_mark(package: &Path, meta: &fs::Metadata) -> Option<String> {
+    if !package.extension()?.eq_ignore_ascii_case("app") {
+        return None;
+    }
     let Identity { dev, ino } = Identity::of(meta);
-    let mark = format!("{dev}-{ino}-{}-{}", meta.mtime(), meta.mtime_nsec());
-    let app = package.extension()?.eq_ignore_ascii_case("app");
-    app.then_some(mark)
+    let changed = |m: &fs::Metadata| format!("{}-{}", m.mtime(), m.mtime_nsec());
+    // Some updates replace only files inside the app. A new version always changes this one.
+    let inside = fs::metadata(package.join("Contents/Info.plist"));
+    let inside = inside.map(|m| changed(&m)).unwrap_or_default();
+    Some(format!("{dev}-{ino}-{}-{inside}", changed(meta)))
 }
 
 /// Give listed items temporary IDs for one pane. Later requests have higher numbers.
@@ -497,6 +502,34 @@ mod tests {
         assert_ne!(link.identity, tool.identity);
         let fake = find(&found, "Fake.app");
         assert_eq!((fake.kind, &fake.icon), (Kind::Folder, &None));
+    }
+
+    #[test]
+    fn an_update_inside_an_app_changes_its_icon_mark() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Tool.app");
+        let info = app.join("Contents/Info.plist");
+        fs::create_dir_all(info.parent().unwrap()).unwrap();
+        fs::write(&info, "1").unwrap();
+        symlink("Tool.app", dir.path().join("My tool")).unwrap();
+        let icons = || {
+            let found = read_folder(dir.path(), SortKey::Name, None).unwrap();
+            ["Tool.app", "My tool"].map(|name| find(&found, name).icon.clone().unwrap())
+        };
+        let before = icons();
+        assert_eq!(before, icons());
+
+        let folder_changed = fs::metadata(&app).unwrap().modified().unwrap();
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        let file = fs::File::options().write(true).open(&info).unwrap();
+        file.set_modified(later).unwrap();
+        assert_eq!(
+            fs::metadata(&app).unwrap().modified().unwrap(),
+            folder_changed
+        );
+        let after = icons();
+        assert_ne!(before[0], after[0]);
+        assert_eq!(after[0], after[1]);
     }
 
     #[test]
