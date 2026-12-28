@@ -5,6 +5,7 @@ import { formatSize } from '../format'
 import { useTexts } from '../i18n'
 import type { MenuGroups, OpenMenu } from '../menu'
 import { type PlaceLists, placeName } from '../places'
+import { useUnfold } from '../unfold'
 import { Icon } from './icons'
 import { type PairActions, PairsPanel } from './PairsPanel'
 import { Popover } from './Popover'
@@ -72,6 +73,8 @@ export function Sidebar(props: Props) {
   /** What the open menu belongs to: the ID of a place or a pair. */
   const [menuFor, setMenuFor] = useState<number | string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const bar = useRef<HTMLElement>(null)
+  const over = useUnfold(bar, folded, managing || menuFor !== null || renaming !== null)
   const openMenu = async (e: MouseEvent, id: number | string, groups: MenuGroups) => {
     setMenuFor(id)
     await onMenu(e, groups)
@@ -94,8 +97,7 @@ export function Sidebar(props: Props) {
     openMenu(e, pair.id, [
       [{ text: t.open, run: () => actions.open(pair.id) }],
       [
-        // There's no room to type a name beside the icons.
-        { text: t.rename, run: () => (folded ? setManaging(true) : setRenaming(pair.id)) },
+        { text: t.rename, run: () => setRenaming(pair.id) },
         { text: t.replacePair, off: pair.id === current, run: () => actions.replace(pair.id) },
       ],
       [{ text: t.removePair, run: () => actions.removeNow(pair) }],
@@ -117,52 +119,64 @@ export function Sidebar(props: Props) {
     />
   )
   return (
-    <nav className={folded ? 'sidebar folded' : 'sidebar'} aria-label={t.sidebar} onKeyDown={moveFocus}>
-      <section aria-label={t.pairs}>
-        <div className="sidebar-title">
-          {!folded && <h2>{t.pairs}</h2>}
-          <button
-            ref={add}
-            type="button"
-            className="tool"
-            aria-label={t.managePairs}
-            title={t.managePairs}
-            aria-expanded={managing}
-            onClick={() => setManaging(!managing)}
-          >
-            <Icon name="add" />
-          </button>
-        </div>
-        {pairs.map((pair) =>
-          pair.id === renaming && !folded ? (
-            <PairName key={pair.id} pair={pair} onRename={actions.rename} onClose={() => setRenaming(null)} />
-          ) : (
+    <nav
+      ref={bar}
+      className={`sidebar${folded ? ' folded' : ''}${over ? ' over' : ''}`}
+      aria-label={t.sidebar}
+      onKeyDown={moveFocus}
+    >
+      <div className="sidebar-panel">
+        <section aria-label={t.pairs}>
+          <div className="sidebar-title">
+            <h2 className="fade">{t.pairs}</h2>
             <button
-              key={pair.id}
+              ref={add}
               type="button"
-              className={pair.id === menuFor ? 'spot menu-open' : 'spot'}
-              onContextMenu={(e) => pairMenu(e, pair)}
-              aria-label={pair.name}
-              title={pair.name}
-              aria-pressed={pair.id === current}
-              onClick={() => actions.open(pair.id)}
+              className="tool"
+              aria-label={t.managePairs}
+              title={t.managePairs}
+              aria-expanded={managing}
+              onClick={() => setManaging(!managing)}
             >
-              {folded ? <span className="initials">{initials(pair.name)}</span> : <Icon name="pair" />}
-              {!folded && <span className="spot-name">{pair.name}</span>}
+              <Icon name="add" />
             </button>
-          ),
-        )}
-      </section>
-      {/* The + button stays when every favorite is removed. */}
-      {(favorites.length > 0 || locations.length > 0) && (
-        <section aria-label={t.favorites}>
-          {!folded && (
+          </div>
+          {pairs.map((pair) =>
+            pair.id === renaming ? (
+              <PairName
+                key={pair.id}
+                pair={pair}
+                onRename={actions.rename}
+                onClose={() => setRenaming(null)}
+              />
+            ) : (
+              <button
+                key={pair.id}
+                type="button"
+                className={pair.id === menuFor ? 'spot menu-open' : 'spot'}
+                onContextMenu={(e) => pairMenu(e, pair)}
+                aria-label={pair.name}
+                title={folded ? undefined : pair.name}
+                aria-pressed={pair.id === current}
+                onClick={() => actions.open(pair.id)}
+              >
+                <span className="spot-in">
+                  {folded ? <span className="initials">{initials(pair.name)}</span> : <Icon name="pair" />}
+                  <span className="spot-name fade">{pair.name}</span>
+                </span>
+              </button>
+            ),
+          )}
+        </section>
+        {/* The + button stays when every favorite is removed. */}
+        {(favorites.length > 0 || locations.length > 0) && (
+          <section aria-label={t.favorites}>
             <div className="sidebar-title">
-              <h2>{t.favorites}</h2>
+              <h2 className="fade">{t.favorites}</h2>
               <button
                 ref={pin}
                 type="button"
-                className="tool"
+                className="tool fade"
                 aria-label={pinLabel}
                 title={pinLabel}
                 // It stays focusable, so the keyboard doesn't lose its place after pinning.
@@ -172,20 +186,18 @@ export function Sidebar(props: Props) {
                 <Icon name="add" />
               </button>
             </div>
-          )}
-          {favorites.map(spot)}
-        </section>
-      )}
-      {locations.length > 0 && (
-        <section aria-label={t.locations}>
-          {!folded && (
+            {favorites.map(spot)}
+          </section>
+        )}
+        {locations.length > 0 && (
+          <section aria-label={t.locations}>
             <div className="sidebar-title">
-              <h2>{t.locations}</h2>
+              <h2 className="fade">{t.locations}</h2>
             </div>
-          )}
-          {locations.map(spot)}
-        </section>
-      )}
+            {locations.map(spot)}
+          </section>
+        )}
+      </div>
       {managing && (
         <Popover label={t.savedPairs} anchor={add} align="left" onClose={() => setManaging(false)}>
           <PairsPanel pairs={pairs} places={places} actions={actions} onSaved={() => setManaging(false)} />
@@ -264,15 +276,18 @@ function SpotButton(props: SpotProps) {
         onContextMenu={onMenu}
         className={`spot${target ? ' target' : ''}${menuOpen ? ' menu-open' : ''}`}
         aria-label={label}
-        title={title}
+        // The open panel already shows the name, and a tooltip would cover the places below.
+        title={folded ? undefined : title}
         aria-current={current ? 'location' : undefined}
         onClick={onOpen}
       >
-        <Icon name={spot} />
-        {!folded && <span className="spot-name">{name}</span>}
-        {!folded && space && <small>{space}</small>}
+        <span className="spot-in">
+          <Icon name={spot} />
+          <span className="spot-name fade">{name}</span>
+          {space && <small className="fade">{space}</small>}
+        </span>
       </button>
-      {!folded && pinned && (
+      {pinned && (
         <button
           type="button"
           className="tool unpin"
@@ -283,10 +298,10 @@ function SpotButton(props: SpotProps) {
           <Icon name="close" />
         </button>
       )}
-      {!folded && ejectable && (
+      {ejectable && (
         <button
           type="button"
-          className="tool"
+          className="tool fade"
           aria-label={t.eject(name)}
           title={t.eject(name)}
           disabled={ejecting}

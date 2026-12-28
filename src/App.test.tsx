@@ -1393,16 +1393,125 @@ describe('sidebar', () => {
 
   it('folds to icons that keep their names, and saves it', async () => {
     await open()
-    await spot('Home')
+    expect((await spot('Home')).title).toContain('Home')
     fireEvent.click(screen.getByRole('button', { name: 'Fold sidebar to icons' }))
     expect(mock.savePrefs).toHaveBeenCalledWith(expect.objectContaining({ sidebarFolded: true }))
     await screen.findByRole('button', { name: 'Show sidebar names' })
-    expect(bar().queryByText('Favorites')).toBeNull()
-    expect((await spot('Daily')).textContent).toBe('D')
-    expect((await spot('Desktop')).textContent).toBe('')
+    expect((await spot('Daily')).querySelector('.initials')?.textContent).toBe('D')
+    // Tooltips would cover the places below.
+    expect((await spot('Home')).title).toBe('')
+    expect((await spot('Daily')).title).toBe('')
     // Pairs can still be saved and managed.
     fireEvent.click(await spot('Save and manage pairs'))
     expect(screen.getByRole('dialog', { name: 'Saved pairs' })).toBeTruthy()
+  })
+
+  describe('folded to icons', () => {
+    const nav = () => screen.getByRole('navigation', { name: 'Places' })
+    const isOpen = () => nav().classList.contains('over')
+    const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms))
+    const button = (name: string) => bar().getByRole('button', { name })
+    beforeEach(async () => {
+      await open({ prefs: { theme: 'system', language: 'en', showHidden: false, sidebarFolded: true } })
+      await spot('Home')
+      vi.useFakeTimers()
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it('opens under the pointer and closes after it leaves', async () => {
+      fireEvent.pointerOver(button('Home'))
+      await wait(119)
+      expect(isOpen()).toBe(false)
+      await wait(1)
+      expect(isOpen()).toBe(true)
+      fireEvent.pointerOver(list(left()))
+      await wait(179)
+      expect(isOpen()).toBe(true)
+      await wait(1)
+      expect(isOpen()).toBe(false)
+    })
+
+    it('ignores a pointer that only passes, and a short slip outside', async () => {
+      fireEvent.pointerOver(button('Home'))
+      await wait(100)
+      fireEvent.pointerOver(list(left()))
+      await wait(500)
+      expect(isOpen()).toBe(false)
+
+      fireEvent.pointerOver(button('Home'))
+      await wait(120)
+      fireEvent.pointerOver(list(left()))
+      await wait(100)
+      fireEvent.pointerOver(button('Home'))
+      await wait(500)
+      expect(isOpen()).toBe(true)
+    })
+
+    it.each([
+      ['the pointer leaves the window', () => fireEvent.pointerLeave(document.documentElement)],
+      ['the user switches to another app', () => fireEvent.blur(window)],
+    ])('closes when %s', async (_, leave) => {
+      fireEvent.pointerOver(button('Home'))
+      await wait(120)
+      expect(isOpen()).toBe(true)
+      leave()
+      await wait(180)
+      expect(isOpen()).toBe(false)
+    })
+
+    it('stays open after a click on a place', async () => {
+      mock.listFolder.mockResolvedValue([entry(50, 'todo.md')])
+      fireEvent.pointerOver(button('Desktop'))
+      await wait(120)
+      fireEvent.click(button('Desktop'))
+      await wait(500)
+      expect(left().getByRole('option', { name: /todo\.md/ })).toBeTruthy()
+      expect(isOpen()).toBe(true)
+    })
+
+    it('opens for the keyboard and closes when it goes elsewhere', async () => {
+      fireEvent.keyDown(document.body, { key: 'Tab' })
+      act(() => button('Home').focus())
+      await wait(120)
+      expect(isOpen()).toBe(true)
+      act(() => list(left()).focus())
+      await wait(180)
+      expect(isOpen()).toBe(false)
+    })
+
+    it('stays open for its menu, the pairs panel and a new name', async () => {
+      mock.renamePair.mockResolvedValue([{ id: 'p1', name: 'Work' }])
+      let choose = (_: number | null) => {}
+      mock.showMenu.mockReturnValue(new Promise((resolve) => (choose = resolve)))
+      fireEvent.pointerOver(button('Daily'))
+      await wait(120)
+      fireEvent.contextMenu(button('Daily'))
+      fireEvent.pointerOver(list(left()))
+      await wait(500)
+      expect(isOpen()).toBe(true)
+      const texts = (mock.showMenu.mock.lastCall?.[0] ?? []).flat().map((i) => i.text)
+      await act(async () => choose(texts.indexOf('Rename')))
+      await wait(500)
+      expect(isOpen()).toBe(true)
+      const field = bar().getByRole('textbox', { name: /Daily/ })
+      fireEvent.change(field, { target: { value: 'Work' } })
+      fireEvent.keyDown(field, { key: 'Enter' })
+      await wait(0)
+      await wait(180)
+      expect(mock.renamePair).toHaveBeenCalledWith('p1', 'Work')
+      expect(isOpen()).toBe(false)
+
+      fireEvent.pointerOver(button('Save and manage pairs'))
+      await wait(120)
+      fireEvent.click(button('Save and manage pairs'))
+      fireEvent.pointerOver(list(left()))
+      await wait(500)
+      expect(isOpen()).toBe(true)
+      fireEvent.pointerDown(list(left()))
+      act(() => list(left()).focus())
+      await wait(180)
+      expect(isOpen()).toBe(false)
+    })
   })
 
   it('moves with ↑ and ↓ across the sections', async () => {

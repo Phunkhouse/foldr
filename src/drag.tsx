@@ -163,6 +163,8 @@ export function useDrag(props: Props) {
       if (!list || !box || !drag || drag.x < box.left || drag.x > box.right) return
       const step =
         Math.abs(drag.y - box.top) < EDGE ? -SCROLL : Math.abs(drag.y - box.bottom) < EDGE ? SCROLL : 0
+      // The open sidebar can cover a part of the list.
+      if (step && document.elementFromPoint(drag.x, drag.y)?.closest('.sidebar')) return
       const before = list.scrollTop
       if (step) list.scrollTop += step
       // The rows moved under the pointer.
