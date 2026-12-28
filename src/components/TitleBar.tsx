@@ -11,9 +11,16 @@ const LANGUAGES: [Language, string][] = [
   ['cs', 'Čeština'],
 ]
 
-type Props = { prefs: Prefs; onPrefs: (prefs: Prefs) => void }
+type Props = {
+  prefs: Prefs
+  onPrefs: (prefs: Prefs) => void
+  /** The pane that these buttons act on. */
+  paneName: string
+  /** The active pane puts its buttons in this element. */
+  toolsRef: (element: HTMLElement | null) => void
+}
 
-export function TitleBar({ prefs, onPrefs }: Props) {
+export function TitleBar({ prefs, onPrefs, paneName, toolsRef }: Props) {
   const t = useTexts()
   const settingsButton = useRef<HTMLButtonElement>(null)
   const [settings, setSettings] = useState(false)
@@ -26,6 +33,7 @@ export function TitleBar({ prefs, onPrefs }: Props) {
         <Logo />
         <span data-tauri-drag-region>Foldr</span>
       </div>
+      <span className="rule" aria-hidden="true" data-tauri-drag-region />
       <button
         type="button"
         className="tool"
@@ -35,10 +43,18 @@ export function TitleBar({ prefs, onPrefs }: Props) {
       >
         <Icon name="sidebar" />
       </button>
+      <div
+        ref={toolsRef}
+        className="pane-tools"
+        role="toolbar"
+        aria-label={paneName}
+        data-tauri-drag-region
+      />
+      <span className="rule" aria-hidden="true" data-tauri-drag-region />
       <button
         ref={settingsButton}
         type="button"
-        className="tool last"
+        className="tool"
         aria-label={t.settings}
         title={t.settings}
         aria-expanded={settings}

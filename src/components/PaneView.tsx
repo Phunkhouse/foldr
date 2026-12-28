@@ -1,4 +1,5 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Entry, PathFormat, Point, Shortcut, Sort } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
@@ -8,6 +9,7 @@ import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
 import { GROUP_KEYS, groupEntries, lastColumn, orderOf, SORT_KEYS, sortEntries, usualSort } from '../sort'
 import { FileList } from './FileList'
 import { Icon } from './icons'
+import { PaneTools } from './PaneTools'
 import { PathBar } from './PathBar'
 import { TabBar } from './TabBar'
 
@@ -18,6 +20,8 @@ const PATH_FORMATS: PathFormat[] = ['terminal', 'full', 'url', 'name', 'windows'
 type Props = {
   slot: number
   active: boolean
+  /** The place for the buttons in the title bar, if this pane is active. */
+  tools: HTMLElement | null
   pane: Pane
   tabs: Tabs
   onTabs: (action: TabsAction) => void
@@ -60,7 +64,7 @@ type Props = {
   onOpenWith: (entry: Entry) => void
   /** Adds the folder to the favorites or removes it. Without an entry, it's the open folder. */
   onFavorite: (entry: Entry | null, add: boolean) => void
-  onCrumb: (id: number) => void
+  onCrumb: (id: number, byMouse?: boolean) => void
   onSwitch: (slot: number) => void
 }
 
@@ -74,6 +78,7 @@ export const focusList = (slot: number, byMouse = false) =>
 export function PaneView({
   slot,
   active,
+  tools,
   pane,
   tabs,
   onTabs,
@@ -120,6 +125,10 @@ export function PaneView({
     setEditing(false)
     setCreating(false)
   }, [tab])
+  // The panel belongs to the title bar's buttons, which now act on the other pane.
+  useEffect(() => {
+    if (!active) setCreating(false)
+  }, [active])
   const refresh = () => dispatch({ type: 'refresh' })
   useCommands(active, () => setEditing(true), refresh)
   const shown = useRef(tab)
@@ -369,7 +378,7 @@ export function PaneView({
   }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
-  const goUp = () => parent && onCrumb(parent.id)
+  const goUp = (byMouse = false) => parent && onCrumb(parent.id, byMouse)
   const slow = useSlow(entries === null && !error, `${tab} ${pane.moves}`)
 
   return (
@@ -384,6 +393,21 @@ export function PaneView({
         if (entries) setCreating(true)
       }}
     >
+      {tools &&
+        createPortal(
+          <PaneTools
+            pane={pane}
+            dispatch={dispatch}
+            onParent={goUp}
+            creating={creating}
+            setCreating={setCreating}
+            onCreated={onCreated}
+            onDone={(byMouse) => focusList(slot, byMouse)}
+            sortTitle={t.sortedBy(t[sort.key], isUsual ? usual : reverse, sort.group ? t[sort.group] : null)}
+            onSort={sortMenu}
+          />,
+          tools,
+        )}
       <TabBar
         tabs={tabs.tabs}
         active={tab}
@@ -398,16 +422,10 @@ export function PaneView({
         slot={slot}
         pane={pane}
         dispatch={dispatch}
-        onParent={goUp}
         editing={editing}
         setEditing={setEditing}
-        creating={creating}
-        setCreating={setCreating}
-        onCreated={onCreated}
         onCrumb={onCrumb}
         onDone={() => focusList(slot)}
-        sortTitle={t.sortedBy(t[sort.key], isUsual ? usual : reverse, sort.group ? t[sort.group] : null)}
-        onSort={sortMenu}
       />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sort and group button opens the same menu */}
       <div className="columns" onContextMenu={sortMenu}>
@@ -460,7 +478,7 @@ export function PaneView({
           onPasteMove={() => paste(true)}
           onInfo={showInfo}
           onDuplicate={() => chosen.length > 0 && onDuplicate(chosen)}
-          onParent={goUp}
+          onParent={() => goUp()}
           onSwitch={onSwitch}
         />
         {error && (

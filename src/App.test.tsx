@@ -83,7 +83,10 @@ const folders: Record<number, api.Entry[]> = {
 const pane = (name: string) => within(screen.getByRole('region', { name }))
 const left = () => pane('Left pane')
 const right = () => pane('Right pane')
+/** The title bar's buttons, for the active pane. */
+const tools = () => within(screen.getByRole('toolbar'))
 const list = (side: ReturnType<typeof pane>) => side.getByRole('listbox')
+const activate = (side: ReturnType<typeof pane>) => act(() => list(side).focus())
 const row = (side: ReturnType<typeof pane>, name: RegExp) => side.findByRole('option', { name })
 const selected = (side: ReturnType<typeof pane>) =>
   side.queryAllByRole('option', { selected: true }).map((o) => o.getAttribute('aria-label')?.split(',')[0])
@@ -135,7 +138,7 @@ describe('two panes', () => {
     expect(selected(right())).toEqual(['lake.jpg'])
     expect(right().getByRole('button', { name: 'Photos' }).getAttribute('aria-current')).toBe('location')
 
-    fireEvent.click(left().getByRole('button', { name: 'Back' }))
+    fireEvent.click(tools().getByRole('button', { name: 'Back' }))
     await row(left(), /notes\.txt/)
     expect(selected(right())).toEqual(['lake.jpg'])
   })
@@ -188,8 +191,75 @@ describe('browsing', () => {
     expect(right().getByRole('button', { name: 'Sort by Name, descending' })).toBeTruthy()
   })
 
+  it('uses the title bar buttons for the active pane', async () => {
+    mock.createFolder.mockResolvedValue(undefined)
+    mock.openEntry.mockResolvedValue({ type: 'folder', place: work })
+    await open()
+    const button = (name: string) => tools().getByRole<HTMLButtonElement>('button', { name })
+    fireEvent.doubleClick(await row(left(), /^Work/))
+    await row(left(), /plan\.pdf/)
+    activate(left())
+    expect(screen.getByRole('toolbar').getAttribute('aria-label')).toBe('Left pane')
+    expect(button('Back').disabled).toBe(false)
+
+    activate(right())
+    expect(screen.getByRole('toolbar').getAttribute('aria-label')).toBe('Right pane')
+    expect(screen.getAllByRole('button', { name: 'Back' })).toHaveLength(1)
+    expect(button('Back').disabled).toBe(true)
+    button('Refresh').focus()
+    fireEvent.click(button('Refresh'))
+    // The keyboard continues in the same pane.
+    expect(document.activeElement).toBe(list(right()))
+    expect(mock.listFolder.mock.lastCall?.slice(0, 2)).toEqual([1, photos.id])
+
+    fireEvent.click(button('New folder'))
+    fireEvent.change(tools().getByRole('textbox'), { target: { value: 'Play' } })
+    fireEvent.click(button('Create'))
+    await waitFor(() => expect(mock.createFolder).toHaveBeenCalledWith(photos.id, 'Play'))
+    await waitFor(() => expect(tools().queryByRole('textbox')).toBeNull())
+
+    // The panel closes for good when the other pane becomes active.
+    fireEvent.click(button('New folder'))
+    activate(left())
+    expect(tools().queryByRole('textbox')).toBeNull()
+    activate(right())
+    expect(tools().queryByRole('textbox')).toBeNull()
+
+    activate(left())
+    const focus = vi.spyOn(list(left()), 'focus')
+    // Only the keyboard needs the outline around the list.
+    fireEvent.click(button('Refresh'), { detail: 1 })
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: false })
+    fireEvent.click(button('Refresh'))
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
+    fireEvent.click(button('Back'))
+    await row(left(), /notes\.txt/)
+    expect(document.activeElement).toBe(list(left()))
+  })
+
+  it('shows as many folders in the path as fit', async () => {
+    const deep = place([1, 'Macintosh HD'], [2, 'me'], [5, 'Projects'], [6, 'Website'], [3, 'Work'])
+    let space = 1000
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => space)
+    // Each name and separator is 50 wide, so a step is 100.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 50 } as DOMRect)
+    const path = async (width: number) => {
+      cleanup()
+      space = width
+      render(<App start={start({ panes: [oneTab(deep), oneTab(photos)] })} />)
+      await row(left(), /plan\.pdf/)
+      return document.querySelector('.crumbs')?.textContent
+    }
+    expect(await path(451)).toBe('Macintosh HD ▾›me›Projects›Website›Work')
+    expect(await path(450)).toBe('Macintosh HD ▾› …›Projects›Website›Work')
+    expect(await path(380)).toBe('Macintosh HD ▾› …›Website›Work')
+    // The disk and the current folder always stay.
+    expect(await path(60)).toBe('Macintosh HD ▾› …›Work')
+  })
+
   it('sorts from the menu and shows the field in the last column', async () => {
     await open()
+    activate(right())
     const choose = async (text: string, open: () => void) => {
       mock.showMenu.mockImplementationOnce(async (groups) => groups.flat().findIndex((i) => i.text === text))
       const before = mock.showMenu.mock.calls.length
@@ -197,7 +267,7 @@ describe('browsing', () => {
       await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
       return mock.showMenu.mock.lastCall?.[0] ?? []
     }
-    const button = () => right().getByRole('button', { name: 'Sort and group' })
+    const button = () => tools().getByRole('button', { name: 'Sort and group' })
     const work = { name: 'Work', color: 4 }
     mock.listFolder.mockResolvedValueOnce([
       entry(70, 'plain.txt'),
@@ -242,6 +312,7 @@ describe('browsing', () => {
 
   it('groups from the menu and moves over the headings', async () => {
     await open()
+    activate(right())
     const choose = async (text: string) => {
       mock.showMenu.mockImplementationOnce(async (groups) =>
         groups
@@ -250,7 +321,7 @@ describe('browsing', () => {
           .lastIndexOf(text),
       )
       const before = mock.showMenu.mock.calls.length
-      fireEvent.click(right().getByRole('button', { name: 'Sort and group' }))
+      fireEvent.click(tools().getByRole('button', { name: 'Sort and group' }))
       await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
       return mock.showMenu.mock.lastCall?.[0].at(-1)?.[0]
     }
@@ -281,7 +352,7 @@ describe('browsing', () => {
         .getAllByRole('group')
         .map((g) => g.getAttribute('aria-label'))
     expect(groups()).toEqual(['Folders, 1 item', 'Archives, 1 item', 'Images, 2 items', 'Other, 1 item'])
-    const button = right().getByRole('button', { name: 'Sort and group' })
+    const button = tools().getByRole('button', { name: 'Sort and group' })
     expect(button.title).toBe('Sort and group: Name, A to Z, grouped by kind')
     expect(button.className).toContain('on')
 
@@ -408,10 +479,10 @@ describe('browsing', () => {
 
   it('goes to a parent folder and lists disks', async () => {
     await open()
-    fireEvent.click(left().getByRole('button', { name: 'Parent folder' }))
+    fireEvent.click(tools().getByRole('button', { name: 'Parent folder' }))
     await row(left(), /^me/)
     expect(selected(left())).toEqual(['me'])
-    expect(left().getByRole<HTMLButtonElement>('button', { name: 'Parent folder' }).disabled).toBe(true)
+    expect(tools().getByRole<HTMLButtonElement>('button', { name: 'Parent folder' }).disabled).toBe(true)
 
     mock.listVolumes.mockResolvedValue([place([1, 'Macintosh HD']), photos])
     const disk = left().getByRole('button', { name: /Choose a disk/ })
@@ -1235,9 +1306,9 @@ describe('tabs', () => {
 
     fireEvent.click(tab(left(), 'me'))
     await row(left(), /notes\.txt/)
-    expect(left().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(true)
+    expect(tools().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(true)
     fireEvent.click(tab(left(), 'Work'))
-    expect(left().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(false)
+    expect(tools().getByRole<HTMLButtonElement>('button', { name: 'Back' }).disabled).toBe(false)
   })
 
   it('closes with ⌘W, but never the last one', async () => {
@@ -1778,7 +1849,7 @@ describe('right-click menus', () => {
     expect(menu).toEqual(['New folder, Paste, Copy path', 'Add to Favorites', 'Get info, Show in Finder'])
     // Only Rust can see whether there are files to paste.
     expect(mock.showMenu.mock.lastCall?.[0][0]?.[1]?.needsFiles).toBe(true)
-    expect(right().getByRole('textbox', { name: 'New folder name' })).toBeTruthy()
+    expect(tools().getByRole('textbox', { name: 'New folder name' })).toBeTruthy()
     await choose(list(right()), 'Show in Finder')
     expect(mock.showPlace).toHaveBeenCalledWith(photos.id)
   })
@@ -1957,7 +2028,7 @@ describe('saved pairs', () => {
     await row(right(), /notes\.txt/)
     expect(daily.getAttribute('aria-pressed')).toBe('true')
 
-    fireEvent.click(left().getByRole('button', { name: 'Back' }))
+    fireEvent.click(tools().getByRole('button', { name: 'Back' }))
     await row(left(), /notes\.txt/)
     expect(daily.getAttribute('aria-pressed')).toBe('false')
   })

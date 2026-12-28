@@ -221,8 +221,29 @@ svg {
   background: var(--chrome);
 }
 
-.title-bar .last {
-  margin-left: auto;
+.pane-tools {
+  display: flex;
+  flex: 1;
+  gap: 1px;
+  align-items: center;
+  min-width: 0;
+}
+
+.pane-tools .gap {
+  flex: 1;
+  align-self: stretch;
+}
+
+.title-bar .rule {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+
+/* The buttons have space around their icons, but the name doesn't. */
+.brand + .rule {
+  margin-left: 6px;
 }
 
 .brand {
@@ -573,8 +594,8 @@ svg {
   flex: none;
   gap: 1px;
   align-items: center;
-  height: 44px;
-  padding: 2px 8px 0;
+  height: 34px;
+  padding: 0 8px 0 10px;
 }
 
 .crumbs {
@@ -601,6 +622,12 @@ svg {
   color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Only for measuring names. */
+.probe {
+  position: absolute;
+  visibility: hidden;
 }
 
 /* When space is tight, shorten the disk name first, and the current folder last. */
@@ -651,6 +678,7 @@ svg {
 }
 
 .path-form input {
+  height: 28px;
   border-color: var(--accent);
   font:
     12px ui-monospace,
@@ -1003,17 +1031,16 @@ svg {
   }
 
   .column.last,
-  .cell-last,
-  .step.earlier {
+  .cell-last {
     display: none;
   }
 }
 
-/* Keep the current folder's name visible. Disks are in the sidebar, and ⌘R or a click on the name refreshes. */
-@container (max-width: 320px) {
+/* Keep the current folder's name readable. Disks are in the sidebar. */
+@container (max-width: 200px) {
   .crumb.disk:not([aria-current]),
   .crumbs .sep,
-  .path .refresh {
+  .step:not(:last-child) {
     display: none;
   }
 }

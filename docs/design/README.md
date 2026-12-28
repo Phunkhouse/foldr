@@ -9,11 +9,13 @@ Decided by the owner on 2026-11-29:
 - Use a sleek, modern, native-inspired minimal design with readable, dense file lists and restrained decoration (D-02).
 - Keep transitions short and smooth. They must not delay input and must respect Reduce Motion (D-02).
 - Dragging between panes copies by default, and a modifier key moves instead. Show the action and destination before drop (D-04).
-- Let people sort by name, size, kind, dates and tags, from the column headers or a native menu (D-09, D-14). The list keeps three columns: the last one shows the sorted field if it has no column of its own. Grouping puts a heading as tall as a row above each group, and the menu's button is blue while it's on. For the menu and grouping, follow the [prototype](https://claude.ai/artifact/B3kL4uYSv23WXj2xkSY8jb) linked in FLD-29. The link is private. The menu's button is in each pane's path row, beside New folder and Refresh, until all three move to the title bar (FLD-30).
+- Let people sort by name, size, kind, dates and tags, from the column headers or a native menu (D-09, D-14). The list keeps three columns: the last one shows the sorted field if it has no column of its own. Grouping puts a heading as tall as a row above each group, and the menu's button is blue while it's on. For the menu and grouping, follow the [prototype](https://claude.ai/artifact/B3kL4uYSv23WXj2xkSY8jb) linked in FLD-29. The link is private.
 - Use English by default, with Czech as an option in settings (D-07).
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).
 - Use one sidebar for both panes, with pairs, favorites and locations. It can be folded to icons (D-12, FLD-20). Pairs are no longer in the title bar.
+- The title bar has one set of buttons for the active pane: Back, Forward and Parent folder on the left, New folder, Sort and group, and Refresh on the right, then a divider and Settings (D-15). A divider also separates the logo and name from the buttons (owner, 2026-12-28). Using one doesn't change the active pane, and the keyboard continues in its list. Go to path stays in each pane.
+- The path row is 34 px high and shows as many folders as fit. The disk and the current folder always stay, and "…" replaces the folders left out after the disk. Only in panes up to 200 px wide does the row show just the current folder.
 - Right-click menus are native macOS menus, so they look and work like those in other apps. For their contents, follow the prototype linked in FLD-22 (D-13).
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).
 
