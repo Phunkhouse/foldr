@@ -10,6 +10,7 @@ vi.mock('./api', async (original) => ({
   watchFolder: vi.fn(),
   listPlaces: vi.fn(),
   watchDisks: vi.fn(),
+  watchPrefs: vi.fn(),
   saveSession: vi.fn(),
   accessStatus: vi.fn(),
   openAccessSettings: vi.fn(),
@@ -45,6 +46,7 @@ beforeEach(() => {
   mock.watchFolder.mockResolvedValue(undefined)
   mock.listPlaces.mockResolvedValue({ favorites: [], locations: [] })
   mock.watchDisks.mockResolvedValue(undefined)
+  mock.watchPrefs.mockResolvedValue(undefined)
   mock.saveSession.mockResolvedValue(undefined)
   mock.openAccessSettings.mockResolvedValue(undefined)
   mock.showApp.mockResolvedValue(undefined)
@@ -57,6 +59,13 @@ afterEach(() => {
 })
 
 describe('access screen', () => {
+  it('follows the language, and keeps it after the user continues', async () => {
+    render(<Root start={start('first')} />)
+    act(() => mock.watchPrefs.mock.lastCall?.[0]({ theme: 'system', language: 'cs', showHidden: false }))
+    fireEvent.click(screen.getByRole('button', { name: 'Teď ne' }))
+    await screen.findByRole('region', { name: 'Levý panel' })
+  })
+
   it('opens no folders until the user chooses', async () => {
     render(<Root start={start('first')} />)
     expect(screen.getByRole('heading').textContent).toBe('Give Foldr access once')

@@ -1,17 +1,29 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { App } from './App'
-import type { Start } from './api'
+import type { AccessIntro, Prefs, Start } from './api'
 import { AccessScreen } from './components/AccessScreen'
 import { dictionaries, TextsProvider } from './i18n'
+import { usePrefs } from './prefs'
 
 /** Don't open any folders until the access screen is finished. */
-export function Root({ start }: { start: Start }) {
-  const [intro, setIntro] = useState(start.accessIntro)
-  const done = useCallback(() => setIntro(null), [])
-  if (!intro) return <App start={start} />
+export function Root({ start: first }: { start: Start }) {
+  const [start, setStart] = useState(first)
+  if (!start.accessIntro) return <App start={start} />
   return (
-    <TextsProvider value={dictionaries[start.prefs.language]}>
-      <AccessScreen intro={intro} onDone={done} />
+    <Intro
+      intro={start.accessIntro}
+      start={start.prefs}
+      onDone={(prefs) => setStart({ ...start, prefs, accessIntro: null })}
+    />
+  )
+}
+
+/** The settings can already change here. */
+function Intro(props: { intro: AccessIntro; start: Prefs; onDone: (prefs: Prefs) => void }) {
+  const [prefs] = usePrefs(props.start)
+  return (
+    <TextsProvider value={dictionaries[prefs.language]}>
+      <AccessScreen intro={props.intro} onDone={() => props.onDone(prefs)} />
     </TextsProvider>
   )
 }

@@ -1,0 +1,14 @@
+{
+  "identifier": "settings",
+  "description": "The settings window may only change settings, help with file access, and size, move and close itself.",
+  "windows": ["settings"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "allow-read-prefs",
+    "allow-save-prefs",
+    "allow-access-status",
+    "allow-open-access-settings",
+    "allow-fit-settings",
+    "allow-close-settings"
+  ]
+}

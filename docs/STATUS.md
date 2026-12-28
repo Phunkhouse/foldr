@@ -10,7 +10,8 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `feat/pair-icons` is waiting for the owner's review: FLD-32. A pair can have its own icon and color, chosen in `PairPicker.tsx` from the pair's menu or the Saved pairs panel. The shapes are in `PairLook.tsx`, and Rust saves only their names (`Look` in `library.rs`, command `style_pair`). Its version is 0.7.0.
+- `feat/settings-window` is waiting for the owner's review: FLD-33. Settings open from the Foldr menu in their own window (`settings.html`, `Settings.tsx`, `settings_window.rs`), which may use only the commands in `capabilities/settings.json`. It saves the theme, language and hidden files. The main window saves only whether its sidebar is folded, and follows the rest (`src/prefs.ts`). Foldr now sets its own menu bar (`app_menu.rs`). Its version is 0.8.0.
+- Pair icons and colors are finished (FLD-32, PR 48). The picker is in `PairPicker.tsx` and the shapes in `PairLook.tsx`. Rust saves only their names (`Look` in `library.rs`). The owner confirmed them in the installed app on 2026-12-28.
 - The new icons are finished (FLD-31, PR 47): different ones for the Mac's own disk and external disks, six redrawn sidebar icons, and a picture for each file type (`icons.tsx`, `fileType.ts`). The owner confirmed them in the installed app on 2026-12-28. Not tested with a network disk.
 - The title bar buttons are finished (FLD-30, PR 46). One set acts on the active pane (`PaneTools.tsx`). The active pane draws them there with a React portal, so its state, menus and shortcuts stay in `PaneView.tsx`. The path row measures its names and shows as many folders as fit (`useFitting` in `PathBar.tsx`). The owner confirmed them in the installed app on 2026-12-28.
 - Sorting and grouping are finished (FLD-29, PRs 44 and 45). The owner confirmed them in the installed app on 2026-12-28. The list keeps its old order until the details are read (`shown` in `pane.ts`). Groups are made in `src/sort.ts`, and kinds are put into general groups by their macOS type (`type_group` in `platform/apps.rs`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight.
@@ -21,14 +22,14 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
 - All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
 - App versions are merged (PR 40). Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
-- 0.6.0 (`5b1f617`) is installed in Applications, with the same signing identity. The earlier version, 0.5.0, is in `.local/previous`. The tags `v0.2.0` to `v0.6.0` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
+- 0.7.0 (`e3f8e66`) is installed in Applications, with the same signing identity. The earlier version, 0.6.0, is in `.local/previous`. The tags `v0.2.0` to `v0.7.0` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-Review and merge the pair icons, then install 0.7.0 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge the settings window, then install 0.8.0 when the owner says so. FLD-34 (app icons) has an approved design and isn't started. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -38,7 +39,8 @@ Review and merge the pair icons, then install 0.7.0 when the owner says so. The 
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 165 UI tests, and `pnpm verify:rust` with 148 Rust tests. After they ran, only documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 168 UI tests, and `pnpm verify:rust` with 152 Rust tests. After they ran, only documents changed.
+- Settings window, in a test copy with temporary files: the menu in English and Czech, ⌘ and comma, Escape, ⌘W, every setting in both windows, light and dark, access off and unknown, a save error, moving it, and closing the main window with settings open. The main window's position was saved. Not tested in the app: access on, Open System Settings, a restart with the new settings, and VoiceOver.
 - Pair icons, in a test copy: pairs saved in the old format, the picker from the menu and the panel, a new pair, the arrow keys, Escape, the folded and open sidebar, a restart, light, dark and Czech. Not tested with VoiceOver.
 - Title bar buttons, in a test copy with temporary files, light in English at 1201 × 760 and 1158 × 760: moving the window by the empty part of the title bar, the sort menu's position, Back, Parent folder and Refresh in the right pane, the New folder panel, and no outline around the list after a click. With the built interface and made-up folders in a browser: dark, Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. Not tested: VoiceOver.
 - Grouping, in a test copy with temporary files: every field, the submenu from the button and from the column headers, sorting inside groups, End, the rename field, turning grouping off, saved grouping for each tab after a restart, and dragging to the other pane and onto a folder in a grouped list. Light in English at 1158 × 760, dark in Czech at 720 × 440. Not tested in the app: VoiceOver, and a folder in a disk that Spotlight hasn't indexed after the fix for its false last opened date (tested in Rust).
@@ -49,6 +51,6 @@ Review and merge the pair icons, then install 0.7.0 when the owner says so. The 
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 47, with every job. The agent didn't check it for PR 44. Not known yet for the pair icons.
+- Hosted CI: passed for PRs 42, 43 and 45 to 48, with every job. The agent didn't check it for PR 44. Not known yet for the settings window.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

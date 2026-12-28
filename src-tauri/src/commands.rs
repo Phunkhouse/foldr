@@ -5,17 +5,21 @@ use crate::{
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
-    library::{clean_split, Library, Look, OpenTabs, Pair, Prefs, Sort, SortKey, WindowBox},
+    library::{
+        clean_split, Language, Library, Look, OpenTabs, Pair, Prefs, Sort, SortKey, Theme,
+        WindowBox,
+    },
     path_text::{path_text, PathFormat},
     platform::{self, Chosen, MenuItem},
     registry::{Identity, Registry},
+    settings_window,
     store::Notice,
     watch::FolderWatch,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex, MutexGuard},
+    sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock},
     time::Duration,
 };
 use tauri::{ipc::Channel, AppHandle, Manager, Runtime, State, WebviewWindow};
@@ -35,6 +39,12 @@ pub struct Foldr {
     watches: Mutex<[Option<FolderWatch>; 2]>,
     /// Tells the sidebar about disks.
     disk_watch: Mutex<Option<FolderWatch>>,
+    /// The last choices from the settings window. They apply until Foldr quits, even if they can't be saved.
+    chosen: Mutex<Option<Choices>>,
+    /// Tells the main window about settings that the settings window changes.
+    prefs_watch: Mutex<Option<Channel<Choices>>>,
+    /// Runs after the language changes.
+    language_changed: OnceLock<Box<dyn Fn(Language) + Send + Sync>>,
     copying: Copying,
     /// The file and app chosen in the last menu, until the UI asks to open it.
     open_with: Mutex<Option<OpenWith>>,
@@ -63,6 +73,9 @@ impl Foldr {
             notices,
             watches: Mutex::default(),
             disk_watch: Mutex::default(),
+            chosen: Mutex::default(),
+            prefs_watch: Mutex::default(),
+            language_changed: OnceLock::new(),
             copying,
             open_with: Mutex::default(),
             leftovers: Mutex::default(),
@@ -71,6 +84,37 @@ impl Foldr {
 
     fn library(&self) -> MutexGuard<'_, Library> {
         self.library.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn choices(&self) -> Choices {
+        let chosen = *self.chosen.lock().unwrap_or_else(|e| e.into_inner());
+        chosen.unwrap_or_else(|| self.library().prefs().into())
+    }
+
+    pub fn language(&self) -> Language {
+        self.choices().language
+    }
+
+    /// Save the latest choices, including any that couldn't be saved before.
+    fn store_prefs(&self, folded: Option<bool>) -> Result<()> {
+        let mut library = self.library();
+        // Read after locking the library, so an older choice is never saved over a newer one.
+        let chosen = *self.chosen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut prefs = library.prefs().clone();
+        if let Some(chosen) = chosen {
+            prefs.theme = chosen.theme;
+            prefs.language = chosen.language;
+            prefs.show_hidden = chosen.show_hidden;
+        }
+        if let Some(folded) = folded {
+            prefs.sidebar_folded = folded;
+        }
+        library.save_prefs(prefs)
+    }
+
+    /// Only the first call counts.
+    pub fn on_language(&self, run: impl Fn(Language) + Send + Sync + 'static) {
+        let _ = self.language_changed.set(Box::new(run));
     }
 
     pub fn saved_window(&self) -> Option<WindowBox> {
@@ -975,10 +1019,80 @@ async fn change_pairs(
     .await
 }
 
+/// The settings in the settings window. The main window saves only whether its sidebar is folded,
+/// so neither window can undo a change made in the other one.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choices {
+    theme: Theme,
+    language: Language,
+    show_hidden: bool,
+}
+
+impl From<&Prefs> for Choices {
+    fn from(prefs: &Prefs) -> Self {
+        Self {
+            theme: prefs.theme,
+            language: prefs.language,
+            show_hidden: prefs.show_hidden,
+        }
+    }
+}
+
 #[tauri::command]
-pub async fn save_prefs(prefs: Prefs, foldr: State<'_, Shared>) -> Result<()> {
+pub async fn read_prefs(foldr: State<'_, Shared>) -> Result<Choices> {
+    Ok(foldr.choices())
+}
+
+#[tauri::command]
+pub async fn save_prefs(choices: Choices, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
-    background(move || foldr.library().save_prefs(prefs)).await
+    background(move || {
+        {
+            // Held to the end of the block, so the window and the menu hear about changes in order.
+            let watch = foldr.prefs_watch.lock().unwrap_or_else(|e| e.into_inner());
+            let before = foldr.language();
+            *foldr.chosen.lock().unwrap_or_else(|e| e.into_inner()) = Some(choices);
+            if let Some(watch) = &*watch {
+                let _ = watch.send(choices);
+            }
+            if before != choices.language {
+                if let Some(run) = foldr.language_changed.get() {
+                    run(choices.language);
+                }
+            }
+        }
+        foldr.store_prefs(None)
+    })
+    .await
+}
+
+/// Send the settings now and after each change. This replaces the earlier watch.
+#[tauri::command]
+pub async fn watch_prefs(on_change: Channel<Choices>, foldr: State<'_, Shared>) -> Result<()> {
+    let mut watch = foldr.prefs_watch.lock().unwrap_or_else(|e| e.into_inner());
+    // They may have changed since the window started.
+    let _ = on_change.send(foldr.choices());
+    *watch = Some(on_change);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fold_sidebar(folded: bool, foldr: State<'_, Shared>) -> Result<()> {
+    let foldr = foldr.inner().clone();
+    background(move || foldr.store_prefs(Some(folded))).await
+}
+
+#[tauri::command]
+pub async fn fit_settings<R: Runtime>(height: f64, window: WebviewWindow<R>) -> Result<()> {
+    settings_window::fit(&window, height).map_err(|e| AppError::Internal(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn close_settings<R: Runtime>(window: WebviewWindow<R>) -> Result<()> {
+    window
+        .close()
+        .map_err(|e| AppError::Internal(e.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -1498,7 +1612,12 @@ mod tests {
             "style_pair",
             "delete_pair",
             "move_pair",
+            "read_prefs",
             "save_prefs",
+            "watch_prefs",
+            "fold_sidebar",
+            "fit_settings",
+            "close_settings",
             "save_session",
             "access_status",
             "open_access_settings",
@@ -1508,6 +1627,97 @@ mod tests {
             let error = call(&other, cmd, json!({})).unwrap_err().to_string();
             assert!(error.contains("not allowed"), "{cmd}: {error}");
         }
+    }
+
+    #[test]
+    fn the_settings_window_can_use_only_its_own_commands() {
+        let home = tempfile::tempdir().unwrap();
+        let app = app(home.path());
+        let (main, settings) = (window(&app, "main"), window(&app, "settings"));
+        let own = ["read_prefs", "save_prefs", "fit_settings", "close_settings"];
+        // The main window's access screen needs these too.
+        let shared = ["access_status", "open_access_settings"];
+        let allowed = |window, cmd: &str| match call(window, cmd, json!({ "wrong": 1 })) {
+            Ok(_) => true,
+            Err(e) => !e.to_string().contains("not allowed"),
+        };
+        for cmd in [
+            "start",
+            "trash_entries",
+            "go_to_path",
+            "watch_prefs",
+            "fold_sidebar",
+        ] {
+            assert!(!allowed(&settings, cmd), "{cmd}");
+        }
+        for cmd in own {
+            assert!(!allowed(&main, cmd), "{cmd}");
+        }
+        assert!(allowed(&settings, shared[0]) && allowed(&main, shared[0]));
+        // Without a height, this checks only the permission.
+        assert!(allowed(&settings, "fit_settings"));
+        let text = include_str!("../capabilities/settings.json");
+        let file: Value = serde_json::from_str(text).unwrap();
+        let mut expected: Vec<_> = own.iter().chain(&shared).collect();
+        let allow = |p: &Value| Some(p.as_str()?.strip_prefix("allow-")?.replace('-', "_"));
+        let mut found: Vec<_> = file["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(allow)
+            .collect();
+        expected.sort();
+        found.sort();
+        assert_eq!(found.iter().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn a_choice_applies_even_if_it_cannot_be_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("settings");
+        fs::create_dir(&folder).unwrap();
+        // Foldr never writes over settings from a newer version.
+        fs::write(folder.join("settings.json"), r#"{ "version": 99 }"#).unwrap();
+        let app = app(home.path());
+        let settings = window(&app, "settings");
+        let foldr = app.state::<Shared>().inner().clone();
+        let languages = Arc::new(Mutex::new(vec![]));
+        let heard = languages.clone();
+        foldr.on_language(move |language| heard.lock().unwrap().push(language));
+
+        for theme in ["light", "dark"] {
+            let choices = json!({ "theme": theme, "language": "cs", "showHidden": true });
+            let saved = call(&settings, "save_prefs", json!({ "choices": choices }));
+            assert_eq!(saved.unwrap_err()["code"], "settingsLocked");
+            assert_eq!(call(&settings, "read_prefs", json!({})).unwrap(), choices);
+        }
+        // Changing only the theme doesn't rebuild the menu.
+        assert_eq!(*languages.lock().unwrap(), [Language::Cs]);
+        assert_eq!(foldr.language(), Language::Cs);
+    }
+
+    #[test]
+    fn folding_the_sidebar_also_saves_a_choice_that_failed_to_save() {
+        let home = tempfile::tempdir().unwrap();
+        // A folder in the way of the temporary file makes saving fail.
+        let blocker = home.path().join("settings/settings.new");
+        fs::create_dir_all(&blocker).unwrap();
+        let app = app(home.path());
+        let main = window(&app, "main");
+        let settings = window(&app, "settings");
+
+        let choices = json!({ "theme": "dark", "language": "cs", "showHidden": true });
+        let saved = call(&settings, "save_prefs", json!({ "choices": choices }));
+        assert_eq!(saved.unwrap_err()["code"], "saveFailed");
+        fs::remove_dir(&blocker).unwrap();
+        call(&main, "fold_sidebar", json!({ "folded": true })).unwrap();
+
+        let file = fs::read(home.path().join("settings/settings.json")).unwrap();
+        let file: Value = serde_json::from_slice(&file).unwrap();
+        assert_eq!(
+            file["prefs"],
+            json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true })
+        );
     }
 
     #[test]
@@ -1547,7 +1757,11 @@ mod tests {
         assert_eq!(pairs[0]["color"], "teal");
         let prefs =
             json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true });
-        call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
+        let settings = window(&app1, "settings");
+        let choices = json!({ "theme": "dark", "language": "cs", "showHidden": true });
+        call(&settings, "save_prefs", json!({ "choices": choices })).unwrap();
+        call(&main, "fold_sidebar", json!({ "folded": true })).unwrap();
+        assert_eq!(call(&settings, "read_prefs", json!({})).unwrap(), choices);
         let size = json!({ "key": "opened", "descending": true, "group": "kind" });
         let name = json!({ "key": "name", "descending": false });
         let view = json!({ "activePane": 1, "split": 40, "panes": [

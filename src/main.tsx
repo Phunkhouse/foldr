@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client'
-import { applyPrefs } from './App'
 import { start } from './api'
 import { keepBrowserMenuInTextFields } from './contextMenu'
 import { dictionaries } from './i18n'
+import { applyPrefs } from './prefs'
 import { Root } from './Root'
 import './styles.css'
 

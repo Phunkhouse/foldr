@@ -1,4 +1,5 @@
 mod access;
+mod app_menu;
 mod browse;
 mod commands;
 mod copying;
@@ -8,6 +9,7 @@ mod library;
 mod path_text;
 mod platform;
 mod registry;
+mod settings_window;
 mod store;
 mod watch;
 mod window;
@@ -71,6 +73,9 @@ fn open_window(app: &App, foldr: &Shared) -> tauri::Result<()> {
     main.clone().on_window_event(move |event| {
         if let WindowEvent::Moved(_) | WindowEvent::Resized(_) = event {
             remember_window(&main, &foldr);
+        }
+        if let WindowEvent::Destroyed = event {
+            settings_window::close(main.app_handle());
         }
     });
     Ok(())
@@ -172,7 +177,12 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::style_pair,
         commands::delete_pair,
         commands::move_pair,
+        commands::read_prefs,
         commands::save_prefs,
+        commands::watch_prefs,
+        commands::fold_sidebar,
+        commands::fit_settings,
+        commands::close_settings,
         commands::save_session,
         commands::access_status,
         commands::open_access_settings,
@@ -183,6 +193,16 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
 
 pub fn run() {
     let app = with_commands(Builder::default())
+        // Foldr sets its own menu once it knows the language.
+        .enable_macos_default_menu(false)
+        .on_menu_event(|app, event| {
+            if event.id() == app_menu::SETTINGS {
+                let language = app.state::<Shared>().language();
+                if let Err(e) = settings_window::open(app, language) {
+                    eprintln!("The settings window didn't open: {e}");
+                }
+            }
+        })
         .setup(|app| {
             // Development and tests can use a separate settings folder.
             let data: PathBuf = match std::env::var_os("FOLDR_DATA_DIR") {
@@ -198,6 +218,13 @@ pub fn run() {
             app.manage(lock);
             let foldr: Shared = Arc::new(foldr);
             app.manage(foldr.clone());
+            app_menu::set(app.handle(), foldr.language())?;
+            let handle = app.handle().clone();
+            foldr.on_language(move |language| {
+                // The setting is already saved, and the next start uses it.
+                let _ = app_menu::set(&handle, language);
+                let _ = settings_window::set_language(&handle, language);
+            });
             open_window(app, &foldr)?;
             Ok(())
         })

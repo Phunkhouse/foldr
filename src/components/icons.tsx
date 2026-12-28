@@ -37,7 +37,6 @@ export const PATHS = {
   laptop:
     'M4.700 3h6.600a1.400 1.400 0 0 1 1.400 1.400v5.300H3.300V4.400A1.400 1.400 0 0 1 4.700 3zM1.600 12.700h12.800',
   disk: 'M4.500 3.500h7L14 9v3.500H2V9zM2 9h12M11.800 10.800h.01',
-  settings: 'M2 5h6m4 0h2M2 11h2m4 0h6M10 3.500v3M6 9.500v3',
 } as const
 
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => <Shape d={PATHS[name]} />
