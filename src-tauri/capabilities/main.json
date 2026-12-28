@@ -40,6 +40,7 @@
     "allow-save-pair",
     "allow-replace-pair",
     "allow-rename-pair",
+    "allow-style-pair",
     "allow-delete-pair",
     "allow-move-pair",
     "allow-save-prefs",

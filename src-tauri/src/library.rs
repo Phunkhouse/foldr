@@ -45,6 +45,36 @@ pub struct Prefs {
 pub struct Pair {
     pub id: String,
     pub name: String,
+    #[serde(flatten)]
+    pub look: Look,
+}
+
+/// The names of a pair's icon and color, or nothing for the usual ones. Only the UI knows what they look like,
+/// so a name from a newer version is kept.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Look {
+    #[serde(
+        deserialize_with = "look_name",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub icon: Option<String>,
+    #[serde(
+        deserialize_with = "look_name",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color: Option<String>,
+}
+
+/// Anything that can't be a name is left out, so it never blocks the other settings.
+fn look_name<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> std::result::Result<Option<String>, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    let name = value.as_str().filter(|name| {
+        (1..=24).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
+    Ok(name.map(str::to_owned))
 }
 
 /// Portable settings, which could be synced later.
@@ -256,10 +286,11 @@ impl Library {
     }
 
     /// Save the folders first. If the next save fails, all that can remain is an unused mapping.
-    pub fn add_pair(&mut self, name: &str, left: &Path, right: &Path) -> Result<()> {
+    pub fn add_pair(&mut self, name: &str, left: &Path, right: &Path, look: Look) -> Result<()> {
         let pair = Pair {
             id: new_id()?,
             name: clean_name(name)?,
+            look,
         };
         let mut device = self.device.get().clone();
         device.mappings.insert(
@@ -299,6 +330,18 @@ impl Library {
             .find(|p| p.id == id)
             .ok_or(AppError::Changed)?
             .name = name;
+        self.settings.save(settings)
+    }
+
+    /// Change a pair's icon and color.
+    pub fn style_pair(&mut self, id: &str, look: Look) -> Result<()> {
+        let mut settings = self.settings.get().clone();
+        settings
+            .pairs
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(AppError::Changed)?
+            .look = look;
         self.settings.save(settings)
     }
 
@@ -465,7 +508,7 @@ mod tests {
     fn pinned_folders_stay_on_this_mac() {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = Library::load(dir.path());
-        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"), Look::default())
             .unwrap();
         for folder in ["/Volumes/Off/Trips", "/b", "/b"] {
             lib.pin(Path::new(folder)).unwrap();
@@ -499,7 +542,7 @@ mod tests {
     fn a_pair_can_get_other_folders() {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = Library::load(dir.path());
-        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"), Look::default())
             .unwrap();
         let id = lib.pairs()[0].id.clone();
         lib.replace_pair(&id, Path::new("/c"), Path::new("/d"))
@@ -514,6 +557,53 @@ mod tests {
         assert_eq!(unknown, Err(AppError::Changed));
     }
 
+    #[test]
+    fn an_icon_and_color_stay_with_their_pair() {
+        let dir = tempfile::tempdir().unwrap();
+        let look = |icon: &str, color: &str| Look {
+            icon: Some(icon.into()),
+            color: Some(color.into()),
+        };
+        let (mut lib, _) = Library::load(dir.path());
+        let (a, b) = (Path::new("/a"), Path::new("/b"));
+        lib.add_pair("Work", a, b, look("work", "teal")).unwrap();
+        lib.add_pair("Photos", a, b, Look::default()).unwrap();
+        let [work, photos] = [0, 1].map(|i| lib.pairs()[i].id.clone());
+        lib.rename_pair(&work, "Projects").unwrap();
+        lib.move_pair(&work, 1).unwrap();
+        lib.replace_pair(&work, b, a).unwrap();
+        lib.style_pair(&photos, look("camera", "red")).unwrap();
+        let (mut lib, _) = Library::load(dir.path());
+        assert_eq!(names(&lib), ["Photos", "Projects"]);
+        assert_eq!(lib.pairs()[0].look, look("camera", "red"));
+        assert_eq!(lib.pairs()[1].look, look("work", "teal"));
+
+        // Without a choice, the pair is saved as before there were any.
+        lib.style_pair(&photos, Look::default()).unwrap();
+        let pair = serde_json::to_value(&lib.pairs()[0]).unwrap();
+        assert_eq!(pair, serde_json::json!({ "id": photos, "name": "Photos" }));
+        let unknown = lib.style_pair("none", Look::default());
+        assert_eq!(unknown, Err(AppError::Changed));
+    }
+
+    #[test]
+    fn an_unusable_icon_or_color_does_not_lose_the_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = r#"{"version":1,"pairs":[{"id":"a","name":"Old"},
+            {"id":"b","name":"Newer","icon":"rocket2","color":"gold"},
+            {"id":"c","name":"Bad","icon":7,"color":"red; x"},
+            {"id":"d","name":"None","icon":null,"color":""}]}"#;
+        fs::write(dir.path().join("settings.json"), saved).unwrap();
+        let (lib, notices) = Library::load(dir.path());
+        assert!(notices.is_empty(), "{notices:?}");
+        assert_eq!(names(&lib), ["Old", "Newer", "Bad", "None"]);
+        // The UI shows the usual icon and color for a name it doesn't know.
+        assert_eq!(lib.pairs()[1].look.icon.as_deref(), Some("rocket2"));
+        for i in [0, 2, 3] {
+            assert_eq!(lib.pairs()[i].look, Look::default());
+        }
+    }
+
     fn names(lib: &Library) -> Vec<&str> {
         lib.pairs().iter().map(|p| p.name.as_str()).collect()
     }
@@ -523,11 +613,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, notices) = Library::load(dir.path());
         assert!(notices.is_empty());
-        lib.add_pair("  Work ", Path::new("/a"), Path::new("/Volumes/Off/b"))
+        lib.add_pair(
+            "  Work ",
+            Path::new("/a"),
+            Path::new("/Volumes/Off/b"),
+            Look::default(),
+        )
+        .unwrap();
+        lib.add_pair("Photos", Path::new("/c"), Path::new("/d"), Look::default())
             .unwrap();
-        lib.add_pair("Photos", Path::new("/c"), Path::new("/d"))
-            .unwrap();
-        lib.add_pair("Backup", Path::new("/e"), Path::new("/f"))
+        lib.add_pair("Backup", Path::new("/e"), Path::new("/f"), Look::default())
             .unwrap();
         let work = lib.pairs()[0].id.clone();
         assert_eq!(work.len(), 32);
@@ -548,7 +643,7 @@ mod tests {
         assert_eq!(lib.pair_paths(&work), Err(AppError::NotFound));
         assert_eq!(lib.delete_pair(&work), Err(AppError::Changed));
         assert_eq!(
-            lib.add_pair(" \n ", Path::new("/a"), Path::new("/b")),
+            lib.add_pair(" \n ", Path::new("/a"), Path::new("/b"), Look::default()),
             Err(AppError::NameRequired)
         );
     }
@@ -559,7 +654,7 @@ mod tests {
         fs::write(dir.path().join("settings.json"), r#"{"version":2}"#).unwrap();
         let (mut lib, _) = Library::load(dir.path());
         assert_eq!(
-            lib.add_pair("Work", Path::new("/a"), Path::new("/b")),
+            lib.add_pair("Work", Path::new("/a"), Path::new("/b"), Look::default()),
             Err(AppError::SettingsLocked)
         );
         assert!(!dir.path().join("device.json").exists());
@@ -602,6 +697,7 @@ mod tests {
             "Work",
             Path::new("/private-left"),
             Path::new("/private-right"),
+            Look::default(),
         )
         .unwrap();
         lib.save_view(
@@ -691,7 +787,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut lib, _) = Library::load(dir.path());
         assert_eq!(lib.prefs().language, Language::En);
-        lib.add_pair("Work", Path::new("/a"), Path::new("/b"))
+        lib.add_pair("Work", Path::new("/a"), Path::new("/b"), Look::default())
             .unwrap();
         let prefs = Prefs {
             theme: Theme::Dark,

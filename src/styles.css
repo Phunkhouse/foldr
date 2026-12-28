@@ -20,6 +20,13 @@
   --paper-line: #aab5ca;
   --file-purple: #8659d6;
   --file-grey: #7a869f;
+  --pair-teal: #0b7480;
+  --pair-green: #1a7741;
+  --pair-orange: #ab4a06;
+  --pair-red: #c5283a;
+  --pair-pink: #b32d86;
+  --pair-purple: #7842d4;
+  --pair-gray: #546078;
   --shadow: 0 12px 34px rgb(25 40 85 / 0.2);
   --fast: 130ms;
   --mid: 220ms;
@@ -55,6 +62,13 @@
     --paper-line: #76839f;
     --file-purple: #a583ea;
     --file-grey: #93a0ba;
+    --pair-teal: #45c8cf;
+    --pair-green: #6bd08d;
+    --pair-orange: #f4a45c;
+    --pair-red: #ff8078;
+    --pair-pink: #f39ad4;
+    --pair-purple: #b79aff;
+    --pair-gray: #a9b4ca;
     --shadow: 0 12px 34px rgb(0 0 0 / 0.5);
     color-scheme: dark;
   }
@@ -81,6 +95,13 @@
   --paper-line: #76839f;
   --file-purple: #a583ea;
   --file-grey: #93a0ba;
+  --pair-teal: #45c8cf;
+  --pair-green: #6bd08d;
+  --pair-orange: #f4a45c;
+  --pair-red: #ff8078;
+  --pair-pink: #f39ad4;
+  --pair-purple: #b79aff;
+  --pair-gray: #a9b4ca;
   --shadow: 0 12px 34px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
@@ -384,6 +405,48 @@ svg {
 .initials {
   font-size: 11px;
   font-weight: 650;
+}
+
+/* A pair's color. Blue is the usual one, also for an unknown name. */
+[data-color] {
+  --pair: var(--accent);
+}
+
+[data-color="teal"] {
+  --pair: var(--pair-teal);
+}
+
+[data-color="green"] {
+  --pair: var(--pair-green);
+}
+
+[data-color="orange"] {
+  --pair: var(--pair-orange);
+}
+
+[data-color="red"] {
+  --pair: var(--pair-red);
+}
+
+[data-color="pink"] {
+  --pair: var(--pair-pink);
+}
+
+[data-color="purple"] {
+  --pair: var(--pair-purple);
+}
+
+[data-color="gray"] {
+  --pair: var(--pair-gray);
+}
+
+/* Has no box, so a pair without a chosen icon looks the same as before. */
+.mark {
+  display: contents;
+}
+
+.mark :is(.icon, .initials) {
+  color: var(--pair);
 }
 
 .spot-name {
@@ -1184,6 +1247,109 @@ svg {
 .popover:has(.stack) {
   width: 390px;
   padding: 14px;
+}
+
+.popover:has(.mark-button) {
+  width: 430px;
+}
+
+.popover:has(> .picker) {
+  width: 286px;
+  padding: 12px 14px 14px;
+}
+
+.picker-head {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  height: 24px;
+  margin-bottom: 8px;
+  padding-left: 7px;
+}
+
+.picker-head strong {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reset {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.reset:hover:not([aria-disabled="true"]) {
+  background: var(--sel-off);
+  color: var(--ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(8, 32px);
+}
+
+.grid.icons {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.cell {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--muted);
+  place-items: center;
+}
+
+.cell .initials {
+  color: inherit;
+  letter-spacing: -0.02em;
+}
+
+.cell:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.icons .cell[aria-pressed="true"] {
+  background: var(--sel-off);
+  box-shadow: inset 0 0 0 1.5px var(--pair);
+  color: var(--pair);
+}
+
+.swatch i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pair);
+}
+
+.swatch[aria-pressed="true"] i {
+  box-shadow:
+    0 0 0 2.5px var(--win),
+    0 0 0 4.5px var(--pair);
+}
+
+.mark-button {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--win);
+  place-items: center;
+}
+
+.mark-button:hover {
+  background: var(--hover);
 }
 
 .info-panel {

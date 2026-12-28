@@ -169,6 +169,7 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::save_pair,
         commands::replace_pair,
         commands::rename_pair,
+        commands::style_pair,
         commands::delete_pair,
         commands::move_pair,
         commands::save_prefs,

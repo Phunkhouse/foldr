@@ -420,10 +420,10 @@ export function App({ start }: { start: Start }) {
         fail(error)
       }
     },
-    save: async (name) => {
+    save: async (name, look) => {
       const before = new Set(pairs.map((p) => p.id))
       try {
-        const next = await api.savePair(name, places[0].id, places[1].id)
+        const next = await api.savePair(name, places[0].id, places[1].id, look)
         setPairs(next)
         const added = next.find((p) => !before.has(p.id))
         if (added) setOpened({ id: added.id, places: [places[0].id, places[1].id] })
@@ -435,6 +435,7 @@ export function App({ start }: { start: Start }) {
       }
     },
     rename: (id, name) => changePairs(api.renamePair(id, name)),
+    style: (id, look) => void changePairs(api.stylePair(id, look)),
     remove: (id) => void changePairs(api.deletePair(id)),
     replace: async (id) => {
       try {

@@ -1,13 +1,17 @@
-import { type FormEvent, useState } from 'react'
-import type { Pair, Place, Two } from '../api'
+import { type FormEvent, type MouseEvent, useRef, useState } from 'react'
+import type { Look, Pair, Place, Two } from '../api'
 import { useTexts } from '../i18n'
 import { Icon } from './icons'
+import { PairMark } from './PairLook'
+import { PairPicker } from './PairPicker'
 
 export type PairActions = {
   open: (id: string) => void
   /** Returns true if the change was saved. */
-  save: (name: string) => Promise<boolean>
+  save: (name: string, look: Look) => Promise<boolean>
   rename: (id: string, name: string) => Promise<boolean>
+  /** Changes the icon and color. */
+  style: (id: string, look: Look) => void
   remove: (id: string) => void
   move: (id: string, to: number) => void
   /** Points the pair at the two open folders. */
@@ -21,18 +25,38 @@ type PanelProps = { pairs: Pair[]; places: Two<Place>; actions: PairActions; onS
 export function PairsPanel({ pairs, places, actions, onSaved }: PanelProps) {
   const t = useTexts()
   const [name, setName] = useState('')
+  const [look, setLook] = useState<Look>({})
+  /** The pair whose icon and color are being chosen: its ID, or `new`. */
+  const [picking, setPicking] = useState<string | null>(null)
+  const pickButton = useRef<HTMLElement>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
-    if (await actions.save(name)) onSaved()
+    if (await actions.save(name, look)) onSaved()
   }
+
+  const pickFor = (id: string) => (e: MouseEvent<HTMLElement>) => {
+    pickButton.current = e.currentTarget
+    setPicking(picking === id ? null : id)
+  }
+  const picked = picking === 'new' ? { name: name.trim(), ...look } : pairs.find((p) => p.id === picking)
 
   return (
     <div className="stack">
       <h2>{t.savedPairs}</h2>
       <form className="stack small" onSubmit={save}>
         <div className="line">
+          <button
+            type="button"
+            className="mark-button"
+            aria-label={t.lookOfNew}
+            title={t.lookOfNew}
+            aria-expanded={picking === 'new'}
+            onClick={pickFor('new')}
+          >
+            <PairMark name={name} look={look} />
+          </button>
           <input
             type="text"
             value={name}
@@ -49,6 +73,16 @@ export function PairsPanel({ pairs, places, actions, onSaved }: PanelProps) {
       </form>
       {pairs.map((pair, i) => (
         <div key={pair.id} className="line">
+          <button
+            type="button"
+            className="mark-button"
+            aria-label={t.lookOf(pair.name)}
+            title={t.lookOf(pair.name)}
+            aria-expanded={picking === pair.id}
+            onClick={pickFor(pair.id)}
+          >
+            <PairMark name={pair.name} look={pair} />
+          </button>
           <input
             type="text"
             // Show the saved name after a rename. If it fails, onBlur puts the old name back.
@@ -95,6 +129,16 @@ export function PairsPanel({ pairs, places, actions, onSaved }: PanelProps) {
         </div>
       ))}
       {pairs.length > 0 && <p className="note">{t.deleteNote}</p>}
+      {picking && picked && (
+        <PairPicker
+          key={picking}
+          name={picked.name}
+          look={picked}
+          anchor={pickButton}
+          onPick={(next) => (picking === 'new' ? setLook(next) : actions.style(picking, next))}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </div>
   )
 }

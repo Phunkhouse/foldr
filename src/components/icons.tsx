@@ -1,7 +1,7 @@
 import type { Entry } from '../api'
 import { type FileType, fileType } from '../fileType'
 
-const PATHS = {
+export const PATHS = {
   back: 'M10 3 5 8l5 5',
   forward: 'm6 3 5 5-5 5',
   up: 'M8 13V3M4 7l4-4 4 4',
@@ -40,10 +40,12 @@ const PATHS = {
   settings: 'M2 5h6m4 0h2M2 11h2m4 0h6M10 3.500v3M6 9.500v3',
 } as const
 
-export function Icon({ name }: { name: keyof typeof PATHS }) {
+export const Icon = ({ name }: { name: keyof typeof PATHS }) => <Shape d={PATHS[name]} />
+
+export function Shape({ d }: { d: string }) {
   return (
     <svg className="icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d={PATHS[name]} />
+      <path d={d} />
     </svg>
   )
 }

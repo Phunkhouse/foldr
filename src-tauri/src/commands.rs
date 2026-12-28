@@ -5,7 +5,7 @@ use crate::{
     copying::{pasted_items, Answer, Copying, Event, Item, Leftover, Report},
     error::{explain, AppError, Result},
     file_ops,
-    library::{clean_split, Library, OpenTabs, Pair, Prefs, Sort, SortKey, WindowBox},
+    library::{clean_split, Library, Look, OpenTabs, Pair, Prefs, Sort, SortKey, WindowBox},
     path_text::{path_text, PathFormat},
     platform::{self, Chosen, MenuItem},
     registry::{Identity, Registry},
@@ -907,6 +907,7 @@ pub async fn save_pair(
     name: String,
     left: u64,
     right: u64,
+    look: Look,
     foldr: State<'_, Shared>,
 ) -> Result<Vec<Pair>> {
     let foldr = foldr.inner().clone();
@@ -916,7 +917,7 @@ pub async fn save_pair(
             foldr.registry.place_path(right)?,
         );
         let mut lib = foldr.library();
-        lib.add_pair(&name, &left, &right)?;
+        lib.add_pair(&name, &left, &right, look)?;
         Ok(lib.pairs().to_vec())
     })
     .await
@@ -944,6 +945,11 @@ pub async fn replace_pair(
 #[tauri::command]
 pub async fn rename_pair(id: String, name: String, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
     change_pairs(&foldr, move |lib| lib.rename_pair(&id, &name)).await
+}
+
+#[tauri::command]
+pub async fn style_pair(id: String, look: Look, foldr: State<'_, Shared>) -> Result<Vec<Pair>> {
+    change_pairs(&foldr, move |lib| lib.style_pair(&id, look)).await
 }
 
 #[tauri::command]
@@ -1489,6 +1495,7 @@ mod tests {
             "save_pair",
             "replace_pair",
             "rename_pair",
+            "style_pair",
             "delete_pair",
             "move_pair",
             "save_prefs",
@@ -1530,8 +1537,14 @@ mod tests {
             call(&main, "go_to_path", json!({ "text": text })).unwrap()["id"].clone()
         };
         let (left, right) = (go("Left"), go("Right"));
-        let args = json!({ "name": "Work", "left": left, "right": right });
-        let pairs = call(&main, "save_pair", args).unwrap();
+        let args =
+            json!({ "name": "Work", "left": left, "right": right, "look": { "icon": "work" } });
+        let saved = call(&main, "save_pair", args).unwrap();
+        assert_eq!(saved[0]["icon"], "work");
+        let look = json!({ "icon": "camera", "color": "teal" });
+        let style = json!({ "id": saved[0]["id"], "look": look });
+        let pairs = call(&main, "style_pair", style).unwrap();
+        assert_eq!(pairs[0]["color"], "teal");
         let prefs =
             json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true });
         call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
@@ -1571,7 +1584,7 @@ mod tests {
         let swapped = call(&main, "open_pair", json!({ "id": id })).unwrap();
         assert_eq!((&swapped[0], &swapped[1]), (&opened[1], &opened[0]));
         // The UI can't save a folder it doesn't have an ID for.
-        let bad = json!({ "name": "x", "left": 999_999, "right": 999_999 });
+        let bad = json!({ "name": "x", "left": 999_999, "right": 999_999, "look": {} });
         assert_eq!(
             call(&main, "save_pair", bad).unwrap_err()["code"],
             "changed"

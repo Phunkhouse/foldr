@@ -217,7 +217,7 @@ Every favorite can be removed, also the standard ones, and added again. This cho
 - Items: open, open with another app (one file), get info (one item), share, open in a new tab (folders), add to or remove from Favorites (folders), copy or move to the other pane, Trash, rename (one item), copy, paste (into the folder, for a folder) and show in Finder.
 - Empty space: new folder, paste, add the open folder to Favorites or remove it, get info about it, and show it in Finder.
 - Favorites and disks: open, open in the other pane or a new tab, show in Finder, and remove or eject.
-- Pairs: open, rename, replace with the open folders, and remove.
+- Pairs: open, rename, change the icon and color, replace with the open folders, and remove.
 - Actions that can't be used now are dimmed. Menus use the same validated commands as shortcuts and dragging.
 - Get info shows the kind, size, location and modified date. A folder shows how many items it has instead of a size. ⌘I does the same for the selected item, or the open folder.
 - Open with lists the apps macOS suggests, with the default one first, and can open any other app.
