@@ -22,7 +22,10 @@ use std::{
     sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock},
     time::Duration,
 };
-use tauri::{ipc::Channel, AppHandle, Manager, Runtime, State, WebviewWindow};
+use tauri::{
+    ipc::{Channel, Response},
+    AppHandle, Manager, Runtime, State, WebviewWindow,
+};
 
 /// Large folders are sent to the UI in parts of this size.
 const BATCH: usize = 1000;
@@ -349,13 +352,28 @@ pub async fn open_entry<R: Runtime>(
     background(move || {
         let path = foldr.registry.entry_path(entry)?;
         let meta = std::fs::metadata(&path).map_err(|e| explain(&path, e.into()))?;
-        if meta.is_dir() && !platform::is_package(&path) {
+        if meta.is_dir() && browse::find(&path)?.kind != Kind::Package {
             let real = browse::existing_folder(&path)?;
             return Ok(Opened::Folder {
                 place: foldr.describe(&real),
             });
         }
         on_main(&app, move || platform::open_file(&path)).map(|()| Opened::File)
+    })
+    .await
+}
+
+/// The icon of an app in a list, as pixels.
+#[tauri::command]
+pub async fn app_icon(entry: u64, foldr: State<'_, Shared>) -> Result<Response> {
+    let foldr = foldr.inner().clone();
+    background(move || {
+        let found = browse::find(&foldr.registry.entry_path(entry)?)?;
+        let icon = found
+            .icon
+            .as_ref()
+            .and_then(|_| platform::app_icon(found.real()));
+        icon.map(Response::new).ok_or(AppError::NotFound)
     })
     .await
 }
@@ -673,7 +691,7 @@ impl Foldr {
         };
         Ok(Info {
             kind: found.kind,
-            type_name: platform::type_name(path),
+            type_name: platform::type_name(found.real()),
             size: found.size,
             modified: found.modified,
             items,
@@ -1181,7 +1199,7 @@ mod tests {
     use serde_json::{json, Value};
     use std::{collections::HashMap, fs, os::unix::fs::PermissionsExt};
     use tauri::{
-        ipc::{CallbackFn, InvokeBody},
+        ipc::{CallbackFn, InvokeBody, InvokeResponseBody},
         test::{get_ipc_response, mock_builder, MockRuntime, INVOKE_KEY},
         webview::InvokeRequest,
         App, WebviewWindowBuilder,
@@ -1568,6 +1586,40 @@ mod tests {
     }
 
     #[test]
+    fn only_listed_apps_have_an_icon() {
+        let home = tempfile::tempdir().unwrap();
+        fs::create_dir(home.path().join("Tool.app")).unwrap();
+        fs::write(home.path().join("a.txt"), "").unwrap();
+        let app = app(home.path());
+        let main = window(&app, "main");
+        let foldr = app.state::<Shared>();
+        let found = browse::read_folder(home.path(), SortKey::Name, None).unwrap();
+        let entries = browse::register(&foldr.registry, 0, 1, found);
+        let icon = |id: u64| {
+            let request = InvokeRequest {
+                cmd: "app_icon".into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body: InvokeBody::Json(json!({ "entry": id })),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.into(),
+            };
+            get_ipc_response(&main, request)
+        };
+        let id = |name: &str| entries.iter().find(|e| e.name == name).unwrap().id;
+        let Ok(InvokeResponseBody::Raw(pixels)) = icon(id("Tool.app")) else {
+            panic!("the icon must arrive as bytes");
+        };
+        assert_eq!(pixels.len(), 44 * 44 * 4);
+        assert_eq!(icon(id("a.txt")).unwrap_err()["code"], "notFound");
+        let place = foldr.registry.place(home.path());
+        assert_eq!(icon(place).unwrap_err()["code"], "changed");
+        fs::remove_dir(home.path().join("Tool.app")).unwrap();
+        assert_eq!(icon(id("Tool.app")).unwrap_err()["code"], "changed");
+    }
+
+    #[test]
     fn other_windows_cannot_use_any_command() {
         let home = tempfile::tempdir().unwrap();
         let app = app(home.path());
@@ -1576,6 +1628,7 @@ mod tests {
         for cmd in [
             "list_folder",
             "open_entry",
+            "app_icon",
             "go_to_path",
             "list_volumes",
             "list_places",
@@ -1851,6 +1904,7 @@ mod tests {
                 modified: None,
                 detail: None,
                 group: None,
+                icon: None,
             };
             let (mut sizes, mut ids) = (Vec::new(), Vec::new());
             send_batches((0..count).map(entry).collect(), |b| {

@@ -13,6 +13,8 @@ export type Entry = {
   detail: number | string | Tag[] | null
   /** The same for grouping, but the kind is a general one. */
   group: number | string | Tag[] | null
+  /** Only for apps. It changes when the app does, so its icon must be loaded again. */
+  icon: string | null
 }
 export type Crumb = { id: number; name: string }
 /** The path is only for display. Use the ID in commands. */
@@ -142,6 +144,9 @@ export async function listFolder(slot: number, place: number, { key, group }: So
   return entries
 }
 
+/** The pixels of a listed app's icon: 44 × 44, with red, green, blue and alpha for each one. */
+export const appIcon = async (entry: number) =>
+  new Uint8ClampedArray(await invoke<ArrayBuffer>('app_icon', { entry }))
 export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')

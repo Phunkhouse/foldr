@@ -10,6 +10,7 @@ export const entry = (id: number, name: string, more: Partial<Entry> = {}): Entr
   modified: 1_700_000_000_000,
   detail: null,
   group: null,
+  icon: null,
   ...more,
 })
 

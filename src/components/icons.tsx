@@ -1,5 +1,6 @@
 import type { Entry } from '../api'
 import { type FileType, fileType } from '../fileType'
+import { AppIcon } from './AppIcon'
 
 export const PATHS = {
   back: 'M10 3 5 8l5 5',
@@ -114,14 +115,7 @@ export function FileIcon({ entry }: { entry: Entry }) {
       </svg>
     )
   }
-  if (type === 'app') {
-    return (
-      <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
-        <rect className="app-tile" x="3" y="2" width="14" height="14" rx="3.6" />
-        <path className="app-letter" d="M7 12.300 10 5.800l3 6.500M8.100 10.300h3.800" />
-      </svg>
-    )
-  }
+  if (type === 'app') return <AppIcon entry={entry} />
   const picture = PICTURES[type]
   return (
     <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">

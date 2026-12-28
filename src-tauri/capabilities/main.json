@@ -7,6 +7,7 @@
     "core:window:allow-internal-toggle-maximize",
     "allow-list-folder",
     "allow-open-entry",
+    "allow-app-icon",
     "allow-go-to-path",
     "allow-list-volumes",
     "allow-list-places",

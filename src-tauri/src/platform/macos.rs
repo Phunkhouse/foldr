@@ -22,10 +22,17 @@ use std::{
 /// A slow disk may still have a lot to write.
 const EJECT_WAIT: Duration = Duration::from_secs(60);
 const UF_HIDDEN: u32 = 0x8000;
+/// Only macOS itself can set this.
+const SF_RESTRICTED: u32 = 0x80000;
 
 /// Hidden by a leading dot or by the macOS hidden flag.
 pub fn is_hidden(name: &OsStr, m: &Metadata) -> bool {
     name.as_bytes().starts_with(b".") || m.st_flags() & UF_HIDDEN != 0
+}
+
+/// Whether this is a part of macOS that nobody else can change, such as its link to Safari.
+pub fn is_protected(m: &Metadata) -> bool {
+    m.st_flags() & SF_RESTRICTED != 0
 }
 
 /// Finder shows some folders, such as apps, as single files.

@@ -10,7 +10,7 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -45,6 +45,17 @@ pub struct Found {
     pub modified: Option<i64>,
     pub detail: Option<Detail>,
     pub group: Option<Detail>,
+    /// Only for apps. It changes when the app does, so the UI knows when to load the icon again.
+    pub icon: Option<String>,
+    /// Where a link to a package leads.
+    pub target: Option<PathBuf>,
+}
+
+impl Found {
+    /// What macOS should be asked about. For a link to an app, that's the app.
+    pub fn real(&self) -> &Path {
+        self.target.as_deref().unwrap_or(&self.path)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,6 +70,7 @@ pub struct Entry {
     pub modified: Option<i64>,
     pub detail: Option<Detail>,
     pub group: Option<Detail>,
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -197,14 +209,18 @@ fn detail(
         SortKey::Kind => {
             // Without an extension, a file that can run is a different type.
             let runs = item.kind == Kind::File && meta.permissions().mode() & 0o111 != 0;
-            let extension = path.extension().map(|e| e.to_ascii_lowercase());
+            let extension = item.real().extension().map(|e| e.to_ascii_lowercase());
             types
                 .entry((extension, item.kind, item.link, runs))
-                .or_insert_with(|| type_of(path))
+                .or_insert_with(|| type_of(item.real()))
                 .clone()
                 .map(Detail::Text)
         }
-        SortKey::Opened => platform::last_opened(path, meta).map(Detail::Date),
+        SortKey::Opened => match &item.target {
+            Some(app) => platform::last_opened(app, &fs::metadata(app).ok()?),
+            None => platform::last_opened(path, meta),
+        }
+        .map(Detail::Date),
         SortKey::Created => millis(meta.created()).map(Detail::Date),
         SortKey::Added => platform::added(path).map(Detail::Date),
         SortKey::Tags => Some(platform::tags(path))
@@ -235,23 +251,48 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     } else {
         meta.is_dir()
     };
+    let target = (link && folder)
+        .then(|| fs::canonicalize(&path).ok())
+        .flatten()
+        .filter(|real| platform::is_package(real));
     let kind = match folder {
-        true if platform::is_package(&path) => Kind::Package,
+        true if target.is_some() || platform::is_package(&path) => Kind::Package,
         true => Kind::Folder,
         false => Kind::File,
     };
+    // macOS keeps Safari elsewhere, with a hidden link among the other apps. Finder shows it as an app.
+    let system_app = target.is_some() && platform::is_protected(meta);
+    let icon = match &target {
+        _ if kind != Kind::Package => None,
+        Some(app) => fs::metadata(app).ok().and_then(|m| icon_mark(app, &m)),
+        None => icon_mark(&path, meta),
+    };
     Found {
-        hidden: platform::is_hidden(&name, meta),
+        hidden: !system_app && platform::is_hidden(&name, meta),
         identity: Identity::of(meta),
         size: (kind == Kind::File).then_some(meta.len()),
         name,
         path,
         kind,
-        link,
+        link: link && !system_app,
         modified: millis(meta.modified()),
         detail: None,
         group: None,
+        icon,
+        target,
     }
+}
+
+fn icon_mark(package: &Path, meta: &fs::Metadata) -> Option<String> {
+    if !package.extension()?.eq_ignore_ascii_case("app") {
+        return None;
+    }
+    let Identity { dev, ino } = Identity::of(meta);
+    let changed = |m: &fs::Metadata| format!("{}-{}", m.mtime(), m.mtime_nsec());
+    // Some updates replace only files inside the app. A new version always changes this one.
+    let inside = fs::metadata(package.join("Contents/Info.plist"));
+    let inside = inside.map(|m| changed(&m)).unwrap_or_default();
+    Some(format!("{dev}-{ino}-{}-{inside}", changed(meta)))
 }
 
 /// Give listed items temporary IDs for one pane. Later requests have higher numbers.
@@ -274,6 +315,7 @@ pub fn register(registry: &Registry, slot: u8, request: u64, found: Vec<Found>) 
             modified: f.modified,
             detail: f.detail,
             group: f.group,
+            icon: f.icon,
         })
         .collect()
 }
@@ -436,6 +478,71 @@ mod tests {
             (find(&found, "broken").kind, find(&found, "broken").link),
             (Kind::File, true)
         );
+    }
+
+    #[test]
+    fn a_link_to_an_app_is_an_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        fs::create_dir(p.join("Tool.app")).unwrap();
+        fs::create_dir(p.join("plain")).unwrap();
+        symlink("Tool.app", p.join("My tool")).unwrap();
+        symlink("plain", p.join("Fake.app")).unwrap();
+
+        let found = read_folder(p, SortKey::Kind, None).unwrap();
+        let (tool, link) = (find(&found, "Tool.app"), find(&found, "My tool"));
+        assert_eq!(
+            (link.kind, link.link, link.hidden),
+            (Kind::Package, true, false)
+        );
+        assert!(tool.icon.is_some() && tool.detail.is_some());
+        assert_eq!((&link.icon, &link.detail), (&tool.icon, &tool.detail));
+        // Everything that changes files uses these, so they must belong to the link.
+        assert_eq!(link.path, p.join("My tool"));
+        assert_ne!(link.identity, tool.identity);
+        let fake = find(&found, "Fake.app");
+        assert_eq!((fake.kind, &fake.icon), (Kind::Folder, &None));
+    }
+
+    #[test]
+    fn an_update_inside_an_app_changes_its_icon_mark() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Tool.app");
+        let info = app.join("Contents/Info.plist");
+        fs::create_dir_all(info.parent().unwrap()).unwrap();
+        fs::write(&info, "1").unwrap();
+        symlink("Tool.app", dir.path().join("My tool")).unwrap();
+        let icons = || {
+            let found = read_folder(dir.path(), SortKey::Name, None).unwrap();
+            ["Tool.app", "My tool"].map(|name| find(&found, name).icon.clone().unwrap())
+        };
+        let before = icons();
+        assert_eq!(before, icons());
+
+        let folder_changed = fs::metadata(&app).unwrap().modified().unwrap();
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        let file = fs::File::options().write(true).open(&info).unwrap();
+        file.set_modified(later).unwrap();
+        assert_eq!(
+            fs::metadata(&app).unwrap().modified().unwrap(),
+            folder_changed
+        );
+        let after = icons();
+        assert_ne!(before[0], after[0]);
+        assert_eq!(after[0], after[1]);
+    }
+
+    #[test]
+    fn safari_is_listed_as_an_ordinary_app() {
+        let path = Path::new("/Applications/Safari.app");
+        let safari = super::find(path).unwrap();
+        assert_eq!(
+            (safari.kind, safari.link, safari.hidden),
+            (Kind::Package, false, false)
+        );
+        assert!(safari.icon.is_some());
+        assert_eq!(safari.path, path);
+        assert!(safari.identity.check(path).is_ok());
     }
 
     #[test]

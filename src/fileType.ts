@@ -37,11 +37,12 @@ const TYPES = new Map(
  * The name is enough for an icon. Asking macOS for the type, as grouping by kind does,
  * would slow down every list.
  */
-export function fileType({ name, kind }: Pick<Entry, 'name' | 'kind'>): FileType {
+export function fileType({ name, kind, icon }: Pick<Entry, 'name' | 'kind' | 'icon'>): FileType {
   if (kind === 'folder') return 'folder'
+  // A link to an app can have any name.
+  if (icon) return 'app'
   const dot = name.lastIndexOf('.')
   // A name like ".zip" is a hidden file without an extension.
   const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
-  if (kind === 'package' && extension === 'app') return 'app'
   return TYPES.get(extension) ?? 'unknown'
 }

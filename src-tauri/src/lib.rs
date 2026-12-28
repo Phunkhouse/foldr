@@ -141,6 +141,7 @@ fn with_commands<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
         commands::list_folder,
         commands::open_entry,
+        commands::app_icon,
         commands::go_to_path,
         commands::list_volumes,
         commands::list_places,
