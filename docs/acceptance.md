@@ -49,7 +49,7 @@ From 2026-12-28 to 2027-01-03. The owner uses Foldr for everyday file work, with
 
 - **Critical blocker:** an essential task needs the other file manager.
 - **File safety incident:** a file is lost, damaged, replaced without asking or put in the wrong place, or Foldr says something succeeded when it didn't. Stop using Foldr and leave the files as they are until the cause is known.
-- **Proposal:** after a file safety incident, the seven days start again once the fix is installed. Other fixes don't restart them.
+- **Restart (owner, 2026-12-28):** after a file safety incident, the seven days start again once the fix is installed. Other fixes don't restart them.
 
 ### To check once
 

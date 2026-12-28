@@ -27,8 +27,6 @@ The owner uses Foldr daily and goes through the list in [acceptance.md](acceptan
 
 ## Blockers and open questions
 
-- **Trial (owner):** agree when the seven days start again, which is a proposal in [acceptance.md](acceptance.md#seven-day-trial).
-- **SPEC (owner):** it lists archive management as outside the MVP and leaves R19 out of the MVP list, but the owner approved compress and extract in R19 and they are built. Decide whether to correct those two lines.
 - **Vikunja (owner):** decide whether to use email reminders, and test a reminder on a task the agent created.
 - **Clipboard:** whether macOS ever asks for permission (O-09). The owner hasn't mentioned a question.
 - **CI:** not known whether GitHub allows several automatic retries of the Mac job in a row. The button works.
