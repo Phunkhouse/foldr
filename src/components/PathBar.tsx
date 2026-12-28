@@ -20,7 +20,7 @@ type Props = {
   onCreated: (place: number, name: string) => void
   onCrumb: (id: number) => void
   onDone: () => void
-  /** Says how the list is sorted now. */
+  /** Says how the list is sorted and grouped now. */
   sortTitle: string
   /** Opens the sort menu at this point. */
   onSort: (e: MouseEvent, at: api.Point) => void
@@ -174,8 +174,8 @@ export function PathBar({
       </button>
       <button
         type="button"
-        className="tool sort"
-        aria-label={t.sort}
+        className={pane.sort.group ? 'tool sort on' : 'tool sort'}
+        aria-label={t.sortAndGroup}
         title={sortTitle}
         aria-haspopup="menu"
         onClick={(e) => {

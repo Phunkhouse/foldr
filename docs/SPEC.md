@@ -74,6 +74,7 @@ The MVP covers R3–R13 and R17–R19 on macOS. Windows-specific criteria apply 
 - Access available local volumes.
 - Toggle hidden files.
 - Sort by name, size, kind, modified, last opened, created and added date, and tags, from the column headers or a menu (D-09, D-14). Folders come first, and items without a value last. When a field has no column of its own, the last column shows it.
+- Group by the same fields except name, from the menu (D-14). Each group has a heading with a count. Sorting applies inside the groups, and sorting by the same field also orders the groups. Folders have their own first group by size and kind. Items without a value are in the last group. An item with several tags is only under its first one. Each tab keeps its own sorting and grouping.
 - Display understandable errors when a directory is unavailable or inaccessible.
 - Refresh directory contents after relevant filesystem changes.
 

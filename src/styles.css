@@ -163,6 +163,11 @@ svg {
   color: var(--ink);
 }
 
+.tool.on,
+.tool.on:hover:not(:disabled) {
+  color: var(--accent);
+}
+
 .tool:active:not(:disabled),
 .button:active:not(:disabled) {
   scale: 0.96;
@@ -737,6 +742,43 @@ svg {
   height: 30px;
   padding: 0 10px;
   border-radius: 7px;
+}
+
+/* As tall as a row. Clicking it is the same as clicking empty space. */
+.group-heading {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  height: 30px;
+  padding: 4px 10px 0;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.group-heading span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-heading small {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.group-heading::after {
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  margin-left: 3px;
+  background: var(--line);
+  content: "";
 }
 
 .row:hover {

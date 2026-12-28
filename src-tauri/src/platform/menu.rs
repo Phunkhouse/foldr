@@ -51,15 +51,26 @@ pub struct MenuItem {
     /// It works only with files on the clipboard, such as Paste.
     pub needs_files: bool,
     pub open_with: Option<OpenWith>,
-    /// Texts of a plain submenu. Each one is numbered like an item right after this one.
+    /// A plain submenu. Each one is numbered like an item right after this one.
     #[serde(default)]
-    pub submenu: Vec<String>,
+    pub submenu: Vec<SubmenuItem>,
     /// Shows a check mark.
     #[serde(default)]
     pub checked: bool,
     /// A title above the items after it. It can't be chosen.
     #[serde(default)]
     pub heading: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SubmenuItem {
+    pub text: String,
+    /// Shows a check mark.
+    #[serde(default)]
+    pub checked: bool,
+    /// Shows a line above it.
+    #[serde(default)]
+    pub line: bool,
 }
 
 /// The number of the chosen item, counted across all groups. For an app in the submenu, it's the number
@@ -213,10 +224,17 @@ impl Builder<'_> {
         row
     }
 
-    fn submenu(&mut self, texts: &[String], first: usize) -> Retained<NSMenu> {
+    fn submenu(&mut self, items: &[SubmenuItem], first: usize) -> Retained<NSMenu> {
         let menu = self.menu();
-        for (i, text) in texts.iter().enumerate() {
-            menu.addItem(&self.row(text, None, Chosen::Item(first + i)));
+        for (i, item) in items.iter().enumerate() {
+            if item.line {
+                menu.addItem(&NSMenuItem::separatorItem(self.main));
+            }
+            let row = self.row(&item.text, None, Chosen::Item(first + i));
+            if item.checked {
+                row.setState(NSControlStateValueOn);
+            }
+            menu.addItem(&row);
         }
         menu
     }

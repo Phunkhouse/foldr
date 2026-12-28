@@ -197,7 +197,7 @@ describe('browsing', () => {
       await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
       return mock.showMenu.mock.lastCall?.[0] ?? []
     }
-    const button = () => right().getByRole('button', { name: 'Sort' })
+    const button = () => right().getByRole('button', { name: 'Sort and group' })
     const work = { name: 'Work', color: 4 }
     mock.listFolder.mockResolvedValueOnce([
       entry(70, 'plain.txt'),
@@ -221,23 +221,98 @@ describe('browsing', () => {
       'A to Z',
     ])
     await row(right(), /^plan\.txt, file, 100 B, Work, Home$/)
-    expect(mock.listFolder.mock.lastCall).toEqual([1, 4, 'tags'])
+    expect(mock.listFolder.mock.lastCall).toEqual([1, 4, { key: 'tags', descending: false }])
     const names = () =>
       right()
         .getAllByRole('option')
         .map((o) => o.getAttribute('aria-label')?.split(',')[0])
     expect(names()).toEqual(['plan.txt', 'plain.txt'])
     expect(right().queryByRole('button', { name: /^Sort by Modified/ })).toBeNull()
-    expect(button().title).toBe('Sort: Tags, A to Z')
+    expect(button().title).toBe('Sort and group: Tags, A to Z')
 
     // The column headers open the same menu.
     const header = right().getByRole('button', { name: 'Sort by Tags, ascending' })
     const again = await choose('Size', () => fireEvent.contextMenu(header))
     expect(again[1]?.map((i) => i.text)).toEqual(['A to Z', 'Z to A'])
-    await waitFor(() => expect(button().title).toBe('Sort: Size, Largest first'))
+    await waitFor(() => expect(button().title).toBe('Sort and group: Size, Largest first'))
     expect(right().getByRole('button', { name: 'Sort by Modified' })).toBeTruthy()
     await choose('Smallest first', () => fireEvent.click(button()))
     await waitFor(() => expect(right().getByRole('button', { name: 'Sort by Size, ascending' })).toBeTruthy())
+  })
+
+  it('groups from the menu and moves over the headings', async () => {
+    await open()
+    const choose = async (text: string) => {
+      mock.showMenu.mockImplementationOnce(async (groups) =>
+        groups
+          .flat()
+          .flatMap((i) => [i.text, ...i.submenu.map((s) => s.text)])
+          .lastIndexOf(text),
+      )
+      const before = mock.showMenu.mock.calls.length
+      fireEvent.click(right().getByRole('button', { name: 'Sort and group' }))
+      await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
+      return mock.showMenu.mock.lastCall?.[0].at(-1)?.[0]
+    }
+    mock.listFolder.mockResolvedValue([
+      entry(70, 'a.zip', { group: 'archive' }),
+      entry(71, 'b.jpg', { group: 'image' }),
+      entry(72, 'c.jpg', { group: 'image' }),
+      entry(73, 'd'),
+      folder(74, 'e'),
+    ])
+    const item = await choose('Kind')
+    expect(item?.text).toBe('Group by')
+    expect(item?.submenu.map((s) => s.text)).toEqual([
+      'None',
+      'Size',
+      'Kind',
+      'Modified',
+      'Last opened',
+      'Created',
+      'Added',
+      'Tags',
+    ])
+    expect(item?.submenu.filter((s) => s.checked).map((s) => s.text)).toEqual(['None'])
+    await right().findByRole('group', { name: 'Images, 2 items' })
+    expect(mock.listFolder.mock.lastCall).toEqual([1, 4, { key: 'name', descending: false, group: 'kind' }])
+    const groups = () =>
+      within(list(right()))
+        .getAllByRole('group')
+        .map((g) => g.getAttribute('aria-label'))
+    expect(groups()).toEqual(['Folders, 1 item', 'Archives, 1 item', 'Images, 2 items', 'Other, 1 item'])
+    const button = right().getByRole('button', { name: 'Sort and group' })
+    expect(button.title).toBe('Sort and group: Name, A to Z, grouped by kind')
+    expect(button.className).toContain('on')
+
+    // Headings take a line each, but the arrow keys skip them.
+    const option = (name: string) => right().getByRole('option', { name: new RegExp(`^${name}`) })
+    expect(['e', 'a.zip', 'b.jpg', 'c.jpg', 'd,'].map((name) => option(name).style.top)).toEqual([
+      '30px',
+      '90px',
+      '150px',
+      '180px',
+      '240px',
+    ])
+    fireEvent.click(option('e'))
+    for (const name of ['a.zip', 'b.jpg', 'c.jpg']) {
+      fireEvent.keyDown(list(right()), { key: 'ArrowDown' })
+      expect(option(name).getAttribute('aria-selected')).toBe('true')
+    }
+    fireEvent.click(option('a.zip'))
+    fireEvent.click(option('c.jpg'), { shiftKey: true })
+    expect(right().getAllByRole('option', { selected: true })).toHaveLength(3)
+
+    // Sorting by a column keeps the groups.
+    fireEvent.click(right().getByRole('button', { name: /^Sort by Name/ }))
+    expect(
+      right()
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')?.split(',')[0]),
+    ).toEqual(['e', 'a.zip', 'c.jpg', 'b.jpg', 'd'])
+    expect((await choose('None'))?.text).toBe('Group by: Kind')
+    await waitFor(() => expect(within(list(right())).queryAllByRole('group')).toHaveLength(0))
+    expect(option('d,').style.top).toBe('30px')
   })
 
   it('explains a disconnected disk and can try again', async () => {
@@ -716,7 +791,9 @@ describe('copying', () => {
       try {
         await end()
         expect(selected(right())).toEqual(['lake.jpg'])
-        const texts = mock.showMenu.mock.lastCall?.[0].flat().flatMap((i) => [i.text, ...i.submenu])
+        const texts = mock.showMenu.mock.lastCall?.[0]
+          .flat()
+          .flatMap((i) => [i.text, ...i.submenu.map((s) => s.text)])
         await act(async () => close(texts?.indexOf('Move to Trash') ?? null))
         expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([51])
       } finally {
@@ -1231,8 +1308,8 @@ describe('tabs', () => {
     expect([tabs(left()), opened(left())]).toEqual([['me', 'Work'], 'Work'])
     // Only the open tabs are read.
     expect(mock.listFolder.mock.calls).toEqual([
-      [0, work.id, 'name'],
-      [1, photos.id, 'name'],
+      [0, work.id, sort],
+      [1, photos.id, sort],
     ])
     fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
     await row(left(), /hill\.jpg/)
@@ -1589,7 +1666,7 @@ describe('right-click menus', () => {
   const choose = async (on: Element, text?: string) => {
     const before = mock.showMenu.mock.calls.length
     mock.showMenu.mockImplementationOnce(async (groups) => {
-      const texts = groups.flat().flatMap((i) => [i.text, ...i.submenu])
+      const texts = groups.flat().flatMap((i) => [i.text, ...i.submenu.map((s) => s.text)])
       const at = texts.indexOf(text ?? '')
       return at < 0 ? null : at
     })
@@ -1697,7 +1774,7 @@ describe('right-click menus', () => {
     expect(mock.copyPath).toHaveBeenLastCalledWith([21], home.id, 'terminal')
     expect(screen.getByRole('status').textContent).toContain('Copied to the clipboard.')
     const item = mock.showMenu.mock.lastCall?.[0].flat().find((i) => i.text === 'Copy path')
-    expect(item?.submenu).toEqual(['For Terminal', 'Full path', 'URL', 'Name', 'Windows'])
+    expect(item?.submenu.map((s) => s.text)).toEqual(['For Terminal', 'Full path', 'URL', 'Name', 'Windows'])
     fireEvent.click(await row(right(), /hill/))
     fireEvent.click(await row(right(), /lake/), { metaKey: true })
     await choose(await row(right(), /hill/), 'Name')

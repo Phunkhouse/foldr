@@ -100,6 +100,16 @@ pub enum SortKey {
 pub struct Sort {
     pub key: SortKey,
     pub descending: bool,
+    /// Grouping by name isn't possible.
+    #[serde(deserialize_with = "group", skip_serializing_if = "Option::is_none")]
+    pub group: Option<SortKey>,
+}
+
+fn group<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> std::result::Result<Option<SortKey>, D::Error> {
+    let key = Option::<SortKey>::deserialize(from)?;
+    Ok(key.filter(|key| *key != SortKey::Name))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -656,6 +666,7 @@ mod tests {
         lib.save_window(window).unwrap();
         let mut left = open(1, &["/one", "/two", "/one"]);
         left.tabs[1].1 = Sort {
+            group: Some(SortKey::Tags),
             key: SortKey::Size,
             descending: true,
         };
@@ -691,5 +702,17 @@ mod tests {
         lib.save_prefs(prefs.clone()).unwrap();
         let (lib, _) = Library::load(dir.path());
         assert_eq!((lib.prefs(), names(&lib)), (&prefs, vec!["Work"]));
+    }
+
+    #[test]
+    fn sorting_saves_only_a_possible_grouping() {
+        let read = |text| serde_json::from_str::<Sort>(text).unwrap();
+        let plain = read(r#"{"key":"size","descending":true}"#);
+        assert_eq!((plain.key, plain.group), (SortKey::Size, None));
+        // An earlier version can still read a tab that isn't grouped.
+        assert!(!serde_json::to_string(&plain).unwrap().contains("group"));
+        assert_eq!(read(r#"{"group":"tags"}"#).group, Some(SortKey::Tags));
+        assert_eq!(read(r#"{"group":"name"}"#).group, None);
+        assert_eq!(read(r#"{"group":null}"#).group, None);
     }
 }

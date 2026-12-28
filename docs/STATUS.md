@@ -10,7 +10,8 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `feat/sort-menu` is waiting for the owner's review: the first half of FLD-29. It adds sorting by kind, last opened, created, added and tags, with a menu. Foldr reads such a detail only while a tab sorts by it (`Detail` in `browse.rs`, `platform/details.rs`). The list keeps its old order until the details are read (`shown` in `pane.ts`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight. The branch raises the version to 0.4.0, which isn't installed.
+- `feat/group-menu` is waiting for the owner's review: the second and last half of FLD-29. It adds grouping by every field except name to the sort menu. The groups are made in `src/sort.ts` (`groupEntries`), and Rust sends one more detail for each item when the grouping needs it (`group` in `browse.rs`). Kinds are put into general groups by their macOS type (`type_group` in `platform/apps.rs`).
+- The sort menu is merged (PR 44): kind, last opened, created, added and tags. The list keeps its old order until the details are read (`shown` in `pane.ts`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight. `main` has version 0.4.0, which isn't installed.
 - FLD-28 is finished (PRs 42 and 43): the folded sidebar opens over the panes on hover, keyboard focus or dragging items over it (`src/unfold.ts`). The owner confirmed it in the installed app.
 - The right-click menus are finished (FLD-22, PRs 29–32). Archives are made and extracted in `file_ops/archive.rs`, in the same hidden folder as copies. The `zip` package only reads and writes data, and Clippy rejects its own extract functions.
 - The sidebar is merged (FLD-20, PRs 26–28).
@@ -25,7 +26,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-Review and merge the sort menu, then build grouping, the second half of FLD-29. Install 0.4.0 when the owner says so. FLD-30 moves the pane buttons to the title bar and isn't started. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge grouping, then install 0.4.0 when the owner says so and check sorting and grouping in it. FLD-30 moves the pane buttons to the title bar and isn't started. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -35,7 +36,8 @@ Review and merge the sort menu, then build grouping, the second half of FLD-29. 
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 136 UI tests and 143 Rust tests. After they ran, only UI test expectations (then rerun) and documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 143 UI tests and 146 Rust tests. After the Rust checks ran, only UI test expectations and documents changed, and the web checks ran again after the tests changed.
+- Grouping, in a test copy with temporary files: every field except last opened and added, the submenu from the button and from the column headers, sorting inside groups, End, the rename field, turning grouping off, and saved grouping for each tab after a restart. Light in English at 1158 × 760, dark in Czech at 720 × 440. Not tested in the app: grouping by last opened and added, dragging in a grouped list, and VoiceOver.
 - Sort menu, in a test copy with temporary files: the menu from the button and from the column headers, sorting by size, kind, tags, last opened and added, tag colors, and saved sorting for each tab after a restart. Not tested in the app: created, and folders and apps with real Spotlight dates.
 - Reading a folder of 10,000 files took at most 0.1 s with any sorting. With 1,000 subfolders, last opened took 0.5 s (development build, internal disk).
 - FLD-28, in a test copy with temporary files at 720 × 440: opening and closing with the pointer, also past the window's left edge and when switching apps, opening a place, the pair menu, renaming, the pairs panel, arrow keys, and dropping a file on a place. Dark in English, light in Czech. Not tested in the app: Reduce Motion, and reaching the sidebar with Tab.
@@ -43,6 +45,6 @@ Review and merge the sort menu, then build grouping, the second half of FLD-29. 
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42 and 43, with every job. Not known yet for the sort menu.
+- Hosted CI: passed for PRs 42 and 43, with every job. PR 44 is merged, but the agent didn't check its CI. Not known yet for grouping.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.
