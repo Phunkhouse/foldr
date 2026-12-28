@@ -2,6 +2,7 @@
 const COMMANDS: &[&str] = &[
     "list_folder",
     "open_entry",
+    "app_icon",
     "go_to_path",
     "list_volumes",
     "list_places",

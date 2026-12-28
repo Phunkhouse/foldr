@@ -1075,6 +1075,14 @@ svg {
   stroke: var(--paper-line);
 }
 
+/* Wider than the other icons, but takes the same room, so names don't move. */
+.app-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0 -1px;
+}
+
 .app-tile {
   fill: #2f7de8;
 }

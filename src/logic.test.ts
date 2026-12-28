@@ -173,7 +173,7 @@ describe('grouping', () => {
 })
 
 describe('file types', () => {
-  const type = (name: string, kind: Entry['kind'] = 'file') => fileType({ name, kind })
+  const type = (name: string, kind: Entry['kind'] = 'file') => fileType({ name, kind, icon: null })
 
   it.each([
     ['Trip plan.pdf', 'pdf'],
@@ -192,7 +192,8 @@ describe('file types', () => {
   ])('%s is %s', (name, expected) => expect(type(name)).toBe(expected))
 
   it('knows apps and folders from their kind, not only the name', () => {
-    expect(type('Player.app', 'package')).toBe('app')
+    expect(fileType(entry(1, 'Player.app', { kind: 'package', icon: '1' }))).toBe('app')
+    expect(fileType(entry(1, 'My player', { kind: 'package', icon: '1' }))).toBe('app')
     expect(type('Player.app')).toBe('unknown')
     expect(type('Talk.key', 'package')).toBe('slides')
     expect(type('Photos.zip', 'folder')).toBe('folder')
