@@ -19,7 +19,7 @@ export function InfoPanel({ name, where, at, info, onClose }: Props) {
   ]
   return (
     <Popover label={t.infoAbout(name)} anchor={at} align="left" onClose={onClose}>
-      <div className="info">
+      <div className="info-panel">
         <h2>{name}</h2>
         <button type="button" className="tool" aria-label={t.closeInfo} title={t.closeInfo} onClick={onClose}>
           <Icon name="close" />

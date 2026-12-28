@@ -1032,41 +1032,41 @@ svg {
   padding: 14px;
 }
 
-.info {
+.info-panel {
   position: relative;
   width: 320px;
   padding: 8px;
 }
 
-.info h2 {
+.info-panel h2 {
   margin: 0 30px 10px 0;
   font-size: 14px;
   overflow-wrap: anywhere;
 }
 
-.info > button {
+.info-panel > button {
   position: absolute;
   top: 2px;
   right: 2px;
 }
 
-.info dl {
+.info-panel dl {
   margin: 0;
 }
 
-.info dl > div {
+.info-panel dl > div {
   display: flex;
   gap: 10px;
   padding: 3px 0;
 }
 
-.info dt {
+.info-panel dt {
   flex: none;
   width: 72px;
   color: var(--muted);
 }
 
-.info dd {
+.info-panel dd {
   margin: 0;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1335,7 +1335,10 @@ legend {
   left: 167px;
 }
 
-/* A heading is exactly as high as the line it replaces, so the icons stay where they are. */
+/*
+ * A heading is exactly as high as the line it replaces, so the icons stay where they are.
+ * The space below its text is the same as in the unfolded sidebar.
+ */
 .folded .sidebar-title {
   position: relative;
   flex-direction: row-reverse;
@@ -1348,23 +1351,23 @@ legend {
 
 .folded section + section .sidebar-title {
   align-items: flex-start;
-  height: 17px;
+  height: 28px;
   padding-left: 8px;
 }
 
 .folded section + section h2 {
-  line-height: 20px;
+  line-height: 30px;
 }
 
 .folded section + section .sidebar-title .tool {
   position: absolute;
-  top: -4px;
+  top: 3px;
   right: 4px;
 }
 
 .folded section + section .sidebar-title::before {
   position: absolute;
-  top: 8px;
+  top: 13px;
   left: 0;
   width: 31px;
   height: 1px;
