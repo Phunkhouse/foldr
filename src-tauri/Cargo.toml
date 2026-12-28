@@ -1,6 +1,6 @@
 [package]
 name = "foldr"
-version = "0.1.0"
+# The app's version is in package.json.
 edition = "2021"
 publish = false
 

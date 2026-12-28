@@ -20,10 +20,27 @@ Install only from an up-to-date `main`.
 
 1. Run `. "$HOME/.cargo/env"` if Cargo isn't on the command path, then run `pnpm verify`.
 2. Quit every copy of Foldr, then run `pnpm app:install`. It builds Foldr, signs it, installs it in Applications and keeps the earlier version in `.local/previous`. macOS asks to use the "Foldr Local Signing" key each time. Check that `codesign` is asking, then enter your Mac password and choose **Allow**, not Always Allow. If macOS asks when you aren't installing Foldr, choose **Deny**.
-3. Open Foldr from Applications. The first time, it offers to set up Full Disk Access: open System Settings, click **+** and choose Foldr from Applications. Then quit and reopen Foldr. This access includes data from Mail, Messages, Safari and Time Machine backups. It's optional.
-4. After an update, access should stay on because the certificate is the same. It did after the first update, on 2026-12-26 (C-13).
+3. The first install of a version adds a local Git tag, such as `v0.2.0`. Publish it with the command the installer shows.
+4. Open Foldr from Applications. The first time, it offers to set up Full Disk Access: open System Settings, click **+** and choose Foldr from Applications. Then quit and reopen Foldr. This access includes data from Mail, Messages, Safari and Time Machine backups. It's optional.
+5. After an update, access should stay on because the certificate is the same. It did after the first update, on 2026-12-26 (C-13).
 
-To test the installer without touching Applications, set `FOLDR_INSTALL_DIR` to a temporary folder. `FOLDR_SKIP_BUILD=1` uses the app that is already built. The certificate and access are explained in [decision 0004](decisions/0004-general-file-access-and-local-signing.md).
+To test the installer without touching Applications, set `FOLDR_INSTALL_DIR` to a temporary folder. There, `FOLDR_SKIP_BUILD=1` uses the app that is already built. The certificate and access are explained in [decision 0004](decisions/0004-general-file-access-and-local-signing.md).
+
+## Versions
+
+The version is only in `package.json`. It shows in **Foldr → About Foldr**, and a number always means the same app. The owner agreed to this on 2026-12-28, starting with 0.2.0. Every build before that says 0.1.0.
+
+- **Patch** (0.2.0 → 0.2.1): only fixes since the last installed version.
+- **Minor** (0.2.1 → 0.3.0): something new.
+- **1.0.0:** the trial has passed and the owner relies on Foldr every day.
+
+The first PR that changes the app after an install raises the version. Later PRs before the next install share it, unless a patch must become a minor. `pnpm app:version` checks this, and `pnpm app:install` stops if the app changed and the version didn't, or if there are uncommitted changes. Changes to documents, scripts and CI don't need a new version.
+
+Each installed app also records its exact commit:
+
+```bash
+/usr/libexec/PlistBuddy -c 'Print :FoldrCommit' /Applications/Foldr.app/Contents/Info.plist
+```
 
 ## Roll back
 

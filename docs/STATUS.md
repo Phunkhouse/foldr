@@ -14,15 +14,16 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - The sidebar is merged (FLD-20, PRs 26–28).
 - Stages 1–3 are merged (PRs 1–25), except the stage 1 checks the owner postponed to before the first release (FLD-19): Full Disk Access after another update, a real USB drive, Reduce Motion and VoiceOver.
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
-- FLD-27, the last task from the audit on 2026-12-27, is on `docs/limit-signing-key`. macOS now asks each time the signing key is used, and the runbook says to choose Allow.
-- `89b4023`, with everything up to PR 38, is installed in Applications. The owner hasn't confirmed it yet. It has the same signing identity. The earlier version is in `.local/previous`.
+- All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
+- App versions are on `feat/app-versions`, starting with 0.2.0. Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
+- `89b4023` is installed in Applications as 0.1.0. It has every app change up to PR 38. The owner hasn't confirmed it yet. It has the same signing identity. The earlier version is in `.local/previous`.
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-The owner reviews and merges the FLD-27 PR, and checks the installed version: pairs, tabs and Full Disk Access are still there, and `pnpm app` beside it says that Foldr is already open. FTP and SFTP come after the trial (FLD-21). When the owner starts the trial, claim FLD-15 and check the MVP requirements. Fix what the owner reports in small PRs.
+The owner reviews and merges the app versions PR, decides when to install 0.2.0, and checks the installed version: pairs, tabs and Full Disk Access are still there, and `pnpm app` beside it says that Foldr is already open. FTP and SFTP come after the trial (FLD-21). When the owner starts the trial, claim FLD-15 and check the MVP requirements. Fix what the owner reports in small PRs.
 
 ## Blockers and open questions
 
@@ -32,10 +33,11 @@ The owner reviews and merges the FLD-27 PR, and checks the installed version: pa
 
 ## Last verified
 
-- Revision: the commit that contains this file, which changes only documents since `89b4023`. `pnpm verify:web` and `pnpm verify:rust` passed: 126 UI tests and 140 Rust tests.
-- Signing key, 2026-12-28: no app is always allowed to use it. `codesign` waited for an answer before signing a throwaway file, and the list was still empty afterwards. `pnpm app:install` hasn't been run since this change.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 126 UI tests and 140 Rust tests.
+- Signing key, 2026-12-28: no app is always allowed to use it. `codesign` waited for an answer before signing.
+- App versions: the installer was run in a disposable copy with a temporary Applications folder. It installed 0.2.0 with the right commit, a valid signature and a tag. It refused uncommitted changes, and a changed app with the same version. The build was made separately. Not tested: a real install, and the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PR 38. For the FLD-27 PR, only `check` runs, because it changes only documents.
+- Hosted CI: passed for PR 39. It hasn't run yet for the app versions PR, which runs everything.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

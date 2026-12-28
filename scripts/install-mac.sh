@@ -21,7 +21,8 @@ fail() {
   echo "Not installed: $1" >&2
   exit 1
 }
-bundle_id() { /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null || true; }
+plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null || true; }
+bundle_id() { plist "$1" CFBundleIdentifier; }
 requirement() { codesign -d -r- "$1" 2>&1 | sed -n 's/^.*designated => //p'; }
 stop_if_open() {
   # Every copy uses the same settings, so an older copy could overwrite newer ones.
@@ -40,8 +41,22 @@ security find-identity -p codesigning | grep -qF "\"$IDENTITY\"" ||
 if [[ -e "$APP" && "$(bundle_id "$APP")" != "$BUNDLE_ID" ]]; then fail "$APP is a different app."; fi
 stop_if_open
 
+VERSION="$(node -p 'require("./package.json").version')"
+COMMIT="$(git rev-parse HEAD)"
+if [[ -z "${FOLDR_INSTALL_DIR:-}" ]]; then
+  # A version number and a commit must say exactly what is installed.
+  [[ -z "$(git status --porcelain)" ]] || fail "commit or remove your changes first."
+  [[ "${FOLDR_SKIP_BUILD:-}" != 1 ]] || fail "FOLDR_SKIP_BUILD only works with FOLDR_INSTALL_DIR."
+  bash scripts/check-version.sh || fail "the version must change first."
+else
+  COMMIT="$COMMIT-test"
+fi
+
 if [[ "${FOLDR_SKIP_BUILD:-}" != 1 ]]; then pnpm app:build; fi
 [[ "$(bundle_id "$BUILT")" == "$BUNDLE_ID" ]] || fail "the built app has the wrong ID."
+[[ "$(plist "$BUILT" CFBundleShortVersionString)" == "$VERSION" ]] || fail "the built app isn't version $VERSION."
+/usr/libexec/PlistBuddy -c 'Delete :FoldrCommit' "$BUILT/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :FoldrCommit string $COMMIT" "$BUILT/Contents/Info.plist"
 
 # The app has no separate code to sign. Don't contact Apple's timestamp server.
 codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$BUILT"
@@ -72,4 +87,11 @@ if [[ -e "$APP" ]]; then
 else
   mv "$NEW" "$APP"
 fi
-echo "Installed $APP"
+echo "Installed Foldr $VERSION ($COMMIT) in $APP"
+if [[ -z "${FOLDR_INSTALL_DIR:-}" ]] && ! git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+  if git tag "v$VERSION"; then
+    echo "Tagged v$VERSION. To publish the tag: git push origin v$VERSION"
+  else
+    echo "Foldr is installed, but the tag v$VERSION couldn't be added." >&2
+  fi
+fi

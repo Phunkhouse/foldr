@@ -35,6 +35,7 @@
 - `pnpm verify`: run every check without changing source files: Biome, TypeScript, the web build, UI tests, Rust formatting, Clippy and Rust tests. `pnpm verify:web` and `pnpm verify:rust` run each half. Rust needs `dist/`, so run `pnpm build` before `verify:rust` alone.
 - `pnpm format`: format the app code and apply safe lint fixes. Biome doesn't format the docs.
 - `pnpm app`: run Foldr for development. `pnpm app:build`: build `src-tauri/target/release/bundle/macos/Foldr.app`. `pnpm app:install`: build Foldr, sign it with the local certificate and install it in Applications. Only the owner decides when to install.
+- `pnpm app:version`: check whether the version must change. Run it before opening a PR that changes the app. If it asks for a new version, raise `version` in `package.json` in the same PR, as described in [the runbook](docs/runbook.md#versions).
 
 ## Changes
 
