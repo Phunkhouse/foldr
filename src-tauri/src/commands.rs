@@ -268,6 +268,7 @@ pub async fn list_folder(
     place: u64,
     request: u64,
     sort: SortKey,
+    group: Option<SortKey>,
     on_batch: Channel<Batch>,
     foldr: State<'_, Shared>,
 ) -> Result<()> {
@@ -275,7 +276,7 @@ pub async fn list_folder(
     let foldr = foldr.inner().clone();
     background(move || {
         let path = foldr.registry.place_path(place)?;
-        let found = browse::read_folder(&path, sort)?;
+        let found = browse::read_folder(&path, sort, group)?;
         let entries = browse::register(&foldr.registry, slot, request, found);
         send_batches(entries, |batch| {
             on_batch
@@ -495,7 +496,7 @@ pub async fn show_menu<R: Runtime>(
         let mut texts = apps
             .flat_map(|o| [&o.default_text, &o.other_text])
             .chain([&i.text])
-            .chain(&i.submenu);
+            .chain(i.submenu.iter().map(|s| &s.text));
         texts.all(|t| t.chars().count() <= MENU_TEXT)
     });
     let count: usize = items.map(|i| 1 + i.submenu.len()).sum();
@@ -621,7 +622,9 @@ impl Foldr {
         let hidden = self.library().prefs().show_hidden;
         let count = |all: Vec<Found>| all.iter().filter(|f| hidden || !f.hidden).count();
         let items = match found.kind {
-            Kind::Folder => browse::read_folder(path, SortKey::Name).ok().map(count),
+            Kind::Folder => browse::read_folder(path, SortKey::Name, None)
+                .ok()
+                .map(count),
             _ => None,
         };
         Ok(Info {
@@ -1108,7 +1111,7 @@ mod tests {
         assert_eq!(place["name"], "Work");
         let id = &place["id"];
         let list = |slot: u8, id: &Value| {
-            let args = json!({ "slot": slot, "place": id, "request": 1, "sort": "tags", "onBatch": "__CHANNEL__:7" });
+            let args = json!({ "slot": slot, "place": id, "request": 1, "sort": "tags", "group": "kind", "onBatch": "__CHANNEL__:7" });
             call(&main, "list_folder", args)
         };
         assert_eq!(list(0, id), Ok(Value::Null));
@@ -1132,7 +1135,8 @@ mod tests {
         // Items open by ID. This one is a folder, so no other app opens.
         let foldr = app.state::<Shared>();
         let found =
-            browse::read_folder(&fs::canonicalize(home.path()).unwrap(), SortKey::Name).unwrap();
+            browse::read_folder(&fs::canonicalize(home.path()).unwrap(), SortKey::Name, None)
+                .unwrap();
         let entry = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let opened = call(&main, "open_entry", json!({ "entry": entry })).unwrap();
         assert_eq!(
@@ -1164,7 +1168,7 @@ mod tests {
         assert_eq!(create(&json!(999), "x").unwrap_err()["code"], "changed");
 
         let foldr = app.state::<Shared>();
-        let found = browse::read_folder(&real, SortKey::Name).unwrap();
+        let found = browse::read_folder(&real, SortKey::Name, None).unwrap();
         let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let rename = |id: &Value, name: &str| {
             call(&main, "rename_entry", json!({ "entry": id, "name": name }))
@@ -1186,7 +1190,7 @@ mod tests {
         let app = app(&real);
         let main = window(&app, "main");
         let foldr = app.state::<Shared>();
-        let found = browse::read_folder(&real, SortKey::Name).unwrap();
+        let found = browse::read_folder(&real, SortKey::Name, None).unwrap();
         let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         fs::remove_file(real.join("a")).unwrap();
         assert_eq!(
@@ -1210,7 +1214,7 @@ mod tests {
         let foldr = app.state::<Shared>();
         // Every list gives new IDs.
         let ids = || {
-            let found = browse::read_folder(&real, SortKey::Name).unwrap();
+            let found = browse::read_folder(&real, SortKey::Name, None).unwrap();
             let listed = browse::register(&foldr.registry, 0, 1, found).into_iter();
             listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
         };
@@ -1269,7 +1273,7 @@ mod tests {
         let main = window(&app, "main");
         let to = call(&main, "go_to_path", json!({ "text": "~/to" })).unwrap()["id"].clone();
         let foldr = app.state::<Shared>();
-        let found = browse::read_folder(&real.join("from"), SortKey::Name).unwrap();
+        let found = browse::read_folder(&real.join("from"), SortKey::Name, None).unwrap();
         let id = browse::register(&foldr.registry, 0, 1, found).remove(0).id;
         let send = |id: u64, place: &Value, moving: bool| {
             let channel = "__CHANNEL__:9";
@@ -1297,7 +1301,7 @@ mod tests {
         }
         fs::write(real.join("from/c"), "c").unwrap();
         let ids = |slot, name: &str| {
-            let found = browse::read_folder(&real.join(name), SortKey::Name).unwrap();
+            let found = browse::read_folder(&real.join(name), SortKey::Name, None).unwrap();
             let listed = browse::register(&foldr.registry, slot, 1, found).into_iter();
             listed.map(|e| (e.name, e.id)).collect::<HashMap<_, _>>()
         };
@@ -1388,7 +1392,8 @@ mod tests {
         assert_eq!(error(json!([vec![item("x"); 51]])), "internal");
         for submenu in [vec!["x".repeat(401)], vec!["x".into(); 50]] {
             let mut parent = item("x");
-            parent["submenu"] = json!(submenu);
+            let rows = submenu.iter().map(|text: &String| json!({ "text": text }));
+            parent["submenu"] = rows.collect();
             assert_eq!(error(json!([[parent]])), "internal");
         }
         for (cmd, args) in [
@@ -1429,7 +1434,7 @@ mod tests {
             (&json!("folder"), &json!(1), &Value::Null)
         );
         let foldr = app.state::<Shared>();
-        let found = browse::read_folder(&real.join("Work"), SortKey::Name).unwrap();
+        let found = browse::read_folder(&real.join("Work"), SortKey::Name, None).unwrap();
         let listed = browse::register(&foldr.registry, 0, 1, found);
         let id = listed.iter().find(|e| e.name == "a.txt").unwrap().id;
         let file = info("entry_info", json!({ "entry": id }));
@@ -1530,7 +1535,7 @@ mod tests {
         let prefs =
             json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true });
         call(&main, "save_prefs", json!({ "prefs": prefs })).unwrap();
-        let size = json!({ "key": "opened", "descending": true });
+        let size = json!({ "key": "opened", "descending": true, "group": "kind" });
         let name = json!({ "key": "name", "descending": false });
         let view = json!({ "activePane": 1, "split": 40, "panes": [
             { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size }] },
@@ -1618,6 +1623,7 @@ mod tests {
                 size: None,
                 modified: None,
                 detail: None,
+                group: None,
             };
             let (mut sizes, mut ids) = (Vec::new(), Vec::new());
             send_batches((0..count).map(entry).collect(), |b| {

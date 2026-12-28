@@ -5,7 +5,7 @@ import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
 import { type OpenMenu, short } from '../menu'
 import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
-import { lastColumn, orderOf, SORT_KEYS, sortEntries, usualSort } from '../sort'
+import { GROUP_KEYS, groupEntries, lastColumn, orderOf, SORT_KEYS, sortEntries, usualSort } from '../sort'
 import { FileList } from './FileList'
 import { Icon } from './icons'
 import { PathBar } from './PathBar'
@@ -130,15 +130,14 @@ export function PaneView({
     if (document.activeElement === document.body) focusList(slot)
   }, [tab, slot])
   const { entries, error, sort, shown: listed, selected } = pane
-  const rows = useMemo(
-    () =>
-      sortEntries(
-        (entries ?? []).filter((e) => showHidden || !e.hidden),
-        listed,
-        t.locale,
-      ),
-    [entries, showHidden, listed, t.locale],
-  )
+  // After midnight, the groups must change together with the dates in the rows.
+  const today = new Date().toDateString()
+  const { rows, groups } = useMemo(() => {
+    const visible = (entries ?? []).filter((e) => showHidden || !e.hidden)
+    const sorted = sortEntries(visible, listed, t.locale)
+    const groups = groupEntries(sorted, listed, t, new Date(today))
+    return { rows: listed.group ? groups.flatMap((g) => g.entries) : sorted, groups }
+  }, [entries, showHidden, listed, t, today])
   const chosen = rows.filter((e) => selected.has(e.id))
   const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
   /** Both take the items away, so the keyboard continues from the next one. */
@@ -338,10 +337,24 @@ export function PaneView({
             text: t[key],
             checked: key === sort.key,
             // Choosing the same one again keeps its direction.
-            run: to(key === sort.key ? sort : usualSort(key)),
+            run: to(key === sort.key ? sort : { ...sort, ...usualSort(key) }),
           })),
         ],
         [order(usual, true), order(reverse, false)],
+        [
+          {
+            text: t.groupHeading(sort.group ? t[sort.group] : null),
+            submenu: [
+              { text: t.notGrouped, checked: !sort.group, run: to({ ...sort, group: undefined }) },
+              ...GROUP_KEYS.map((key, i) => ({
+                text: t[key],
+                checked: key === sort.group,
+                line: i === 0,
+                run: to({ ...sort, group: key }),
+              })),
+            ],
+          },
+        ],
       ],
       at,
     )
@@ -393,10 +406,10 @@ export function PaneView({
         onCreated={onCreated}
         onCrumb={onCrumb}
         onDone={() => focusList(slot)}
-        sortTitle={`${t.sort}: ${t[sort.key]}, ${isUsual ? usual : reverse}`}
+        sortTitle={t.sortedBy(t[sort.key], isUsual ? usual : reverse, sort.group ? t[sort.group] : null)}
         onSort={sortMenu}
       />
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sort button opens the same menu */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sort and group button opens the same menu */}
       <div className="columns" onContextMenu={sortMenu}>
         {(['name', 'size', lastColumn(listed)] as const).map((key, i) => {
           const on = listed.key === key
@@ -411,7 +424,7 @@ export function PaneView({
               onClick={() =>
                 dispatch({
                   type: 'sort',
-                  sort: on ? { key, descending: !listed.descending } : usualSort(key),
+                  sort: { ...sort, ...(on ? { key, descending: !listed.descending } : usualSort(key)) },
                 })
               }
             >
@@ -435,6 +448,7 @@ export function PaneView({
           label={`${t.files}, ${pane.place.name}`}
           pane={pane}
           rows={rows}
+          groups={groups}
           dispatch={dispatch}
           onOpen={onOpen}
           onRename={onRename}

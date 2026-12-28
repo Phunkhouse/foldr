@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type SortKey, toError } from './api'
+import { type Entry, type Sort, type SortKey, toError } from './api'
 import { formatDate, formatSize } from './format'
 import { dictionaries, errorText } from './i18n'
 import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
-import { sortEntries } from './sort'
+import { groupEntries, sortEntries } from './sort'
 import { entry, folder, place } from './testing'
 
 const { en, cs } = dictionaries
@@ -58,6 +58,115 @@ describe('sorting', () => {
     const many = Array.from({ length: 10_000 }, (_, i) => entry(i, `file-${(i * 7919) % 10_000}.txt`))
     const begin = performance.now()
     expect(sortEntries(many, { key: 'name', descending: false }, 'en-GB')[9]?.name).toBe('file-9.txt')
+    expect(performance.now() - begin).toBeLessThan(500)
+  })
+})
+
+describe('grouping', () => {
+  const now = new Date(2026, 11, 28, 12)
+  const groups = (list: Entry[], sort: Sort, t = en) =>
+    groupEntries(sortEntries(list, sort, t.locale), sort, t, now).map((g) => [
+      g.title,
+      ...g.entries.map((e) => e.id),
+    ])
+  const byName = { key: 'name', descending: false } as const
+  const at = (...date: [number, number, number, number?]) => new Date(...date).getTime()
+
+  it('has no groups without a grouping', () => {
+    expect(groups([entry(1, 'a')], byName)).toEqual([])
+  })
+
+  it('groups by date, with the newest first and items without a date last', () => {
+    const dates = [
+      at(2026, 11, 28, 0),
+      at(2026, 11, 27, 23),
+      at(2026, 11, 21),
+      at(2026, 11, 20),
+      at(2026, 10, 28),
+      at(2026, 10, 27),
+      at(2026, 0, 5),
+      at(2025, 11, 31),
+      at(2019, 5, 1),
+      at(2026, 11, 29, 0),
+    ]
+    const list = [
+      entry(99, 'none', { modified: null }),
+      ...dates.map((d, i) => entry(i, `f${i}`, { modified: d })),
+    ]
+    const newest = [
+      ['Later', 9],
+      ['Today', 0],
+      ['Yesterday', 1],
+      ['Previous 7 days', 2],
+      ['Previous 30 days', 3, 4],
+      ['November', 5],
+      ['January', 6],
+      ['2025', 7],
+      ['2019', 8],
+    ]
+    const none = ['No date', 99]
+    expect(groups(list, { ...byName, group: 'modified' })).toEqual([...newest, none])
+    // The same field turns the groups around too, but another one doesn't.
+    const oldest = groups(list, { key: 'modified', descending: false, group: 'modified' })
+    expect(oldest.map(([title]) => title)).toEqual([...newest.map(([title]) => title).reverse(), 'No date'])
+    expect(groups(list, { key: 'name', descending: true, group: 'modified' })[0]?.[0]).toBe('Later')
+    expect(groups(list, { ...byName, group: 'modified' }, cs)[5]?.[0]).toBe('Listopad')
+    expect(groups([entry(1, 'a')], { ...byName, group: 'opened' })).toEqual([['Never opened', 1]])
+  })
+
+  it('puts folders in their own first group by size and kind', () => {
+    const list = [
+      folder(1, 'f'),
+      entry(2, 'big', { size: 100_000_000, group: 'movie' }),
+      entry(3, 'mid', { size: 99_999_999, group: 'image' }),
+      entry(4, 'small', { size: 99_999 }),
+      entry(5, 'Tool.app', { kind: 'package', size: null, group: 'app' }),
+    ]
+    const sizes = [
+      ['Folders', 1],
+      ['Over 100 MB', 2],
+      ['1 MB to 100 MB', 3],
+      ['Under 100 kB', 4],
+      ['No size', 5],
+    ]
+    expect(groups(list, { ...byName, group: 'size' })).toEqual(sizes)
+    expect(groups(list, { key: 'size', descending: false, group: 'size' }).map((g) => g[0])).toEqual([
+      'Folders',
+      'Under 100 kB',
+      '1 MB to 100 MB',
+      'Over 100 MB',
+      'No size',
+    ])
+    const kinds = (sort: Sort) => groups(list, sort).map((g) => g[0])
+    expect(kinds({ ...byName, group: 'kind' })).toEqual(['Folders', 'Apps', 'Images', 'Movies', 'Other'])
+    expect(kinds({ key: 'kind', descending: true, group: 'kind' })).toEqual([
+      'Folders',
+      'Movies',
+      'Images',
+      'Apps',
+      'Other',
+    ])
+  })
+
+  it('shows an item with several tags once, under its first tag', () => {
+    const tag = (name: string) => ({ name, color: 0 })
+    const list = [
+      entry(1, 'b', { group: [tag('Work'), tag('Home')] }),
+      entry(2, 'a'),
+      entry(3, 'c', { group: [tag('Home')] }),
+      folder(4, 'z', { group: [tag('Work')] }),
+    ]
+    expect(groups(list, { ...byName, group: 'tags' })).toEqual([
+      ['Home', 3],
+      ['Work', 4, 1],
+      ['No tags', 2],
+    ])
+  })
+
+  it('groups 10,000 items quickly', () => {
+    const many = Array.from({ length: 10_000 }, (_, i) => entry(i, `f${i}`, { modified: i * 170_000_000 }))
+    const begin = performance.now()
+    groups(many, { ...byName, group: 'modified' })
     expect(performance.now() - begin).toBeLessThan(500)
   })
 })
@@ -300,6 +409,21 @@ describe('pane', () => {
     expect(done.shown).toEqual({ key: 'kind', descending: true })
     // The list already has names, so this doesn't wait.
     expect(run(done, { type: 'sort', sort: name }).shown).toEqual(name)
+  })
+
+  it('reads the folder again only for details it does not have', () => {
+    const name = { key: 'name', descending: false } as const
+    const first = run(opened(), { type: 'loaded', place: home.id, request: 0, entries: [entry(1, 'a')] })
+    const bySize = run(first, { type: 'sort', sort: { ...name, group: 'size' } })
+    expect([bySize.shown.group, bySize.request]).toEqual(['size', first.request])
+    const byTags = run(bySize, { type: 'sort', sort: { ...name, group: 'tags' } })
+    expect([byTags.shown.group, byTags.request]).toEqual(['size', first.request + 1])
+    const { request } = byTags
+    const done = run(byTags, { type: 'loaded', place: home.id, request, entries: [entry(2, 'a')] })
+    const none = run(done, { type: 'sort', sort: name })
+    expect([done.shown.group, none.shown, none.request]).toEqual(['tags', name, done.request])
+    // The list forgot the details, so this must read them again.
+    expect(run(none, { type: 'sort', sort: { ...name, group: 'tags' } }).request).toBe(request + 1)
   })
 
   it('keeps the sort order when moving to another folder', () => {

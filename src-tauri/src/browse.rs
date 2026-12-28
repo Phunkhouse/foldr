@@ -24,7 +24,7 @@ pub enum Kind {
     File,
 }
 
-/// What the list is sorted by, if it isn't in every entry.
+/// What the list is sorted or grouped by, if it isn't in every entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Detail {
@@ -44,6 +44,7 @@ pub struct Found {
     pub size: Option<u64>,
     pub modified: Option<i64>,
     pub detail: Option<Detail>,
+    pub group: Option<Detail>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,6 +58,7 @@ pub struct Entry {
     pub size: Option<u64>,
     pub modified: Option<i64>,
     pub detail: Option<Detail>,
+    pub group: Option<Detail>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -154,19 +156,29 @@ pub fn places(
 }
 
 /// Items with the same extension usually have the same type, and asking macOS about each one is slow.
-type TypeNames = HashMap<(Option<OsString>, Kind, bool, bool), Option<String>>;
+type Types = HashMap<(Option<OsString>, Kind, bool, bool), Option<String>>;
 
-/// Everything in a folder. `sort` adds the detail for this sorting, because reading all of them is slow.
-pub fn read_folder(path: &Path, sort: SortKey) -> Result<Vec<Found>> {
+/// Everything in a folder. `sort` and `group` add the details for this sorting and grouping, because
+/// reading all of them is slow.
+pub fn read_folder(path: &Path, sort: SortKey, group: Option<SortKey>) -> Result<Vec<Found>> {
     let fail = |e| explain(path, AppError::from(e));
     let mut found = Vec::new();
-    let mut types = TypeNames::new();
+    let (mut names, mut groups) = (Types::new(), Types::new());
     for item in fs::read_dir(path).map_err(fail)? {
         let item = item.map_err(fail)?;
         // An item can disappear while its folder is being read, so skip it.
         let Ok(meta) = item.metadata() else { continue };
         let mut item = describe_item(item.file_name(), item.path(), &meta);
-        item.detail = detail(&item, &meta, sort, &mut types);
+        item.detail = detail(&item, &meta, sort, &mut names, platform::type_name);
+        item.group = match group {
+            // There are too many type names to group by, so use general ones.
+            Some(SortKey::Kind) => detail(&item, &meta, SortKey::Kind, &mut groups, |path| {
+                platform::type_group(path).map(Into::into)
+            }),
+            Some(key) if key == sort => item.detail.clone(),
+            Some(key) => detail(&item, &meta, key, &mut names, platform::type_name),
+            None => None,
+        };
         found.push(item);
     }
     Ok(found)
@@ -176,7 +188,8 @@ fn detail(
     item: &Found,
     meta: &fs::Metadata,
     sort: SortKey,
-    types: &mut TypeNames,
+    types: &mut Types,
+    type_of: impl Fn(&Path) -> Option<String>,
 ) -> Option<Detail> {
     let path = &item.path;
     match sort {
@@ -187,7 +200,7 @@ fn detail(
             let extension = path.extension().map(|e| e.to_ascii_lowercase());
             types
                 .entry((extension, item.kind, item.link, runs))
-                .or_insert_with(|| platform::type_name(path))
+                .or_insert_with(|| type_of(path))
                 .clone()
                 .map(Detail::Text)
         }
@@ -237,6 +250,7 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
         link,
         modified: millis(meta.modified()),
         detail: None,
+        group: None,
     }
 }
 
@@ -259,6 +273,7 @@ pub fn register(registry: &Registry, slot: u8, request: u64, found: Vec<Found>) 
             size: f.size,
             modified: f.modified,
             detail: f.detail,
+            group: f.group,
         })
         .collect()
 }
@@ -396,7 +411,7 @@ mod tests {
         symlink(p.join("folder"), p.join("to-folder")).unwrap();
         symlink("/no/such/place", p.join("broken")).unwrap();
 
-        let found = read_folder(p, SortKey::Name).unwrap();
+        let found = read_folder(p, SortKey::Name, None).unwrap();
         assert_eq!(found.len(), 6);
         let file = find(&found, "file.txt");
         assert_eq!(
@@ -433,24 +448,63 @@ mod tests {
         fs::set_permissions(p.join("tool"), fs::Permissions::from_mode(0o755)).unwrap();
         fs::create_dir(p.join("folder")).unwrap();
         for sort in [SortKey::Name, SortKey::Size, SortKey::Modified] {
-            let found = read_folder(p, sort).unwrap();
+            let found = read_folder(p, sort, None).unwrap();
             assert!(found.iter().all(|f| f.detail.is_none()));
         }
         for sort in [SortKey::Created, SortKey::Added] {
-            let found = read_folder(p, sort).unwrap();
+            let found = read_folder(p, sort, None).unwrap();
             assert!(found
                 .iter()
                 .all(|f| matches!(f.detail, Some(Detail::Date(ms)) if ms > 1_600_000_000_000)));
         }
         for sort in [SortKey::Opened, SortKey::Tags] {
-            assert_eq!(find(&read_folder(p, sort).unwrap(), "a.txt").detail, None);
+            assert_eq!(
+                find(&read_folder(p, sort, None).unwrap(), "a.txt").detail,
+                None
+            );
         }
-        let found = read_folder(p, SortKey::Kind).unwrap();
+        let found = read_folder(p, SortKey::Kind, None).unwrap();
         let kind = |name| find(&found, name).detail.clone().unwrap();
         assert_eq!(kind("a.txt"), kind("b.TXT"));
         assert_ne!(kind("a.txt"), kind("folder"));
         assert_ne!(kind("tool"), kind("plain"));
         assert!(matches!(kind("folder"), Detail::Text(name) if !name.is_empty()));
+    }
+
+    #[test]
+    fn adds_the_detail_for_the_grouping() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        for name in ["a.txt", "b.jpg", "c.png", "plain"] {
+            fs::write(p.join(name), "").unwrap();
+        }
+        fs::create_dir(p.join("folder")).unwrap();
+        let found = read_folder(p, SortKey::Created, Some(SortKey::Kind)).unwrap();
+        let group = |name| match find(&found, name).group.clone() {
+            Some(Detail::Text(group)) => group,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(group("a.txt"), "document");
+        assert_eq!(
+            (group("b.jpg"), group("c.png")),
+            ("image".into(), "image".into())
+        );
+        assert_eq!(find(&found, "plain").group, None);
+        assert!(found
+            .iter()
+            .all(|f| matches!(f.detail, Some(Detail::Date(_)))));
+
+        // The name of the kind is for sorting.
+        let found = read_folder(p, SortKey::Kind, Some(SortKey::Kind)).unwrap();
+        assert_ne!(find(&found, "b.jpg").detail, find(&found, "b.jpg").group);
+        let found = read_folder(p, SortKey::Added, Some(SortKey::Added)).unwrap();
+        assert!(found
+            .iter()
+            .all(|f| f.group.is_some() && f.group == f.detail));
+        let found = read_folder(p, SortKey::Name, Some(SortKey::Size)).unwrap();
+        assert!(found
+            .iter()
+            .all(|f| f.group.is_none() && f.detail.is_none()));
     }
 
     #[test]
@@ -460,19 +514,20 @@ mod tests {
         fs::write(&file, "").unwrap();
         fs::create_dir(&locked).unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        let denied = read_folder(&locked, SortKey::Name).map(|_| ());
+        let denied = read_folder(&locked, SortKey::Name, None).map(|_| ());
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
 
         assert_eq!(denied, Err(AppError::NoAccess));
         assert_eq!(
-            read_folder(&file, SortKey::Name).map(|_| ()),
+            read_folder(&file, SortKey::Name, None).map(|_| ()),
             Err(AppError::NotFolder)
         );
         assert_eq!(
-            read_folder(&dir.path().join("missing"), SortKey::Name).map(|_| ()),
+            read_folder(&dir.path().join("missing"), SortKey::Name, None).map(|_| ()),
             Err(AppError::NotFound)
         );
-        let off = read_folder(Path::new("/Volumes/No Such Disk 42/x"), SortKey::Name).map(|_| ());
+        let off =
+            read_folder(Path::new("/Volumes/No Such Disk 42/x"), SortKey::Name, None).map(|_| ());
         assert_eq!(off, Err(AppError::DiskOff("No Such Disk 42".into())));
     }
 

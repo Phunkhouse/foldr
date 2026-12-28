@@ -37,7 +37,7 @@ it('numbers folder requests in the order they start', async () => {
   vi.mocked(invoke).mockClear()
   // The folders never finish loading.
   vi.mocked(invoke).mockReturnValue(new Promise(() => {}))
-  for (const place of [7, 8, 9]) void listFolder(0, place, 'name')
+  for (const place of [7, 8, 9]) void listFolder(0, place, { key: 'name', descending: false })
   const numbers = vi.mocked(invoke).mock.calls.map(([, args]) => (args as { request: number }).request)
   expect(numbers).toHaveLength(3)
   expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b))

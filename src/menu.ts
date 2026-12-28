@@ -10,7 +10,7 @@ export type MenuItem = {
   needsFiles?: boolean
   openWith?: api.OpenWith
   /** Opens a submenu with these items, and then `run` isn't used. */
-  submenu?: { text: string; run: () => void }[]
+  submenu?: { text: string; checked?: boolean; line?: boolean; run: () => void }[]
   /** Shows a check mark. */
   checked?: boolean
   /** A title above the items after it. It can't be chosen. */
@@ -42,7 +42,7 @@ export async function showMenu(
         enabled: !off,
         needsFiles: !!needsFiles,
         openWith: openWith ?? null,
-        submenu: (submenu ?? []).map((i) => i.text),
+        submenu: (submenu ?? []).map((i) => ({ text: i.text, checked: !!i.checked, line: !!i.line })),
         checked: !!checked,
         heading: !!heading,
       })),

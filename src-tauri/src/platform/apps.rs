@@ -159,10 +159,75 @@ pub fn type_name(path: &Path) -> Option<String> {
     Some(name.to_string())
 }
 
+/// A general group for this kind of item, such as "image". None if it doesn't fit any.
+pub fn type_group(path: &Path) -> Option<&'static str> {
+    // Some types fit more groups, so the order matters. A disk image is also an archive, for example.
+    const GROUPS: [(&str, &str); 12] = [
+        ("com.apple.application", "app"),
+        ("public.disk-image", "diskImage"),
+        ("public.image", "image"),
+        ("public.movie", "movie"),
+        ("public.audio", "audio"),
+        ("public.archive", "archive"),
+        ("public.text", "document"),
+        ("public.composite-content", "document"),
+        ("public.spreadsheet", "document"),
+        ("public.presentation", "document"),
+        ("public.calendar-event", "document"),
+        ("public.contact", "document"),
+    ];
+    let mut value = None;
+    // SAFETY: this key's value is a string. Its replacement is UTType, which needs the
+    // UniformTypeIdentifiers framework and its package.
+    #[allow(deprecated)]
+    unsafe {
+        file_url(path)?
+            .getResourceValue_forKey_error(&mut value, objc2_foundation::NSURLTypeIdentifierKey)
+            .ok()?;
+    }
+    let found = value?.downcast::<NSString>().ok()?;
+    let workspace = NSWorkspace::sharedWorkspace();
+    #[allow(deprecated)]
+    let fits = |known: &str| workspace.type_conformsToType(&found, &NSString::from_str(known));
+    GROUPS
+        .iter()
+        .find(|(known, _)| fits(known))
+        .map(|(_, group)| *group)
+}
+
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn puts_common_files_in_groups() {
+        let dir = tempfile::tempdir().unwrap();
+        let group = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, "").unwrap();
+            type_group(&path)
+        };
+        for (names, expected) in [
+            (
+                "a.pdf a.txt a.md a.csv a.docx a.xlsx a.pptx a.rtf a.html a.json",
+                Some("document"),
+            ),
+            ("a.jpg a.png a.heic a.svg", Some("image")),
+            ("a.mp4 a.mov", Some("movie")),
+            ("a.mp3 a.wav", Some("audio")),
+            ("a.zip a.tar a.gz", Some("archive")),
+            ("a.dmg a.iso", Some("diskImage")),
+            ("a a.unknown-to-macos", None),
+        ] {
+            for name in names.split(' ') {
+                assert_eq!(group(name), expected, "{name}");
+            }
+        }
+        let app = dir.path().join("Tool.app");
+        std::fs::create_dir(&app).unwrap();
+        assert_eq!(type_group(&app), Some("app"));
+    }
 
     #[test]
     fn finds_apps_and_a_type_for_a_text_file() {

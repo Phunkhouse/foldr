@@ -8,7 +8,7 @@ mod macos;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(target_os = "macos")]
-pub use apps::{apps_for, choose_app, open_in_app, share, type_name};
+pub use apps::{apps_for, choose_app, open_in_app, share, type_group, type_name};
 #[cfg(target_os = "macos")]
 pub use details::{added, last_opened, tags, Tag};
 #[cfg(target_os = "macos")]

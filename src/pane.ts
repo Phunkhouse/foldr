@@ -1,14 +1,14 @@
 import { type Dispatch, useCallback, useEffect, useReducer, useRef } from 'react'
 import type { AppError, Entry, PaneStart, Place, Sort } from './api'
 import * as api from './api'
-import { needsDetail } from './sort'
+import { covers } from './sort'
 
 export type Pane = {
   place: Place
   back: Place[]
   forward: Place[]
   sort: Sort
-  /** How the visible list is sorted. It can wait for details that the new sorting needs. */
+  /** How the visible list is sorted and grouped. It can wait for details that the new sorting needs. */
   shown: Sort
   /** Null while a new folder is loading. */
   entries: Entry[] | null
@@ -218,18 +218,13 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       return { ...refresh(pane), entries, selected, focus, anchor: focus }
     }
     case 'sort':
-      if (action.sort.key === pane.sort.key || (!needsDetail(action.sort) && !needsDetail(pane.sort))) {
-        // The list may still be waiting for this sorting's details. Then it must not change yet.
-        const ready = pane.shown.key === pane.sort.key || !needsDetail(action.sort)
-        return { ...pane, sort: action.sort, shown: ready ? action.sort : pane.shown }
-      }
-      // Any earlier read has the wrong details, so don't wait for it.
       return {
         ...pane,
         sort: action.sort,
-        shown: needsDetail(action.sort) && pane.entries ? pane.shown : action.sort,
-        request: pane.request + 1,
-        again: false,
+        // Without the details, the list must not change yet.
+        shown: !pane.entries || covers(pane.shown, action.sort) ? action.sort : pane.shown,
+        // An earlier read without the details is no use, so don't wait for it.
+        ...(!covers(pane.sort, action.sort) && { request: pane.request + 1, again: false }),
       }
     case 'select': {
       const { selected, focus, anchor } = action
@@ -337,15 +332,15 @@ export function usePane(slot: number, start: PaneStart): PaneState {
   const { pane } = state.tabs.find((t) => t.id === tab) as Tab
   const dispatch = useCallback((action: PaneAction) => change({ type: 'in', tab, action }), [tab])
   const { request } = pane
-  const { key } = pane.sort
+  const { sort } = pane
   const place = pane.place.id
   const available = pane.error === null
   // The disk may be connected again. While it's connecting, the folder can be missing for a moment.
   const mayReturn = pane.error?.code === 'diskOff' || pane.error?.code === 'notFound'
 
-  // Changing the sorting asks for a new read only if it needs other details.
-  const wanted = useRef(key)
-  wanted.current = key
+  // Changing the sorting or grouping asks for a new read only if it needs other details.
+  const wanted = useRef(sort)
+  wanted.current = sort
 
   useEffect(() => {
     api.listFolder(slot, place, wanted.current).then(

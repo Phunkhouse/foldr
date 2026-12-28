@@ -30,8 +30,35 @@ export const en = {
   created: 'Created',
   added: 'Added',
   tags: 'Tags',
-  sort: 'Sort',
+  sortAndGroup: 'Sort and group',
   sortHeading: 'Sort by',
+  groupHeading: (field: string | null) => (field ? `Group by: ${field}` : 'Group by'),
+  notGrouped: 'None',
+  sortedBy: (field: string, order: string, group: string | null) =>
+    `Sort and group: ${field}, ${order}${group ? `, grouped by ${group.toLowerCase()}` : ''}`,
+  groups: {
+    folders: 'Folders',
+    /** The names of the groups come from Rust. */
+    kinds: {
+      app: 'Apps',
+      archive: 'Archives',
+      audio: 'Audio',
+      diskImage: 'Disk images',
+      document: 'Documents',
+      image: 'Images',
+      movie: 'Movies',
+    },
+    otherKinds: 'Other',
+    sizes: ['Over 100 MB', '1 MB to 100 MB', '100 kB to 1 MB', 'Under 100 kB'],
+    noSize: 'No size',
+    later: 'Later',
+    week: 'Previous 7 days',
+    month: 'Previous 30 days',
+    noDate: 'No date',
+    neverOpened: 'Never opened',
+    noTags: 'No tags',
+  },
+  groupLabel: (title: string, n: number) => `${title}, ${items(n)}`,
   /** The usual order first, then the reverse. */
   orders: {
     text: ['A to Z', 'Z to A'] as [string, string],

@@ -13,7 +13,7 @@ import { formatDate, formatSize } from '../format'
 import { type Dict, useTexts } from '../i18n'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
-import { lastColumn } from '../sort'
+import { type Group, lastColumn } from '../sort'
 import { FileIcon } from './icons'
 import { NameEditor } from './NameEditor'
 
@@ -40,6 +40,8 @@ type Props = {
   onScroll: (top: number) => void
   pane: Pane
   rows: Entry[]
+  /** The same items in groups, or empty if the list isn't grouped. */
+  groups: Group[]
   dispatch: (action: PaneAction) => void
   onOpen: (entry: Entry) => void
   onRename: (entry: Entry, name: string) => Promise<boolean>
@@ -64,6 +66,7 @@ export function FileList({
   onScroll,
   pane,
   rows,
+  groups,
   dispatch,
   onOpen,
   onRename,
@@ -86,6 +89,19 @@ export function FileList({
   const keepScroll = useRef(onScroll)
   keepScroll.current = onScroll
   const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
+  // Each group has a heading, which takes one line. `row` and `line` belong to the group's first item.
+  const { blocks, lines, total } = useMemo(() => {
+    const blocks: { group: Group | null; entries: Entry[]; row: number; line: number }[] = []
+    const lines: number[] = []
+    let line = 0
+    for (const group of groups.length ? groups : [null]) {
+      const entries = group?.entries ?? rows
+      if (group) line++
+      blocks.push({ group, entries, row: lines.length, line })
+      for (const _ of entries) lines.push(line++)
+    }
+    return { blocks, lines, total: line }
+  }, [rows, groups])
   const at = pane.focus === null ? -1 : (index.get(pane.focus) ?? -1)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll there only once
@@ -112,8 +128,11 @@ export function FileList({
   const show = (i: number) => {
     const el = list.current
     if (!el || i < 0) return
-    const top = i * ROW
-    if (top < el.scrollTop) el.scrollTop = top
+    const line = lines[i] ?? 0
+    const top = line * ROW
+    // Going up to the first item of a group also shows its heading.
+    const first = line - 1 > (lines[i - 1] ?? -1)
+    if (top < el.scrollTop) el.scrollTop = first ? top - ROW : top
     else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW - el.clientHeight
   }
 
@@ -221,8 +240,9 @@ export function FileList({
   const last = lastColumn(pane.shown)
   const extra = Math.ceil(view.height / ROW)
   const first = Math.max(0, Math.floor(view.top / ROW) - extra)
-  const end = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW) + extra)
-  const active = at >= first && at < end ? `row-${slot}-${pane.focus}` : undefined
+  const end = Math.min(total, Math.ceil((view.top + view.height) / ROW) + extra)
+  const drawn = (line = -1) => line >= first && line < end
+  const active = drawn(lines[at]) ? `row-${slot}-${pane.focus}` : undefined
 
   return (
     <div
@@ -242,61 +262,80 @@ export function FileList({
         }
       }}
     >
-      <div ref={layer} className="layer" role="presentation" style={{ height: rows.length * ROW }}>
-        {rows.slice(first, end).map((entry, k) => {
-          const size = entry.size === null ? '–' : formatSize(entry.size, t)
-          const more = lastText(entry, last, t)
-          const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
-          const spoken = [entry.name, kind, entry.size === null ? null : size, more].filter(Boolean)
+      <div ref={layer} className="layer" role="presentation" style={{ height: total * ROW }}>
+        {blocks.map(({ group, entries, row: start, line }) => {
+          const from = Math.max(0, first - line)
+          const items = entries.slice(from, Math.max(0, end - line)).map((entry, k) => {
+            const i = start + from + k
+            const size = entry.size === null ? '–' : formatSize(entry.size, t)
+            const more = lastText(entry, last, t)
+            const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
+            const spoken = [entry.name, kind, entry.size === null ? null : size, more].filter(Boolean)
+            return (
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the list handles keyboard input
+              <div
+                key={entry.id}
+                id={`row-${slot}-${entry.id}`}
+                className={`row${entry.hidden ? ' hidden-item' : ''}${entry.id === target ? ' target' : ''}`}
+                data-entry={entry.id}
+                role="option"
+                tabIndex={-1}
+                aria-label={spoken.join(', ')}
+                aria-selected={pane.selected.has(entry.id)}
+                aria-setsize={rows.length}
+                aria-posinset={i + 1}
+                style={{ top: (lines[i] ?? 0) * ROW }}
+                onPointerDown={(e) => onPress(e, entry)}
+                onMouseDown={(e) => {
+                  // Keep keyboard focus on the list, not on a row. The outline is only for the keyboard.
+                  e.preventDefault()
+                  list.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+                }}
+                onClick={(e) => onClick(e, i)}
+                onDoubleClick={(e) => !e.metaKey && !e.shiftKey && onOpen(entry)}
+              >
+                <span className="cell-name">
+                  <FileIcon entry={entry} />
+                  <span title={entry.name}>{entry.name}</span>
+                  {entry.link && <small aria-hidden="true">↗</small>}
+                </span>
+                <span className="cell-size">{size}</span>
+                <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>
+                  {last === 'tags' && Array.isArray(entry.detail) && (
+                    <span className="tag-dots" aria-hidden="true">
+                      {entry.detail
+                        .filter((tag) => tag.color > 0)
+                        .slice(0, 3)
+                        .map((tag) => (
+                          <i key={tag.name} data-color={tag.color} />
+                        ))}
+                    </span>
+                  )}
+                  {more}
+                </span>
+              </div>
+            )
+          })
+          if (!group) return items
+          const heading = drawn(line - 1)
+          if (!items.length && !heading) return null
           return (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the list handles keyboard input
-            <div
-              key={entry.id}
-              id={`row-${slot}-${entry.id}`}
-              className={`row${entry.hidden ? ' hidden-item' : ''}${entry.id === target ? ' target' : ''}`}
-              data-entry={entry.id}
-              role="option"
-              tabIndex={-1}
-              aria-label={spoken.join(', ')}
-              aria-selected={pane.selected.has(entry.id)}
-              aria-setsize={rows.length}
-              aria-posinset={first + k + 1}
-              style={{ top: (first + k) * ROW }}
-              onPointerDown={(e) => onPress(e, entry)}
-              onMouseDown={(e) => {
-                // Keep keyboard focus on the list, not on a row. The outline is only for the keyboard.
-                e.preventDefault()
-                list.current?.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
-              }}
-              onClick={(e) => onClick(e, first + k)}
-              onDoubleClick={(e) => !e.metaKey && !e.shiftKey && onOpen(entry)}
-            >
-              <span className="cell-name">
-                <FileIcon entry={entry} />
-                <span title={entry.name}>{entry.name}</span>
-                {entry.link && <small aria-hidden="true">↗</small>}
-              </span>
-              <span className="cell-size">{size}</span>
-              <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>
-                {last === 'tags' && Array.isArray(entry.detail) && (
-                  <span className="tag-dots" aria-hidden="true">
-                    {entry.detail
-                      .filter((tag) => tag.color > 0)
-                      .slice(0, 3)
-                      .map((tag) => (
-                        <i key={tag.name} data-color={tag.color} />
-                      ))}
-                  </span>
-                )}
-                {more}
-              </span>
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset can't be in a list
+            <div key={group.id} role="group" aria-label={t.groupLabel(group.title, entries.length)}>
+              {heading && (
+                <div className="group-heading" aria-hidden="true" style={{ top: (line - 1) * ROW }}>
+                  <span>{group.title}</span>
+                  <small>{entries.length.toLocaleString(t.locale)}</small>
+                </div>
+              )}
+              {items}
             </div>
           )
         })}
         {editedEntry && (
           <NameEditor
             entry={editedEntry}
-            top={edited * ROW}
+            top={(lines[edited] ?? 0) * ROW}
             onRename={onRename}
             onClose={(back) => {
               dispatch({ type: 'rename', id: null })
