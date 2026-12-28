@@ -1,4 +1,4 @@
-import type { ComponentProps, KeyboardEvent } from 'react'
+import { type ComponentProps, type KeyboardEvent, useRef } from 'react'
 import type { Look } from '../api'
 import { useTexts } from '../i18n'
 import { initials, PAIR_COLORS, PAIR_ICONS, PairShape, pairColor, pairIcon } from './PairLook'
@@ -16,6 +16,12 @@ export function PairPicker({ name, look, onPick, anchor, onClose }: Props) {
   const t = useTexts()
   const icon = pairIcon(look)
   const color = pairColor(look)
+  // The last choice may not be saved yet, and the next one must not undo it. This also keeps an unknown icon or color.
+  const latest = useRef<Look>({ icon: look.icon, color: look.color })
+  const pick = (change: Look) => {
+    latest.current = { ...latest.current, ...change }
+    onPick(latest.current)
+  }
   const usual = !icon && color === 'blue'
   /** Tab stops only at the chosen color and icon. The arrow keys reach the others. */
   const cell = (label: string, chosen: boolean) => ({
@@ -42,7 +48,7 @@ export function PairPicker({ name, look, onPick, anchor, onClose }: Props) {
             className="reset"
             // It stays focusable, so the keyboard doesn't lose its place.
             aria-disabled={usual}
-            onClick={() => usual || onPick({ icon: null, color: null })}
+            onClick={() => usual || pick({ icon: null, color: null })}
           >
             {t.resetLook}
           </button>
@@ -54,18 +60,14 @@ export function PairPicker({ name, look, onPick, anchor, onClose }: Props) {
               {...cell(t.pairColors[c], c === color)}
               className="cell swatch"
               data-color={c}
-              onClick={() => onPick({ icon, color: c === 'blue' ? null : c })}
+              onClick={() => pick({ color: c === 'blue' ? null : c })}
             >
               <i />
             </button>
           ))}
         </fieldset>
         <fieldset className="grid icons" aria-label={t.icon} data-color={color}>
-          <button
-            {...cell(t.initials, !icon)}
-            className="cell"
-            onClick={() => onPick({ icon: null, color: look.color })}
-          >
+          <button {...cell(t.initials, !icon)} className="cell" onClick={() => pick({ icon: null })}>
             <span className="initials">{initials(name) || 'AB'}</span>
           </button>
           {PAIR_ICONS.map((i) => (
@@ -73,7 +75,7 @@ export function PairPicker({ name, look, onPick, anchor, onClose }: Props) {
               key={i}
               {...cell(t.pairIcons[i], i === icon)}
               className="cell"
-              onClick={() => onPick({ icon: i, color: look.color })}
+              onClick={() => pick({ icon: i })}
             >
               <PairShape icon={i} />
             </button>

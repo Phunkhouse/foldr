@@ -223,6 +223,7 @@ export function Sidebar(props: Props) {
       )}
       {picking && picked && (
         <PairPicker
+          key={picked.id}
           name={picked.name}
           look={picked}
           anchor={picking.at}

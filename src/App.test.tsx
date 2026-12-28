@@ -2074,6 +2074,19 @@ describe('right-click menus', () => {
 })
 
 describe('saved pairs', () => {
+  it('keeps the first choice when the second comes before it is saved', async () => {
+    mock.stylePair.mockReturnValue(new Promise(() => {}))
+    const [daily] = start().pairs as [api.Pair]
+    // This version doesn't know the icon.
+    await open({ pairs: [{ ...daily, icon: 'rocket' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and manage pairs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Icon and color of Daily' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Teal' }))
+    expect(mock.stylePair).toHaveBeenLastCalledWith('p1', { icon: 'rocket', color: 'teal' })
+    fireEvent.click(screen.getByRole('button', { name: 'Camera' }))
+    expect(mock.stylePair).toHaveBeenLastCalledWith('p1', { icon: 'camera', color: 'teal' })
+  })
+
   it('shows the usual look for pairs without one, or with one it doesn’t know', async () => {
     const looks: api.Look[] = [{}, { icon: 'rocket', color: 'gold' }, { icon: 'constructor', color: null }]
     await open({ pairs: looks.map((look, i) => ({ id: `${i}`, name: `Pair ${i}`, ...look })) })

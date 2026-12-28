@@ -38,7 +38,7 @@ Review and merge the pair icons, then install 0.7.0 when the owner says so. The 
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 164 UI tests, and `pnpm verify:rust` with 148 Rust tests. After they ran, only documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 165 UI tests, and `pnpm verify:rust` with 148 Rust tests. After they ran, only documents changed.
 - Pair icons, in a test copy: pairs saved in the old format, the picker from the menu and the panel, a new pair, the arrow keys, Escape, the folded and open sidebar, a restart, light, dark and Czech. Not tested with VoiceOver.
 - Title bar buttons, in a test copy with temporary files, light in English at 1201 × 760 and 1158 × 760: moving the window by the empty part of the title bar, the sort menu's position, Back, Parent folder and Refresh in the right pane, the New folder panel, and no outline around the list after a click. With the built interface and made-up folders in a browser: dark, Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. Not tested: VoiceOver.
 - Grouping, in a test copy with temporary files: every field, the submenu from the button and from the column headers, sorting inside groups, End, the rename field, turning grouping off, saved grouping for each tab after a restart, and dragging to the other pane and onto a folder in a grouped list. Light in English at 1158 × 760, dark in Czech at 720 × 440. Not tested in the app: VoiceOver, and a folder in a disk that Spotlight hasn't indexed after the fix for its false last opened date (tested in Rust).

@@ -50,6 +50,8 @@ If the Mac loses power during an install, Foldr may be missing from Applications
 
 An older app doesn't overwrite settings saved in a newer format. It uses default settings and shows a warning.
 
+0.6.0 and earlier can read settings from 0.7.0, but they drop the icons and colors of pairs the next time they save settings.
+
 ## Secrets
 
 The app has none, because the MVP has no accounts or cloud credentials.
