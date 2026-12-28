@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
 import type { Place } from '../api'
 import * as api from '../api'
 import { errorText, useTexts } from '../i18n'
@@ -20,6 +20,10 @@ type Props = {
   onCreated: (place: number, name: string) => void
   onCrumb: (id: number) => void
   onDone: () => void
+  /** Says how the list is sorted now. */
+  sortTitle: string
+  /** Opens the sort menu at this point. */
+  onSort: (e: MouseEvent, at: api.Point) => void
 }
 
 export function PathBar({
@@ -34,6 +38,8 @@ export function PathBar({
   onCreated,
   onCrumb,
   onDone,
+  sortTitle,
+  onSort,
 }: Props) {
   const t = useTexts()
   const disk = useRef<HTMLButtonElement>(null)
@@ -165,6 +171,19 @@ export function PathBar({
         onClick={() => setCreating(!creating)}
       >
         <Icon name="newFolder" />
+      </button>
+      <button
+        type="button"
+        className="tool sort"
+        aria-label={t.sort}
+        title={sortTitle}
+        aria-haspopup="menu"
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          onSort(e, { x: box.left, y: box.bottom + 4 })
+        }}
+      >
+        <Icon name="sort" />
       </button>
       <button
         type="button"

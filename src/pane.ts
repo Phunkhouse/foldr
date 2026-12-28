@@ -1,12 +1,15 @@
-import { type Dispatch, useCallback, useEffect, useReducer } from 'react'
+import { type Dispatch, useCallback, useEffect, useReducer, useRef } from 'react'
 import type { AppError, Entry, PaneStart, Place, Sort } from './api'
 import * as api from './api'
+import { needsDetail } from './sort'
 
 export type Pane = {
   place: Place
   back: Place[]
   forward: Place[]
   sort: Sort
+  /** How the visible list is sorted. It can wait for details that the new sorting needs. */
+  shown: Sort
   /** Null while a new folder is loading. */
   entries: Entry[] | null
   error: AppError | null
@@ -55,6 +58,7 @@ export type PaneAction =
 export const newPane = ({ place, sort }: { place: Place; sort: Sort }): Pane => ({
   place,
   sort,
+  shown: sort,
   back: [],
   forward: [],
   entries: null,
@@ -151,7 +155,13 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       const id = action.entries.find((e) => choose !== null && sameName(e.name, choose))?.id ?? null
       // This list may be from before the change. If it's about to be read again, look for the item then.
       const later = id === null && pane.again ? choose : null
-      const loaded = { ...finish(pane), entries: action.entries, error: null, choose: later }
+      const loaded = {
+        ...finish(pane),
+        entries: action.entries,
+        shown: pane.sort,
+        error: null,
+        choose: later,
+      }
       if (pane.entries === null || id !== null) {
         const reveal = pane.entries === null ? pane.reveal : pane.reveal + 1
         const selected = new Set(id === null ? [] : [id])
@@ -172,6 +182,7 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       return {
         ...finish(pane),
         entries: null,
+        shown: pane.sort,
         error: action.error,
         selected: new Set(),
         focus: null,
@@ -207,7 +218,19 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       return { ...refresh(pane), entries, selected, focus, anchor: focus }
     }
     case 'sort':
-      return { ...pane, sort: action.sort }
+      if (action.sort.key === pane.sort.key || (!needsDetail(action.sort) && !needsDetail(pane.sort))) {
+        // The list may still be waiting for this sorting's details. Then it must not change yet.
+        const ready = pane.shown.key === pane.sort.key || !needsDetail(action.sort)
+        return { ...pane, sort: action.sort, shown: ready ? action.sort : pane.shown }
+      }
+      // Any earlier read has the wrong details, so don't wait for it.
+      return {
+        ...pane,
+        sort: action.sort,
+        shown: needsDetail(action.sort) && pane.entries ? pane.shown : action.sort,
+        request: pane.request + 1,
+        again: false,
+      }
     case 'select': {
       const { selected, focus, anchor } = action
       // Clicking empty space can be just a way to make the pane active.
@@ -272,7 +295,7 @@ export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
       // The same folder's list can be shown at once.
       const pane = action.place
         ? newPane({ place: action.place, sort: from.sort })
-        : { ...newPane(from), entries: from.entries }
+        : { ...newPane(from), entries: from.entries, shown: from.shown }
       const tab = { id: next, pane }
       return { tabs: [...tabs.slice(0, at + 1), tab, ...tabs.slice(at + 1)], active: next, next: next + 1 }
     }
@@ -314,13 +337,18 @@ export function usePane(slot: number, start: PaneStart): PaneState {
   const { pane } = state.tabs.find((t) => t.id === tab) as Tab
   const dispatch = useCallback((action: PaneAction) => change({ type: 'in', tab, action }), [tab])
   const { request } = pane
+  const { key } = pane.sort
   const place = pane.place.id
   const available = pane.error === null
   // The disk may be connected again. While it's connecting, the folder can be missing for a moment.
   const mayReturn = pane.error?.code === 'diskOff' || pane.error?.code === 'notFound'
 
+  // Changing the sorting asks for a new read only if it needs other details.
+  const wanted = useRef(key)
+  wanted.current = key
+
   useEffect(() => {
-    api.listFolder(slot, place).then(
+    api.listFolder(slot, place, wanted.current).then(
       (entries) => dispatch({ type: 'loaded', place, request, entries }),
       (error) => dispatch({ type: 'failed', place, request, error: api.toError(error) }),
     )

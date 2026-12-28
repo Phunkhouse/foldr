@@ -45,6 +45,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-11 | Before opening any folders, offer to set up Full Disk Access once, so macOS doesn't ask about each folder. The user turns it on in System Settings. Explain what it includes, and let the user skip it and still use Foldr. Sign installed versions with the same free local certificate. See [decision 0004](decisions/0004-general-file-access-and-local-signing.md). |
 | D-12 | Add one sidebar for both panes, with saved pairs (moved from the title bar), favorites and locations (R18). Decided by the owner on 2026-12-27 in FLD-20. |
 | D-13 | Add right-click menus for items, empty space, favorites, pairs and disks (R19). The owner approved their contents on 2026-12-27 in FLD-22. |
+| D-14 | Add sorting by kind, last opened, created, added and tags to D-09, with a sort menu, and then grouping by the same fields except name. The owner approved the design on 2026-12-28 in FLD-29. |
 
 ### Outside the MVP
 
@@ -72,7 +73,7 @@ The MVP covers R3–R13 and R17–R19 on macOS. Windows-specific criteria apply 
 - Enter an absolute filesystem path.
 - Access available local volumes.
 - Toggle hidden files.
-- Sort by name, size and modified date.
+- Sort by name, size, kind, modified, last opened, created and added date, and tags, from the column headers or a menu (D-09, D-14). Folders come first, and items without a value last. When a field has no column of its own, the last column shows it.
 - Display understandable errors when a directory is unavailable or inaccessible.
 - Refresh directory contents after relevant filesystem changes.
 

@@ -25,6 +25,17 @@ export const cs: Dict = {
   name: 'Název',
   size: 'Velikost',
   modified: 'Změněno',
+  opened: 'Naposledy otevřeno',
+  created: 'Vytvořeno',
+  added: 'Přidáno',
+  tags: 'Štítky',
+  sort: 'Seřadit',
+  sortHeading: 'Seřadit podle',
+  orders: {
+    text: ['Od A do Z', 'Od Z do A'],
+    size: ['Od největších', 'Od nejmenších'],
+    date: ['Od nejnovějších', 'Od nejstarších'],
+  },
   sortBy: (column, state) =>
     `Seřadit podle: ${column}${{ none: '', up: ', vzestupně', down: ', sestupně' }[state]}`,
   kinds: { folder: 'složka', package: 'balíček', file: 'soubor' },

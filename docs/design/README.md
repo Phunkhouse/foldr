@@ -9,7 +9,7 @@ Decided by the owner on 2026-11-29:
 - Use a sleek, modern, native-inspired minimal design with readable, dense file lists and restrained decoration (D-02).
 - Keep transitions short and smooth. They must not delay input and must respect Reduce Motion (D-02).
 - Dragging between panes copies by default, and a modifier key moves instead. Show the action and destination before drop (D-04).
-- Let people sort by name, size and modified date (D-09).
+- Let people sort by name, size, kind, dates and tags, from the column headers or a native menu (D-09, D-14). The list keeps three columns: the last one shows the sorted field if it has no column of its own. For the menu and the planned grouping, follow the [prototype](https://claude.ai/artifact/B3kL4uYSv23WXj2xkSY8jb) linked in FLD-29. The link is private. The menu's button is in each pane's path row, beside New folder and Refresh, until all three move to the title bar (FLD-30).
 - Use English by default, with Czech as an option in settings (D-07).
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).

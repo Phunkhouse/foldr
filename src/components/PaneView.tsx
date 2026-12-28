@@ -1,11 +1,11 @@
 import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Entry, PathFormat, Point, Shortcut, SortKey } from '../api'
+import type { Entry, PathFormat, Point, Shortcut, Sort } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
 import { type OpenMenu, short } from '../menu'
 import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
-import { sortEntries } from '../sort'
+import { lastColumn, orderOf, SORT_KEYS, sortEntries, usualSort } from '../sort'
 import { FileList } from './FileList'
 import { Icon } from './icons'
 import { PathBar } from './PathBar'
@@ -14,7 +14,6 @@ import { TabBar } from './TabBar'
 /** Opening more items at once is probably a mistake. */
 const MAX_OPEN = 20
 const PATH_FORMATS: PathFormat[] = ['terminal', 'full', 'url', 'name', 'windows']
-const COLUMNS: SortKey[] = ['name', 'size', 'modified']
 
 type Props = {
   slot: number
@@ -130,15 +129,15 @@ export function PaneView({
     // The other tab's list is gone. If it had keyboard focus, this one continues.
     if (document.activeElement === document.body) focusList(slot)
   }, [tab, slot])
-  const { entries, error, sort, selected } = pane
+  const { entries, error, sort, shown: listed, selected } = pane
   const rows = useMemo(
     () =>
       sortEntries(
         (entries ?? []).filter((e) => showHidden || !e.hidden),
-        sort,
+        listed,
         t.locale,
       ),
-    [entries, showHidden, sort, t.locale],
+    [entries, showHidden, listed, t.locale],
   )
   const chosen = rows.filter((e) => selected.has(e.id))
   const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
@@ -320,6 +319,33 @@ export function PaneView({
       ],
     ])
   }
+  const [usual, reverse] = t.orders[orderOf(sort.key)]
+  const isUsual = sort.descending === usualSort(sort.key).descending
+  const sortMenu = (e: MouseEvent, at?: Point) => {
+    const to = (next: Sort) => () => dispatch({ type: 'sort', sort: next })
+    const order = (text: string, same: boolean) => ({
+      text,
+      checked: same === isUsual,
+      run: to({ ...sort, descending: same === usualSort(sort.key).descending }),
+    })
+    focusList(slot, true)
+    void onMenu(
+      e,
+      [
+        [
+          { text: t.sortHeading, heading: true },
+          ...SORT_KEYS.map((key) => ({
+            text: t[key],
+            checked: key === sort.key,
+            // Choosing the same one again keeps its direction.
+            run: to(key === sort.key ? sort : usualSort(key)),
+          })),
+        ],
+        [order(usual, true), order(reverse, false)],
+      ],
+      at,
+    )
+  }
   /** ⌘I: about the selected item, or the open folder if nothing is selected. */
   const showInfo = () => {
     const [entry] = chosen
@@ -367,25 +393,30 @@ export function PaneView({
         onCreated={onCreated}
         onCrumb={onCrumb}
         onDone={() => focusList(slot)}
+        sortTitle={`${t.sort}: ${t[sort.key]}, ${isUsual ? usual : reverse}`}
+        onSort={sortMenu}
       />
-      <div className="columns">
-        {COLUMNS.map((key) => {
-          const on = sort.key === key
-          const state = on ? (sort.descending ? 'down' : 'up') : 'none'
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sort button opens the same menu */}
+      <div className="columns" onContextMenu={sortMenu}>
+        {(['name', 'size', lastColumn(listed)] as const).map((key, i) => {
+          const on = listed.key === key
+          const state = on ? (listed.descending ? 'down' : 'up') : 'none'
           return (
             <button
               key={key}
               type="button"
-              className={`column ${key}`}
+              className={i === 2 ? 'column last' : `column ${key}`}
               aria-pressed={on}
               aria-label={t.sortBy(t[key], state)}
-              // Start with the largest or newest first, but with A to Z for names.
               onClick={() =>
-                dispatch({ type: 'sort', sort: { key, descending: on ? !sort.descending : key !== 'name' } })
+                dispatch({
+                  type: 'sort',
+                  sort: on ? { key, descending: !listed.descending } : usualSort(key),
+                })
               }
             >
-              {t[key]}
-              {on && <span aria-hidden="true">{sort.descending ? '↓' : '↑'}</span>}
+              <span className="column-name">{t[key]}</span>
+              {on && <span aria-hidden="true">{listed.descending ? '↓' : '↑'}</span>}
             </button>
           )
         })}

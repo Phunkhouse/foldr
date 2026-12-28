@@ -9,6 +9,8 @@ export type Entry = {
   hidden: boolean
   size: number | null
   modified: number | null
+  /** What the list is sorted by, if it's not above: a date, the kind or the tags. Null if the item has none. */
+  detail: number | string | Tag[] | null
 }
 export type Crumb = { id: number; name: string }
 /** The path is only for display. Use the ID in commands. */
@@ -26,7 +28,9 @@ export type Spot =
 /** A place in the sidebar. Only disks have free space, in bytes. */
 export type Shortcut = { place: Place; spot: Spot; free: number | null; ejectable: boolean }
 export type Places = { favorites: Shortcut[]; locations: Shortcut[] }
-export type SortKey = 'name' | 'size' | 'modified'
+export type SortKey = 'name' | 'size' | 'kind' | 'modified' | 'opened' | 'created' | 'added' | 'tags'
+/** `color` is Finder's number, from 1 to 7, or 0 for none. */
+export type Tag = { name: string; color: number }
 export type Sort = { key: SortKey; descending: boolean }
 export type Theme = 'system' | 'light' | 'dark'
 export type Language = 'en' | 'cs'
@@ -115,8 +119,8 @@ export const start = () => invoke<Start>('start')
 /** Counts folder requests, so Rust knows which is newest. Starts from the time, so it also grows after a reload. */
 let requests = Date.now()
 
-/** Load a whole folder. Rust sends it in parts so large folders don't block the UI. */
-export async function listFolder(slot: number, place: number): Promise<Entry[]> {
+/** Load a whole folder, with the detail its sorting needs. Rust sends it in parts so large folders don't block the UI. */
+export async function listFolder(slot: number, place: number, sort: SortKey): Promise<Entry[]> {
   const entries: Entry[] = []
   const onBatch = new Channel<{ entries: Entry[]; done: boolean }>()
   const received = new Promise<void>((resolve) => {
@@ -125,7 +129,7 @@ export async function listFolder(slot: number, place: number): Promise<Entry[]> 
       if (batch.done) resolve()
     }
   })
-  await invoke('list_folder', { slot, place, request: ++requests, onBatch })
+  await invoke('list_folder', { slot, place, request: ++requests, sort, onBatch })
   await received
   return entries
 }
@@ -240,6 +244,10 @@ export type NativeItem = {
   openWith: OpenWith | null
   /** Texts of a plain submenu. Each one is numbered like an item right after this one. */
   submenu: string[]
+  /** Shows a check mark. */
+  checked: boolean
+  /** A title above the items after it. It can't be chosen. */
+  heading: boolean
 }
 /** Finishes when the native menu closes. Returns the number of the chosen item, counted across all groups and plain submenus. */
 export const showMenu = (groups: NativeItem[][], x: number, y: number) =>

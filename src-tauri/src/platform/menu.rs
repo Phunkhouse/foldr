@@ -2,10 +2,11 @@
 //! chosen, so choosing one can only do what the UI could already ask for.
 use super::apps::App;
 use crate::library::Theme;
-use objc2::{define_class, msg_send, rc::Retained, sel, DefinedClass, MainThreadOnly};
+use objc2::{define_class, msg_send, rc::Retained, sel, ClassType, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSWindow, NSWorkspace,
+    NSControlStateValueOn, NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSWindow,
+    NSWorkspace,
 };
 use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSPoint, NSSize, NSString};
 use serde::Deserialize;
@@ -53,6 +54,12 @@ pub struct MenuItem {
     /// Texts of a plain submenu. Each one is numbered like an item right after this one.
     #[serde(default)]
     pub submenu: Vec<String>,
+    /// Shows a check mark.
+    #[serde(default)]
+    pub checked: bool,
+    /// A title above the items after it. It can't be chosen.
+    #[serde(default)]
+    pub heading: bool,
 }
 
 /// The number of the chosen item, counted across all groups. For an app in the submenu, it's the number
@@ -148,8 +155,16 @@ impl Builder<'_> {
                 menu.addItem(&NSMenuItem::separatorItem(self.main));
             }
             for item in group {
+                if item.heading {
+                    menu.addItem(&self.heading(&item.text));
+                    number += 1;
+                    continue;
+                }
                 let row = self.row(&item.text, item.key, Chosen::Item(number));
                 row.setEnabled(item.enabled);
+                if item.checked {
+                    row.setState(NSControlStateValueOn);
+                }
                 let symbol = match item.key {
                     Some(Key::Trash) => Some("trash"),
                     Some(Key::Share) => Some("square.and.arrow.up"),
@@ -183,6 +198,19 @@ impl Builder<'_> {
             }
         }
         menu
+    }
+
+    fn heading(&self, text: &str) -> Retained<NSMenuItem> {
+        let text = NSString::from_str(text);
+        // Before macOS 14, there were no headings, so use a dimmed item.
+        let known = NSMenuItem::class().class_method(sel!(sectionHeaderWithTitle:));
+        if known.is_some() {
+            return NSMenuItem::sectionHeaderWithTitle(&text, self.main);
+        }
+        let row = NSMenuItem::new(self.main);
+        row.setTitle(&text);
+        row.setEnabled(false);
+        row
     }
 
     fn submenu(&mut self, texts: &[String], first: usize) -> Retained<NSMenu> {

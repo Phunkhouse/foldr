@@ -10,22 +10,22 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- FLD-28 is merged (PR 42) and installed: the folded sidebar opens over the panes on hover, keyboard focus or dragging items over it (`src/unfold.ts`). The owner hasn't tried it in the installed app yet.
-- `fix/message-bar-width` is waiting for the owner's review. Messages picked up the Get info panel's 320 px width, because both used the same class name. The panel now has its own. The headings in the folded sidebar that opens on hover also have more space below them. It raises the version to 0.3.1, which isn't installed.
+- `feat/sort-menu` is waiting for the owner's review: the first half of FLD-29. It adds sorting by kind, last opened, created, added and tags, with a menu. Foldr reads such a detail only while a tab sorts by it (`Detail` in `browse.rs`, `platform/details.rs`). The list keeps its old order until the details are read (`shown` in `pane.ts`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight. The branch raises the version to 0.4.0, which isn't installed.
+- FLD-28 is finished (PRs 42 and 43): the folded sidebar opens over the panes on hover, keyboard focus or dragging items over it (`src/unfold.ts`). The owner confirmed it in the installed app.
 - The right-click menus are finished (FLD-22, PRs 29–32). Archives are made and extracted in `file_ops/archive.rs`, in the same hidden folder as copies. The `zip` package only reads and writes data, and Clippy rejects its own extract functions.
 - The sidebar is merged (FLD-20, PRs 26–28).
 - Stages 1–3 are merged (PRs 1–25), except the stage 1 checks the owner postponed to before the first release (FLD-19): Full Disk Access after another update, a real USB drive, Reduce Motion and VoiceOver.
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
 - All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
 - App versions are merged (PR 40). Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
-- 0.3.0 (`0dabe77`) is installed in Applications, with the same signing identity. The earlier version, 0.2.0 from `d752545`, is in `.local/previous`. The tag `v0.3.0` is only on the owner's Mac unless the owner has published it.
+- 0.3.1 (`c910e9d`) is installed in Applications, with the same signing identity. The earlier version, 0.3.0, is in `.local/previous`. The tags `v0.2.0`, `v0.3.0` and `v0.3.1` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-Review and merge the message bar fix, then install 0.3.1 when the owner says so. Mark FLD-28 as Done once the owner has tried it. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge the sort menu, then build grouping, the second half of FLD-29. Install 0.4.0 when the owner says so. FLD-30 moves the pane buttons to the title bar and isn't started. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -35,13 +35,14 @@ Review and merge the message bar fix, then install 0.3.1 when the owner says so.
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 133 UI tests and 140 Rust tests. After they ran, only documents changed.
-- Message bar and heading space, in a test copy with temporary files, light, English: a message spans the window with its close button at the right edge, and the icons stay at the same height when the folded sidebar opens. Not looked at in dark, in Czech or in the smallest window.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 136 UI tests and 143 Rust tests. After they ran, only UI test expectations (then rerun) and documents changed.
+- Sort menu, in a test copy with temporary files: the menu from the button and from the column headers, sorting by size, kind, tags, last opened and added, tag colors, and saved sorting for each tab after a restart. Not tested in the app: created, and folders and apps with real Spotlight dates.
+- Reading a folder of 10,000 files took at most 0.1 s with any sorting. With 1,000 subfolders, last opened took 0.5 s (development build, internal disk).
 - FLD-28, in a test copy with temporary files at 720 × 440: opening and closing with the pointer, also past the window's left edge and when switching apps, opening a place, the pair menu, renaming, the pairs panel, arrow keys, and dropping a file on a place. Dark in English, light in Czech. Not tested in the app: Reduce Motion, and reaching the sidebar with Tab.
 - Signing key, 2026-12-28: no app is always allowed to use it. `codesign` waited for an answer before signing.
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PR 42, with every job. Not known yet for the message bar fix.
+- Hosted CI: passed for PRs 42 and 43, with every job. Not known yet for the sort menu.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

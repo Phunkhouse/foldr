@@ -26,6 +26,18 @@ export const en = {
   name: 'Name',
   size: 'Size',
   modified: 'Modified',
+  opened: 'Last opened',
+  created: 'Created',
+  added: 'Added',
+  tags: 'Tags',
+  sort: 'Sort',
+  sortHeading: 'Sort by',
+  /** The usual order first, then the reverse. */
+  orders: {
+    text: ['A to Z', 'Z to A'] as [string, string],
+    size: ['Largest first', 'Smallest first'] as [string, string],
+    date: ['Newest first', 'Oldest first'] as [string, string],
+  },
   sortBy: (column: string, state: 'none' | 'up' | 'down') =>
     `Sort by ${column}${{ none: '', up: ', ascending', down: ', descending' }[state]}`,
   kinds: { folder: 'folder', package: 'package', file: 'file' },

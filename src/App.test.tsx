@@ -188,6 +188,58 @@ describe('browsing', () => {
     expect(right().getByRole('button', { name: 'Sort by Name, descending' })).toBeTruthy()
   })
 
+  it('sorts from the menu and shows the field in the last column', async () => {
+    await open()
+    const choose = async (text: string, open: () => void) => {
+      mock.showMenu.mockImplementationOnce(async (groups) => groups.flat().findIndex((i) => i.text === text))
+      const before = mock.showMenu.mock.calls.length
+      open()
+      await waitFor(() => expect(mock.showMenu.mock.calls.length).toBe(before + 1))
+      return mock.showMenu.mock.lastCall?.[0] ?? []
+    }
+    const button = () => right().getByRole('button', { name: 'Sort' })
+    const work = { name: 'Work', color: 4 }
+    mock.listFolder.mockResolvedValueOnce([
+      entry(70, 'plain.txt'),
+      entry(71, 'plan.txt', { detail: [work, { name: 'Home', color: 0 }] }),
+    ])
+    const [fields, orders] = await choose('Tags', () => fireEvent.click(button()))
+    expect(fields?.map((i) => i.text)).toEqual([
+      'Sort by',
+      'Name',
+      'Size',
+      'Kind',
+      'Modified',
+      'Last opened',
+      'Created',
+      'Added',
+      'Tags',
+    ])
+    expect(fields?.[0]?.heading).toBe(true)
+    expect([...(fields ?? []), ...(orders ?? [])].filter((i) => i.checked).map((i) => i.text)).toEqual([
+      'Name',
+      'A to Z',
+    ])
+    await row(right(), /^plan\.txt, file, 100 B, Work, Home$/)
+    expect(mock.listFolder.mock.lastCall).toEqual([1, 4, 'tags'])
+    const names = () =>
+      right()
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')?.split(',')[0])
+    expect(names()).toEqual(['plan.txt', 'plain.txt'])
+    expect(right().queryByRole('button', { name: /^Sort by Modified/ })).toBeNull()
+    expect(button().title).toBe('Sort: Tags, A to Z')
+
+    // The column headers open the same menu.
+    const header = right().getByRole('button', { name: 'Sort by Tags, ascending' })
+    const again = await choose('Size', () => fireEvent.contextMenu(header))
+    expect(again[1]?.map((i) => i.text)).toEqual(['A to Z', 'Z to A'])
+    await waitFor(() => expect(button().title).toBe('Sort: Size, Largest first'))
+    expect(right().getByRole('button', { name: 'Sort by Modified' })).toBeTruthy()
+    await choose('Smallest first', () => fireEvent.click(button()))
+    await waitFor(() => expect(right().getByRole('button', { name: 'Sort by Size, ascending' })).toBeTruthy())
+  })
+
   it('explains a disconnected disk and can try again', async () => {
     await open()
     mock.openPair.mockResolvedValue([home, missing])
@@ -1179,8 +1231,8 @@ describe('tabs', () => {
     expect([tabs(left()), opened(left())]).toEqual([['me', 'Work'], 'Work'])
     // Only the open tabs are read.
     expect(mock.listFolder.mock.calls).toEqual([
-      [0, work.id],
-      [1, photos.id],
+      [0, work.id, 'name'],
+      [1, photos.id, 'name'],
     ])
     fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
     await row(left(), /hill\.jpg/)

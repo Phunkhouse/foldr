@@ -699,6 +699,12 @@ svg {
   color: var(--ink);
 }
 
+.column-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .column.size {
   justify-content: flex-end;
 }
@@ -843,24 +849,66 @@ svg {
 
 .cell-name small,
 .cell-size,
-.cell-date {
+.cell-last {
   color: var(--muted);
   font-size: 12px;
 }
 
 .cell-size,
-.cell-date {
+.cell-last {
   overflow: hidden;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Finder's tag colors, in the order of its numbers. */
+.tag-dots {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 5px;
+}
+
+.tag-dots:empty {
+  display: none;
+}
+
+.tag-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8e8e93;
+}
+
+.tag-dots [data-color="2"] {
+  background: #34a853;
+}
+
+.tag-dots [data-color="3"] {
+  background: #a45bd6;
+}
+
+.tag-dots [data-color="4"] {
+  background: #3f86f0;
+}
+
+.tag-dots [data-color="5"] {
+  background: #e8b917;
+}
+
+.tag-dots [data-color="6"] {
+  background: #e5484d;
+}
+
+.tag-dots [data-color="7"] {
+  background: #ee8a1d;
+}
+
 .cell-size {
   text-align: right;
 }
 
-.pane.active .row[aria-selected="true"] :is(.cell-size, .cell-date, small) {
+.pane.active .row[aria-selected="true"] :is(.cell-size, .cell-last, small) {
   color: inherit;
 }
 
@@ -912,8 +960,8 @@ svg {
     grid-template-columns: minmax(0, 1fr) 70px;
   }
 
-  .column.modified,
-  .cell-date,
+  .column.last,
+  .cell-last,
   .step.earlier {
     display: none;
   }

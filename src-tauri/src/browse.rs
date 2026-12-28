@@ -1,24 +1,36 @@
 //! Read-only browsing: folder contents, locations and paths typed by the user.
 use crate::{
     error::{explain, AppError, Result},
+    library::SortKey,
     platform,
     registry::{Identity, Registry},
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     ffi::OsString,
     fs,
+    os::unix::fs::PermissionsExt,
     path::{Component, Path, PathBuf},
-    time::UNIX_EPOCH,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Folder,
     /// A folder that Finder treats as a single file, such as an app.
     Package,
     File,
+}
+
+/// What the list is sorted by, if it isn't in every entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Detail {
+    Date(i64),
+    Text(String),
+    Tags(Vec<platform::Tag>),
 }
 
 #[derive(Debug)]
@@ -31,6 +43,7 @@ pub struct Found {
     pub hidden: bool,
     pub size: Option<u64>,
     pub modified: Option<i64>,
+    pub detail: Option<Detail>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -43,6 +56,7 @@ pub struct Entry {
     pub hidden: bool,
     pub size: Option<u64>,
     pub modified: Option<i64>,
+    pub detail: Option<Detail>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -139,16 +153,58 @@ pub fn places(
     }
 }
 
-pub fn read_folder(path: &Path) -> Result<Vec<Found>> {
+/// Items with the same extension usually have the same type, and asking macOS about each one is slow.
+type TypeNames = HashMap<(Option<OsString>, Kind, bool, bool), Option<String>>;
+
+/// Everything in a folder. `sort` adds the detail for this sorting, because reading all of them is slow.
+pub fn read_folder(path: &Path, sort: SortKey) -> Result<Vec<Found>> {
     let fail = |e| explain(path, AppError::from(e));
     let mut found = Vec::new();
+    let mut types = TypeNames::new();
     for item in fs::read_dir(path).map_err(fail)? {
         let item = item.map_err(fail)?;
         // An item can disappear while its folder is being read, so skip it.
         let Ok(meta) = item.metadata() else { continue };
-        found.push(describe_item(item.file_name(), item.path(), &meta));
+        let mut item = describe_item(item.file_name(), item.path(), &meta);
+        item.detail = detail(&item, &meta, sort, &mut types);
+        found.push(item);
     }
     Ok(found)
+}
+
+fn detail(
+    item: &Found,
+    meta: &fs::Metadata,
+    sort: SortKey,
+    types: &mut TypeNames,
+) -> Option<Detail> {
+    let path = &item.path;
+    match sort {
+        SortKey::Name | SortKey::Size | SortKey::Modified => None,
+        SortKey::Kind => {
+            // Without an extension, a file that can run is a different type.
+            let runs = item.kind == Kind::File && meta.permissions().mode() & 0o111 != 0;
+            let extension = path.extension().map(|e| e.to_ascii_lowercase());
+            types
+                .entry((extension, item.kind, item.link, runs))
+                .or_insert_with(|| platform::type_name(path))
+                .clone()
+                .map(Detail::Text)
+        }
+        SortKey::Opened => platform::last_opened(path, meta).map(Detail::Date),
+        SortKey::Created => millis(meta.created()).map(Detail::Date),
+        SortKey::Added => platform::added(path).map(Detail::Date),
+        SortKey::Tags => Some(platform::tags(path))
+            .filter(|tags| !tags.is_empty())
+            .map(Detail::Tags),
+    }
+}
+
+fn millis(time: std::io::Result<SystemTime>) -> Option<i64> {
+    match time.ok()?.duration_since(UNIX_EPOCH) {
+        Ok(d) => i64::try_from(d.as_millis()).ok(),
+        Err(e) => i64::try_from(e.duration().as_millis()).ok().map(|ms| -ms),
+    }
 }
 
 /// One item, without reading its folder.
@@ -171,13 +227,6 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
         true => Kind::Folder,
         false => Kind::File,
     };
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|t| match t.duration_since(UNIX_EPOCH) {
-            Ok(d) => i64::try_from(d.as_millis()).ok(),
-            Err(e) => i64::try_from(e.duration().as_millis()).ok().map(|ms| -ms),
-        });
     Found {
         hidden: platform::is_hidden(&name, meta),
         identity: Identity::of(meta),
@@ -186,7 +235,8 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
         path,
         kind,
         link,
-        modified,
+        modified: millis(meta.modified()),
+        detail: None,
     }
 }
 
@@ -208,6 +258,7 @@ pub fn register(registry: &Registry, slot: u8, request: u64, found: Vec<Found>) 
             hidden: f.hidden,
             size: f.size,
             modified: f.modified,
+            detail: f.detail,
         })
         .collect()
 }
@@ -345,7 +396,7 @@ mod tests {
         symlink(p.join("folder"), p.join("to-folder")).unwrap();
         symlink("/no/such/place", p.join("broken")).unwrap();
 
-        let found = read_folder(p).unwrap();
+        let found = read_folder(p, SortKey::Name).unwrap();
         assert_eq!(found.len(), 6);
         let file = find(&found, "file.txt");
         assert_eq!(
@@ -373,22 +424,55 @@ mod tests {
     }
 
     #[test]
+    fn adds_only_the_detail_for_the_sorting() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        for name in ["a.txt", "b.TXT", "tool", "plain"] {
+            fs::write(p.join(name), "").unwrap();
+        }
+        fs::set_permissions(p.join("tool"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir(p.join("folder")).unwrap();
+        for sort in [SortKey::Name, SortKey::Size, SortKey::Modified] {
+            let found = read_folder(p, sort).unwrap();
+            assert!(found.iter().all(|f| f.detail.is_none()));
+        }
+        for sort in [SortKey::Created, SortKey::Added] {
+            let found = read_folder(p, sort).unwrap();
+            assert!(found
+                .iter()
+                .all(|f| matches!(f.detail, Some(Detail::Date(ms)) if ms > 1_600_000_000_000)));
+        }
+        for sort in [SortKey::Opened, SortKey::Tags] {
+            assert_eq!(find(&read_folder(p, sort).unwrap(), "a.txt").detail, None);
+        }
+        let found = read_folder(p, SortKey::Kind).unwrap();
+        let kind = |name| find(&found, name).detail.clone().unwrap();
+        assert_eq!(kind("a.txt"), kind("b.TXT"));
+        assert_ne!(kind("a.txt"), kind("folder"));
+        assert_ne!(kind("tool"), kind("plain"));
+        assert!(matches!(kind("folder"), Detail::Text(name) if !name.is_empty()));
+    }
+
+    #[test]
     fn explains_why_a_folder_cannot_be_read() {
         let dir = tempfile::tempdir().unwrap();
         let (file, locked) = (dir.path().join("file"), dir.path().join("locked"));
         fs::write(&file, "").unwrap();
         fs::create_dir(&locked).unwrap();
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
-        let denied = read_folder(&locked).map(|_| ());
+        let denied = read_folder(&locked, SortKey::Name).map(|_| ());
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
 
         assert_eq!(denied, Err(AppError::NoAccess));
-        assert_eq!(read_folder(&file).map(|_| ()), Err(AppError::NotFolder));
         assert_eq!(
-            read_folder(&dir.path().join("missing")).map(|_| ()),
+            read_folder(&file, SortKey::Name).map(|_| ()),
+            Err(AppError::NotFolder)
+        );
+        assert_eq!(
+            read_folder(&dir.path().join("missing"), SortKey::Name).map(|_| ()),
             Err(AppError::NotFound)
         );
-        let off = read_folder(Path::new("/Volumes/No Such Disk 42/x")).map(|_| ());
+        let off = read_folder(Path::new("/Volumes/No Such Disk 42/x"), SortKey::Name).map(|_| ());
         assert_eq!(off, Err(AppError::DiskOff("No Such Disk 42".into())));
     }
 
