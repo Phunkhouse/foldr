@@ -204,7 +204,7 @@ Custom shortcut remapping is not mandatory for MVP.
 - Locations are iCloud Drive and local disks, with their free space. Disks that can be ejected have an eject button. macOS ejects every disk on the same device, so say which ones can be unplugged. Never eject during a copy or move. Tabs on an ejected disk go to the home folder.
 - A pair opens in both panes. A place opens in the active pane, or in the other pane with ⌥ click.
 - Dropping files on a place copies them there, or moves them with ⌘, under the same rules as dragging between panes (R11).
-- The sidebar can be folded to icons. Resting the pointer on it or reaching it with the keyboard then shows the full sidebar over the panes. The panes don't move. It folds again when the pointer or keyboard leaves, but stays open for its menu, the pairs panel and renaming a pair (owner, 2026-12-28, FLD-28). Dragging items over it opens it too (**proposal**, built in FLD-28, for the owner to confirm).
+- The sidebar can be folded to icons. Resting the pointer on it or reaching it with the keyboard then shows the full sidebar over the panes. The panes don't move. It folds again when the pointer or keyboard leaves, but stays open for its menu, the pairs panel and renaming a pair (owner, 2026-12-28, FLD-28). Dragging items over it opens it too (confirmed by the owner, 2026-12-28).
 
 Every favorite can be removed, also the standard ones, and added again. This choice and pinned folders stay on this device.
 

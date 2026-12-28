@@ -10,7 +10,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- FLD-28 is on `feat/sidebar-hover`, waiting for the owner's review: the folded sidebar opens over the panes on hover or keyboard focus (`src/unfold.ts`). It raises the version to 0.3.0, which isn't installed. The owner still has to confirm that dragging items over it opens it too.
+- FLD-28 is on `feat/sidebar-hover`, waiting for the owner's review: the folded sidebar opens over the panes on hover or keyboard focus (`src/unfold.ts`). It raises the version to 0.3.0, which isn't installed. Dragging items over it opens it too, which the owner confirmed on 2026-12-28.
 - The right-click menus are finished (FLD-22, PRs 29–32). Archives are made and extracted in `file_ops/archive.rs`, in the same hidden folder as copies. The `zip` package only reads and writes data, and Clippy rejects its own extract functions.
 - The sidebar is merged (FLD-20, PRs 26–28).
 - Stages 1–3 are merged (PRs 1–25), except the stage 1 checks the owner postponed to before the first release (FLD-19): Full Disk Access after another update, a real USB drive, Reduce Motion and VoiceOver.
