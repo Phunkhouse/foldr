@@ -39,7 +39,7 @@ Review and merge the settings window, then install 0.8.0 when the owner says so.
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 168 UI tests, and `pnpm verify:rust` with 150 Rust tests. After they ran, only documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 168 UI tests, and `pnpm verify:rust` with 152 Rust tests. After they ran, only documents changed.
 - Settings window, in a test copy with temporary files: the menu in English and Czech, ⌘ and comma, Escape, ⌘W, every setting in both windows, light and dark, access off and unknown, a save error, moving it, and closing the main window with settings open. The main window's position was saved. Not tested in the app: access on, Open System Settings, a restart with the new settings, and VoiceOver.
 - Pair icons, in a test copy: pairs saved in the old format, the picker from the menu and the panel, a new pair, the arrow keys, Escape, the folded and open sidebar, a restart, light, dark and Czech. Not tested with VoiceOver.
 - Title bar buttons, in a test copy with temporary files, light in English at 1201 × 760 and 1158 × 760: moving the window by the empty part of the title bar, the sort menu's position, Back, Parent folder and Refresh in the right pane, the New folder panel, and no outline around the list after a click. With the built interface and made-up folders in a browser: dark, Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. Not tested: VoiceOver.

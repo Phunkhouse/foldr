@@ -53,15 +53,33 @@ pub fn set_language<R: Runtime>(app: &AppHandle<R>, language: Language) -> tauri
 
 /// Make the window as tall as its page, within reason.
 pub fn fit<R: Runtime>(window: &WebviewWindow<R>, height: f64) -> tauri::Result<()> {
-    if !height.is_finite() {
-        return Ok(());
+    match allowed_height(height) {
+        Some(height) => window.set_size(LogicalSize::new(WIDTH, height)),
+        None => Ok(()),
     }
-    window.set_size(LogicalSize::new(WIDTH, height.clamp(300.0, 800.0)))
+}
+
+fn allowed_height(height: f64) -> Option<f64> {
+    height.is_finite().then(|| height.clamp(300.0, 800.0))
 }
 
 /// Foldr quits when its last window closes, so settings must not stay open alone.
 pub fn close<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.destroy();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed_height;
+
+    #[test]
+    fn the_window_stays_a_reasonable_height() {
+        assert_eq!(allowed_height(492.0), Some(492.0));
+        assert_eq!(allowed_height(-5.0), Some(300.0));
+        assert_eq!(allowed_height(1e9), Some(800.0));
+        assert_eq!(allowed_height(f64::NAN), None);
+        assert_eq!(allowed_height(f64::INFINITY), None);
     }
 }

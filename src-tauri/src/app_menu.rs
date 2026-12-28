@@ -10,7 +10,7 @@ use tauri::{
 
 pub const SETTINGS: &str = "settings";
 
-/// macOS runs the standard items itself, so only their names are here. The Czech ones follow Apple's apps.
+/// macOS runs the standard items itself, so only their names are here. The Czech ones follow macOS, except Copy, which matches Foldr's right-click menu.
 struct Texts {
     about: &'static str,
     settings: &'static str,
@@ -79,7 +79,7 @@ const CS: Texts = Texts {
     full_screen: "Přepnout režim celé obrazovky",
     window: "Okno",
     minimize: "Minimalizovat",
-    zoom: "Změnit velikost",
+    zoom: "Přepnout velikost",
     help: "Nápověda",
 };
 

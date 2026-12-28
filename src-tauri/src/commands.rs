@@ -95,6 +95,23 @@ impl Foldr {
         self.choices().language
     }
 
+    /// Save the latest choices, including any that couldn't be saved before.
+    fn store_prefs(&self, folded: Option<bool>) -> Result<()> {
+        let mut library = self.library();
+        // Read after locking the library, so an older choice is never saved over a newer one.
+        let chosen = *self.chosen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut prefs = library.prefs().clone();
+        if let Some(chosen) = chosen {
+            prefs.theme = chosen.theme;
+            prefs.language = chosen.language;
+            prefs.show_hidden = chosen.show_hidden;
+        }
+        if let Some(folded) = folded {
+            prefs.sidebar_folded = folded;
+        }
+        library.save_prefs(prefs)
+    }
+
     /// Only the first call counts.
     pub fn on_language(&self, run: impl Fn(Language) + Send + Sync + 'static) {
         let _ = self.language_changed.set(Box::new(run));
@@ -1031,24 +1048,21 @@ pub async fn read_prefs(foldr: State<'_, Shared>) -> Result<Choices> {
 pub async fn save_prefs(choices: Choices, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
     background(move || {
-        let before = foldr.language();
-        *foldr.chosen.lock().unwrap_or_else(|e| e.into_inner()) = Some(choices);
-        if let Some(watch) = &*foldr.prefs_watch.lock().unwrap_or_else(|e| e.into_inner()) {
-            let _ = watch.send(choices);
-        }
-        if before != choices.language {
-            if let Some(run) = foldr.language_changed.get() {
-                run(choices.language);
+        {
+            // Held to the end of the block, so the window and the menu hear about changes in order.
+            let watch = foldr.prefs_watch.lock().unwrap_or_else(|e| e.into_inner());
+            let before = foldr.language();
+            *foldr.chosen.lock().unwrap_or_else(|e| e.into_inner()) = Some(choices);
+            if let Some(watch) = &*watch {
+                let _ = watch.send(choices);
+            }
+            if before != choices.language {
+                if let Some(run) = foldr.language_changed.get() {
+                    run(choices.language);
+                }
             }
         }
-        let mut library = foldr.library();
-        let sidebar_folded = library.prefs().sidebar_folded;
-        library.save_prefs(Prefs {
-            theme: choices.theme,
-            language: choices.language,
-            show_hidden: choices.show_hidden,
-            sidebar_folded,
-        })
+        foldr.store_prefs(None)
     })
     .await
 }
@@ -1066,15 +1080,7 @@ pub async fn watch_prefs(on_change: Channel<Choices>, foldr: State<'_, Shared>) 
 #[tauri::command]
 pub async fn fold_sidebar(folded: bool, foldr: State<'_, Shared>) -> Result<()> {
     let foldr = foldr.inner().clone();
-    background(move || {
-        let mut library = foldr.library();
-        let prefs = library.prefs().clone();
-        library.save_prefs(Prefs {
-            sidebar_folded: folded,
-            ..prefs
-        })
-    })
-    .await
+    background(move || foldr.store_prefs(Some(folded))).await
 }
 
 #[tauri::command]
@@ -1688,6 +1694,30 @@ mod tests {
         // Changing only the theme doesn't rebuild the menu.
         assert_eq!(*languages.lock().unwrap(), [Language::Cs]);
         assert_eq!(foldr.language(), Language::Cs);
+    }
+
+    #[test]
+    fn folding_the_sidebar_also_saves_a_choice_that_failed_to_save() {
+        let home = tempfile::tempdir().unwrap();
+        // A folder in the way of the temporary file makes saving fail.
+        let blocker = home.path().join("settings/settings.new");
+        fs::create_dir_all(&blocker).unwrap();
+        let app = app(home.path());
+        let main = window(&app, "main");
+        let settings = window(&app, "settings");
+
+        let choices = json!({ "theme": "dark", "language": "cs", "showHidden": true });
+        let saved = call(&settings, "save_prefs", json!({ "choices": choices }));
+        assert_eq!(saved.unwrap_err()["code"], "saveFailed");
+        fs::remove_dir(&blocker).unwrap();
+        call(&main, "fold_sidebar", json!({ "folded": true })).unwrap();
+
+        let file = fs::read(home.path().join("settings/settings.json")).unwrap();
+        let file: Value = serde_json::from_slice(&file).unwrap();
+        assert_eq!(
+            file["prefs"],
+            json!({ "theme": "dark", "language": "cs", "showHidden": true, "sidebarFolded": true })
+        );
     }
 
     #[test]
