@@ -1,4 +1,4 @@
-import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Place } from '../api'
 import * as api from '../api'
 import { errorText, useTexts } from '../i18n'
@@ -6,48 +6,25 @@ import type { Pane, PaneAction } from '../pane'
 import { Icon } from './icons'
 import { Popover } from './Popover'
 
-const SHOWN = 2
-
 type Props = {
   slot: number
   pane: Pane
   dispatch: (action: PaneAction) => void
-  onParent: () => void
   editing: boolean
   setEditing: (editing: boolean) => void
-  creating: boolean
-  setCreating: (creating: boolean) => void
-  onCreated: (place: number, name: string) => void
   onCrumb: (id: number) => void
   onDone: () => void
-  /** Says how the list is sorted and grouped now. */
-  sortTitle: string
-  /** Opens the sort menu at this point. */
-  onSort: (e: MouseEvent, at: api.Point) => void
 }
 
-export function PathBar({
-  slot,
-  pane,
-  dispatch,
-  onParent,
-  editing,
-  setEditing,
-  creating,
-  setCreating,
-  onCreated,
-  onCrumb,
-  onDone,
-  sortTitle,
-  onSort,
-}: Props) {
+export function PathBar({ slot, pane, dispatch, editing, setEditing, onCrumb, onDone }: Props) {
   const t = useTexts()
   const disk = useRef<HTMLButtonElement>(null)
-  const add = useRef<HTMLButtonElement>(null)
+  const path = useRef<HTMLElement>(null)
   const [volumes, setVolumes] = useState<Place[] | null>(null)
   const loadingVolumes = useRef(false)
   const [volume, ...folders] = pane.place.crumbs
-  const shown = folders.slice(-SHOWN)
+  const fitting = useFitting(path, pane.place, editing)
+  const shown = folders.slice(-fitting)
 
   const openVolumes = () => {
     if (volumes) return setVolumes(null)
@@ -64,36 +41,6 @@ export function PathBar({
 
   return (
     <div className="path">
-      <button
-        type="button"
-        className="tool"
-        aria-label={t.back}
-        title={t.back}
-        disabled={!pane.back.length}
-        onClick={() => dispatch({ type: 'back' })}
-      >
-        <Icon name="back" />
-      </button>
-      <button
-        type="button"
-        className="tool"
-        aria-label={t.forward}
-        title={t.forward}
-        disabled={!pane.forward.length}
-        onClick={() => dispatch({ type: 'forward' })}
-      >
-        <Icon name="forward" />
-      </button>
-      <button
-        type="button"
-        className="tool"
-        aria-label={t.parent}
-        title={t.parent}
-        disabled={pane.place.crumbs.length < 2}
-        onClick={onParent}
-      >
-        <Icon name="up" />
-      </button>
       {editing ? (
         <PathForm
           key={pane.place.id}
@@ -112,7 +59,7 @@ export function PathBar({
         />
       ) : (
         <>
-          <nav className="crumbs" title={pane.place.path}>
+          <nav ref={path} className="crumbs" title={pane.place.path}>
             <button
               ref={disk}
               type="button"
@@ -125,7 +72,7 @@ export function PathBar({
             >
               {volume?.name} <span aria-hidden="true">▾</span>
             </button>
-            {folders.length > SHOWN && (
+            {folders.length > shown.length && (
               <span className="sep" aria-hidden="true">
                 › …
               </span>
@@ -133,7 +80,7 @@ export function PathBar({
             {shown.map((crumb, i) => {
               const current = i === shown.length - 1
               return (
-                <span key={crumb.id} className={current ? 'step' : 'step earlier'}>
+                <span key={crumb.id} className="step">
                   <span className="sep" aria-hidden="true">
                     ›
                   </span>
@@ -160,52 +107,6 @@ export function PathBar({
           </button>
         </>
       )}
-      <button
-        ref={add}
-        type="button"
-        className="tool"
-        aria-label={t.newFolder}
-        title={`${t.newFolder} (⇧⌘N)`}
-        aria-expanded={creating}
-        disabled={!pane.entries}
-        onClick={() => setCreating(!creating)}
-      >
-        <Icon name="newFolder" />
-      </button>
-      <button
-        type="button"
-        className={pane.sort.group ? 'tool sort on' : 'tool sort'}
-        aria-label={t.sortAndGroup}
-        title={sortTitle}
-        aria-haspopup="menu"
-        onClick={(e) => {
-          const box = e.currentTarget.getBoundingClientRect()
-          onSort(e, { x: box.left, y: box.bottom + 4 })
-        }}
-      >
-        <Icon name="sort" />
-      </button>
-      <button
-        type="button"
-        className="tool refresh"
-        aria-label={t.refresh}
-        title={`${t.refresh} (⌘R)`}
-        onClick={() => dispatch({ type: 'refresh' })}
-      >
-        <Icon name="refresh" />
-      </button>
-      {creating && (
-        <Popover label={t.newFolder} anchor={add} align="right" onClose={() => setCreating(false)}>
-          <FolderForm
-            place={pane.place.id}
-            onCreated={(name) => {
-              setCreating(false)
-              onCreated(pane.place.id, name)
-              onDone()
-            }}
-          />
-        </Popover>
-      )}
       {volumes && (
         <Popover label={t.chooseDisk} anchor={disk} align="left" onClose={() => setVolumes(null)}>
           {volumes.map((place) => (
@@ -228,54 +129,57 @@ export function PathBar({
   )
 }
 
-function FolderForm({ place, onCreated }: { place: number; onCreated: (name: string) => void }) {
-  const t = useTexts()
-  const [name, setName] = useState('')
-  const [error, setError] = useState<api.AppError | null>(null)
-  const busy = useRef(false)
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy.current) return
-    busy.current = true
-    try {
-      await api.createFolder(place, name)
-      onCreated(name)
-    } catch (reason) {
-      setError(api.toError(reason))
-    } finally {
-      busy.current = false
+/**
+ * How many of the last folders fit in the path row. The current folder always counts, and is shortened if needed.
+ * The names are measured in the row itself, so the result matches its font.
+ */
+function useFitting(row: RefObject<HTMLElement | null>, place: Place, editing: boolean): number {
+  const [found, setFound] = useState({ place, count: Number.POSITIVE_INFINITY })
+  useLayoutEffect(() => {
+    const nav = row.current
+    if (!nav || editing) return
+    const width = (text: string, className: string, current = false) => {
+      const probe = document.createElement('span')
+      probe.className = `${className} probe`
+      probe.textContent = text
+      if (current) probe.setAttribute('aria-current', 'location')
+      nav.append(probe)
+      const { width } = probe.getBoundingClientRect()
+      probe.remove()
+      return width
     }
-  }
+    const [disk, ...folders] = place.crumbs
+    const first = width(`${disk?.name} ▾`, 'crumb', !folders.length)
+    const separator = width('›', 'sep')
+    const cut = width('› …', 'sep')
+    const steps = folders.map(({ name }, i) => separator + width(name, 'crumb', i === folders.length - 1))
+    const { paddingLeft, paddingRight } = getComputedStyle(nav)
+    const padding = (Number.parseFloat(paddingLeft) || 0) + (Number.parseFloat(paddingRight) || 0)
+    const update = () => {
+      // The browser rounds this width, so leave a pixel free.
+      const space = nav.clientWidth - 1 - padding - first
+      const count = countFitting(steps, space, cut)
+      setFound((now) => (now.place === place && now.count === count ? now : { place, count }))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [row, place, editing])
+  return found.place === place ? found.count : Number.POSITIVE_INFINITY
+}
 
-  return (
-    <form onSubmit={submit}>
-      <div className="line">
-        <input
-          type="text"
-          value={name}
-          aria-label={t.newFolderName}
-          placeholder={t.newFolderName}
-          aria-invalid={error !== null}
-          aria-describedby={error ? 'folder-error' : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(e) => {
-            setName(e.target.value)
-            setError(null)
-          }}
-        />
-        <button type="submit" className="button" disabled={!name.trim()}>
-          {t.create}
-        </button>
-      </div>
-      {error && (
-        <p className="form-error" id="folder-error" role="alert">
-          {errorText(t, error)}
-        </p>
-      )}
-    </form>
-  )
+/** Counts from the end. `cut` is the width of the mark for the folders left out. */
+export function countFitting(steps: number[], space: number, cut: number): number {
+  if (steps.reduce((sum, step) => sum + step, 0) <= space) return steps.length
+  let left = space - cut
+  let count = 0
+  for (const step of [...steps].reverse()) {
+    left -= step
+    if (left < 0) break
+    count += 1
+  }
+  return Math.max(count, 1)
 }
 
 type FormProps = {

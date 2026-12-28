@@ -35,6 +35,7 @@ export function App({ start }: { start: Start }) {
   const [active, setActive] = useState(start.activePane)
   const [split, setSplit] = useState(start.split)
   const [dragging, setDragging] = useState(false)
+  const [tools, setTools] = useState<HTMLElement | null>(null)
   const t = dictionaries[prefs.language]
   const [messages, setMessages] = useState<Message[]>(() => {
     const texts = dictionaries[start.prefs.language]
@@ -458,7 +459,12 @@ export function App({ start }: { start: Start }) {
   return (
     <TextsProvider value={t}>
       <main className="app">
-        <TitleBar prefs={prefs} onPrefs={changePrefs} />
+        <TitleBar
+          prefs={prefs}
+          onPrefs={changePrefs}
+          paneName={active ? t.rightPane : t.leftPane}
+          toolsRef={setTools}
+        />
         <div className="body">
           <Sidebar
             folded={prefs.sidebarFolded}
@@ -484,6 +490,7 @@ export function App({ start }: { start: Start }) {
                     key={slot}
                     slot={slot}
                     active={active === slot}
+                    tools={active === slot ? tools : null}
                     pane={pane}
                     tabs={tabs}
                     onTabs={onTabs}
