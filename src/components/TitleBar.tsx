@@ -33,6 +33,7 @@ export function TitleBar({ prefs, onPrefs, paneName, toolsRef }: Props) {
         <Logo />
         <span data-tauri-drag-region>Foldr</span>
       </div>
+      <span className="rule" aria-hidden="true" data-tauri-drag-region />
       <button
         type="button"
         className="tool"

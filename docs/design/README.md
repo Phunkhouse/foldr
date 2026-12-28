@@ -14,7 +14,7 @@ Decided by the owner on 2026-11-29:
 - Before opening any folders, offer to set up file access once. Explain what it includes and let the user skip it (D-11).
 - Hold ⌘ while dragging to move. A drop on a folder in the list goes inside it (owner, 2026-12-27).
 - Use one sidebar for both panes, with pairs, favorites and locations. It can be folded to icons (D-12, FLD-20). Pairs are no longer in the title bar.
-- The title bar has one set of buttons for the active pane: Back, Forward and Parent folder on the left, New folder, Sort and group, and Refresh on the right, then a divider and Settings (D-15). Using one doesn't change the active pane, and the keyboard continues in its list. Go to path stays in each pane.
+- The title bar has one set of buttons for the active pane: Back, Forward and Parent folder on the left, New folder, Sort and group, and Refresh on the right, then a divider and Settings (D-15). A divider also separates the logo and name from the buttons (owner, 2026-12-28). Using one doesn't change the active pane, and the keyboard continues in its list. Go to path stays in each pane.
 - The path row is 34 px high and shows as many folders as fit. The disk and the current folder always stay, and "…" replaces the folders left out after the disk. Only in panes up to 200 px wide does the row show just the current folder.
 - Right-click menus are native macOS menus, so they look and work like those in other apps. For their contents, follow the prototype linked in FLD-22 (D-13).
 - Always make the active pane and keyboard focus clear (AC-01, NFR-09).

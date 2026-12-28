@@ -241,6 +241,11 @@ svg {
   background: var(--line);
 }
 
+/* The buttons have space around their icons, but the name doesn't. */
+.brand + .rule {
+  margin-left: 6px;
+}
+
 .brand {
   display: flex;
   gap: 9px;
