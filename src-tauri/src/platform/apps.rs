@@ -177,7 +177,8 @@ pub fn type_group(path: &Path) -> Option<&'static str> {
         ("public.contact", "document"),
     ];
     let mut value = None;
-    // SAFETY: this key's value is a string. Its replacement needs another framework.
+    // SAFETY: this key's value is a string. Its replacement is UTType, which needs the
+    // UniformTypeIdentifiers framework and its package.
     #[allow(deprecated)]
     unsafe {
         file_url(path)?

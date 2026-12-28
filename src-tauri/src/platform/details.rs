@@ -137,6 +137,7 @@ pub fn last_opened(path: &Path, meta: &Metadata) -> Option<i64> {
     let other = [
         millis(meta.st_atime(), meta.st_atime_nsec()),
         millis(meta.st_birthtime(), meta.st_birthtime_nsec()),
+        millis(meta.st_mtime(), meta.st_mtime_nsec()),
     ];
     let same = |date: Option<i64>| date.is_some_and(|d| d.abs_diff(opened) <= 1);
     (!other.into_iter().any(same)).then_some(opened)
@@ -199,5 +200,12 @@ mod tests {
         assert_eq!(opened(&file), None);
         // Spotlight doesn't index temporary folders, and its replacement date must not be used.
         assert_eq!(opened(dir.path()), None);
+
+        // After a change, the replacement is the modified date.
+        let changed = dir.path().join("changed");
+        fs::create_dir(&changed).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(changed.join("new"), "").unwrap();
+        assert_eq!(opened(&changed), None);
     }
 }

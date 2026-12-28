@@ -130,12 +130,14 @@ export function PaneView({
     if (document.activeElement === document.body) focusList(slot)
   }, [tab, slot])
   const { entries, error, sort, shown: listed, selected } = pane
+  // After midnight, the groups must change together with the dates in the rows.
+  const today = new Date().toDateString()
   const { rows, groups } = useMemo(() => {
     const visible = (entries ?? []).filter((e) => showHidden || !e.hidden)
     const sorted = sortEntries(visible, listed, t.locale)
-    const groups = groupEntries(sorted, listed, t)
+    const groups = groupEntries(sorted, listed, t, new Date(today))
     return { rows: listed.group ? groups.flatMap((g) => g.entries) : sorted, groups }
-  }, [entries, showHidden, listed, t])
+  }, [entries, showHidden, listed, t, today])
   const chosen = rows.filter((e) => selected.has(e.id))
   const bytes = chosen.reduce((sum, e) => sum + (e.size ?? 0), 0)
   /** Both take the items away, so the keyboard continues from the next one. */

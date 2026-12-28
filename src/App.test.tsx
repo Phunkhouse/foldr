@@ -315,6 +315,22 @@ describe('browsing', () => {
     expect(option('d,').style.top).toBe('30px')
   })
 
+  it('moves items to another date group after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 23, 50) })
+    try {
+      const entries = [entry(21, 'notes.txt'), entry(40, 'hill.jpg', { modified: Date.now() })]
+      mock.listFolder.mockResolvedValue(entries)
+      const grouped = { place: photos, sort: { ...sort, group: 'modified' as const } }
+      await open({ panes: [oneTab(home), { activeTab: 0, tabs: [grouped] }] })
+      expect(right().getByRole('group', { name: 'Today, 1 item' })).toBeTruthy()
+      vi.setSystemTime(new Date(2026, 11, 29, 0, 10))
+      fireEvent.click(right().getByRole('option', { name: /^hill/ }))
+      expect(right().getByRole('group', { name: 'Yesterday, 1 item' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('explains a disconnected disk and can try again', async () => {
     await open()
     mock.openPair.mockResolvedValue([home, missing])
