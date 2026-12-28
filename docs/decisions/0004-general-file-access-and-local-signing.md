@@ -15,6 +15,7 @@ While testing stage 1, the owner asked to give Foldr general file access once, w
 - **Check:** Foldr tries to open the Trash folder, but never reads its contents. macOS has no official way to check, so this is only a hint and never blocks the user. An [Apple engineer advises](https://developer.apple.com/forums/thread/114452) against checking macOS's private permissions database.
 - **Privacy:** the choice is saved in `device.json` on this Mac and is never synced.
 - **Signing:** sign installed versions with the self-signed "Foldr Local Signing" certificate. It is in the owner's login keychain. It isn't marked as trusted, its private key can't be exported, and it is used only for Foldr.
+- **Using the key (owner, 2026-12-28):** macOS asks for the password each time something signs with the key, and no app is always allowed. Otherwise, software already running in the owner's account could probably sign itself as Foldr and get its Full Disk Access. That attack wasn't tested. The cost is one question per install.
 - **Installing:** `pnpm app:install` builds, signs and installs Foldr. It stops if Foldr is open, the installed app has a different ID, or the new version's identity doesn't match.
 
 ## Alternatives considered
