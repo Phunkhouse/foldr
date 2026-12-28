@@ -10,6 +10,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
+- FLD-28 is on `feat/sidebar-hover`, waiting for the owner's review: the folded sidebar opens over the panes on hover or keyboard focus (`src/unfold.ts`). It raises the version to 0.3.0, which isn't installed. Dragging items over it opens it too, which the owner confirmed on 2026-12-28.
 - The right-click menus are finished (FLD-22, PRs 29–32). Archives are made and extracted in `file_ops/archive.rs`, in the same hidden folder as copies. The `zip` package only reads and writes data, and Clippy rejects its own extract functions.
 - The sidebar is merged (FLD-20, PRs 26–28).
 - Stages 1–3 are merged (PRs 1–25), except the stage 1 checks the owner postponed to before the first release (FLD-19): Full Disk Access after another update, a real USB drive, Reduce Motion and VoiceOver.
@@ -23,7 +24,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge the FLD-28 PR, then install 0.3.0 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -33,11 +34,12 @@ The owner uses Foldr daily and goes through the list in [acceptance.md](acceptan
 
 ## Last verified
 
-- Revision: the commit that contains this file, which changes only documents since `d752545`. `pnpm verify:web` and `pnpm verify:rust` passed: 126 UI tests and 140 Rust tests.
+- Revision: the commit that contains this file. `pnpm verify:web` and `pnpm verify:rust` passed: 133 UI tests and 140 Rust tests. After they ran, only documents changed.
+- FLD-28, in a test copy with temporary files at 720 × 440: opening and closing with the pointer, also past the window's left edge and when switching apps, opening a place, the pair menu, renaming, the pairs panel, arrow keys, and dropping a file on a place. Dark in English, light in Czech. Not tested in the app: Reduce Motion, and reaching the sidebar with Tab.
 - Signing key, 2026-12-28: no app is always allowed to use it. `codesign` waited for an answer before signing.
 - The 0.2.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. In a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PR 40, with every job. For the trial PR, only `check` runs, because it changes only documents.
+- Hosted CI: passed for PR 40, with every job. Not known yet for the FLD-28 PR.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

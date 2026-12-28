@@ -249,25 +249,20 @@ svg {
 .sidebar {
   display: flex;
   flex: none;
+  width: 212px;
+}
+
+.sidebar-panel {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 12px;
-  width: 212px;
+  min-width: 0;
   padding: 8px;
   overflow: hidden auto;
   border-right: 1px solid var(--line);
   background: var(--chrome);
   scrollbar-width: none;
-}
-
-.sidebar.folded {
-  gap: 0;
-  width: 48px;
-}
-
-.sidebar.folded section + section {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
 }
 
 .sidebar-title {
@@ -276,12 +271,6 @@ svg {
   justify-content: space-between;
   height: 26px;
   padding-left: 8px;
-}
-
-.folded .sidebar-title {
-  justify-content: center;
-  height: 30px;
-  padding: 0;
 }
 
 .sidebar-title h2 {
@@ -333,9 +322,9 @@ svg {
   text-align: left;
 }
 
-.folded .spot {
-  justify-content: center;
-  padding: 0;
+/* Has a box of its own only in the folded sidebar. */
+.spot-in {
+  display: contents;
 }
 
 .spot-row > .spot:not(:last-child) {
@@ -1287,6 +1276,135 @@ legend {
   place-items: center;
 }
 
+/*
+ * Folded to icons. The sidebar keeps its 48 px, so the panes never move. Only the panel inside it grows, over the panes.
+ * Everything is always laid out at full width and the panel's edge uncovers it, so nothing wraps or jumps.
+ */
+.sidebar.folded {
+  position: relative;
+  z-index: 10;
+  width: 48px;
+}
+
+.folded .sidebar-panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  gap: 0;
+  width: 48px;
+  /* Keeps the shadow away from the title bar. */
+  clip-path: inset(0 -70px 0 0);
+  transition:
+    width 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 200ms ease-out;
+}
+
+.over .sidebar-panel {
+  width: 212px;
+  box-shadow: var(--shadow);
+  transition-duration: 240ms;
+}
+
+.folded .fade {
+  visibility: hidden;
+  opacity: 0;
+  translate: -5px 0;
+  transition:
+    visibility 90ms,
+    opacity 90ms linear,
+    translate 200ms var(--ease);
+}
+
+.over .fade {
+  visibility: visible;
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 50ms;
+  transition-duration: 160ms, 160ms, 240ms;
+}
+
+.over .fade:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.38;
+}
+
+.sidebar.folded:not(.over) .unpin {
+  visibility: hidden;
+}
+
+.folded .spot-row > .tool {
+  right: auto;
+  left: 167px;
+}
+
+/* A heading is exactly as high as the line it replaces, so the icons stay where they are. */
+.folded .sidebar-title {
+  position: relative;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 195px;
+  height: 30px;
+  padding-left: 4px;
+}
+
+.folded section + section .sidebar-title {
+  align-items: flex-start;
+  height: 17px;
+  padding-left: 8px;
+}
+
+.folded section + section h2 {
+  line-height: 20px;
+}
+
+.folded section + section .sidebar-title .tool {
+  position: absolute;
+  top: -4px;
+  right: 4px;
+}
+
+.folded section + section .sidebar-title::before {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 31px;
+  height: 1px;
+  background: var(--line);
+  content: "";
+  transition: opacity 90ms linear;
+}
+
+.over section + section .sidebar-title::before {
+  opacity: 0;
+}
+
+.folded .spot,
+.folded .spot-row > .spot {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+
+.folded .spot-in {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  width: 195px;
+  height: 30px;
+  padding: 0 8px;
+}
+
+.folded .spot-row > .spot:not(:last-child) > .spot-in {
+  padding-right: 32px;
+}
+
+.folded .initials {
+  flex: none;
+  width: 16px;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
 @keyframes appear {
   from {
     opacity: 0;
@@ -1307,5 +1425,9 @@ legend {
     animation-duration: 0.01ms !important;
     /* biome-ignore lint/complexity/noImportantStyles: Reduce Motion must override every transition */
     transition-duration: 0.01ms !important;
+  }
+
+  .over .fade {
+    transition-delay: 0s;
   }
 }
