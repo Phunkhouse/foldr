@@ -346,14 +346,14 @@ export function App({ start }: { start: Start }) {
     }
   }
 
-  const openCrumb = (slot: 0 | 1, id: number) => {
+  const openCrumb = (slot: 0 | 1, id: number, byMouse = false) => {
     const [pane, dispatch] = panes[slot]
     const at = pane.place.crumbs.findIndex((c) => c.id === id)
     const crumb = pane.place.crumbs[at]
     if (!crumb) return
     const crumbs = pane.place.crumbs.slice(0, at + 1)
     dispatch({ type: 'go', place: { ...crumb, path: parentPath(pane.place, crumbs.length), crumbs } })
-    focusList(slot)
+    focusList(slot, byMouse)
   }
 
   const openPlace = (place: Place, otherPane: boolean) => {
@@ -548,7 +548,7 @@ export function App({ start }: { start: Start }) {
                     onExtract={(entry) => extract(slot, entry)}
                     onPaste={(moving) => pasteEntries(slot, moving)}
                     copyTo={panes[slot ? 0 : 1][0].error ? null : places[slot ? 0 : 1].name}
-                    onCrumb={(id) => openCrumb(slot, id)}
+                    onCrumb={(id, byMouse) => openCrumb(slot, id, byMouse)}
                     onSwitch={focusList}
                   />
                 )

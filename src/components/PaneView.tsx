@@ -64,7 +64,7 @@ type Props = {
   onOpenWith: (entry: Entry) => void
   /** Adds the folder to the favorites or removes it. Without an entry, it's the open folder. */
   onFavorite: (entry: Entry | null, add: boolean) => void
-  onCrumb: (id: number) => void
+  onCrumb: (id: number, byMouse?: boolean) => void
   onSwitch: (slot: number) => void
 }
 
@@ -378,7 +378,7 @@ export function PaneView({
   }
   const paneName = slot ? t.rightPane : t.leftPane
   const parent = pane.place.crumbs.at(-2)
-  const goUp = () => parent && onCrumb(parent.id)
+  const goUp = (byMouse = false) => parent && onCrumb(parent.id, byMouse)
   const slow = useSlow(entries === null && !error, `${tab} ${pane.moves}`)
 
   return (
@@ -402,7 +402,7 @@ export function PaneView({
             creating={creating}
             setCreating={setCreating}
             onCreated={onCreated}
-            onDone={() => focusList(slot)}
+            onDone={(byMouse) => focusList(slot, byMouse)}
             sortTitle={t.sortedBy(t[sort.key], isUsual ? usual : reverse, sort.group ? t[sort.group] : null)}
             onSort={sortMenu}
           />,
@@ -478,7 +478,7 @@ export function PaneView({
           onPasteMove={() => paste(true)}
           onInfo={showInfo}
           onDuplicate={() => chosen.length > 0 && onDuplicate(chosen)}
-          onParent={goUp}
+          onParent={() => goUp()}
           onSwitch={onSwitch}
         />
         {error && (

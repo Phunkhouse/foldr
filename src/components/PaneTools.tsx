@@ -8,17 +8,20 @@ import { Popover } from './Popover'
 type Props = {
   pane: Pane
   dispatch: (action: PaneAction) => void
-  onParent: () => void
+  onParent: (byMouse: boolean) => void
   creating: boolean
   setCreating: (creating: boolean) => void
   onCreated: (place: number, name: string) => void
-  /** Returns the keyboard to the list. */
-  onDone: () => void
+  /** Returns the keyboard to the list. After a click, the list needs no outline. */
+  onDone: (byMouse?: boolean) => void
   /** Says how the list is sorted and grouped now. */
   sortTitle: string
   /** Opens the sort menu at this point. */
   onSort: (e: MouseEvent, at: api.Point) => void
 }
+
+/** The keyboard also sends a click, but without a count. */
+const clicked = (e: MouseEvent) => e.detail > 0
 
 /** The buttons in the title bar. They belong to the active pane. */
 export function PaneTools({
@@ -34,9 +37,9 @@ export function PaneTools({
 }: Props) {
   const t = useTexts()
   const add = useRef<HTMLButtonElement>(null)
-  const go = (type: 'back' | 'forward' | 'refresh') => () => {
+  const go = (type: 'back' | 'forward' | 'refresh') => (e: MouseEvent) => {
     dispatch({ type })
-    onDone()
+    onDone(clicked(e))
   }
 
   return (
@@ -67,7 +70,7 @@ export function PaneTools({
         aria-label={t.parent}
         title={t.parent}
         disabled={pane.place.crumbs.length < 2}
-        onClick={onParent}
+        onClick={(e) => onParent(clicked(e))}
       >
         <Icon name="up" />
       </button>

@@ -226,6 +226,12 @@ describe('browsing', () => {
     expect(tools().queryByRole('textbox')).toBeNull()
 
     activate(left())
+    const focus = vi.spyOn(list(left()), 'focus')
+    // Only the keyboard needs the outline around the list.
+    fireEvent.click(button('Refresh'), { detail: 1 })
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: false })
+    fireEvent.click(button('Refresh'))
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true })
     fireEvent.click(button('Back'))
     await row(left(), /notes\.txt/)
     expect(document.activeElement).toBe(list(left()))

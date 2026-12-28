@@ -26,7 +26,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-Try the title bar in the app window (see below), review and merge it, then install 0.5.0 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge the title bar, then install 0.5.0 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -36,8 +36,8 @@ Try the title bar in the app window (see below), review and merge it, then insta
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 146 UI tests, and `pnpm verify:rust` with 146 Rust tests. After the Rust checks ran, only UI tests and documents changed.
-- Title bar buttons, with the built interface and made-up folders: in WebKit off screen, the buttons acted on the active pane, the keyboard returned to its list, and no names were cut at 1158 × 760. In Chromium: the New folder panel, light and dark, English and Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. **Not tested in the app window**, because it couldn't be shown: moving the window by the empty parts of the title bar, and the native sort menu's position.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 146 UI tests, and `pnpm verify:rust` with 146 Rust tests. After the checks ran, only documents changed.
+- Title bar buttons, in a test copy with temporary files, light in English at 1201 × 760 and 1158 × 760: moving the window by the empty part of the title bar, the sort menu's position, Back, Parent folder and Refresh in the right pane, the New folder panel, and no outline around the list after a click. With the built interface and made-up folders in a browser: dark, Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. Not tested: VoiceOver.
 - Grouping, in a test copy with temporary files: every field, the submenu from the button and from the column headers, sorting inside groups, End, the rename field, turning grouping off, saved grouping for each tab after a restart, and dragging to the other pane and onto a folder in a grouped list. Light in English at 1158 × 760, dark in Czech at 720 × 440. Not tested in the app: VoiceOver, and a folder in a disk that Spotlight hasn't indexed after the fix for its false last opened date (tested in Rust).
 - Sort menu, in a test copy with temporary files: the menu from the button and from the column headers, sorting by size, kind, tags, last opened and added, tag colors, and saved sorting for each tab after a restart. Not tested in the app: created, and folders and apps with real Spotlight dates.
 - Reading a folder of 10,000 files took at most 0.1 s with any sorting. With 1,000 subfolders, last opened took 0.5 s (development build, internal disk).
