@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { toError } from './api'
+import { type SortKey, toError } from './api'
 import { formatDate, formatSize } from './format'
 import { dictionaries, errorText } from './i18n'
 import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
@@ -26,9 +26,26 @@ describe('sorting', () => {
 
   it('sorts by size and date in both directions', () => {
     expect(ids('size', true)).toEqual([5, 2, 3, 1, 4])
-    expect(ids('size', false)).toEqual([5, 2, 4, 1, 3])
+    expect(ids('size', false)).toEqual([5, 2, 1, 3, 4])
     expect(ids('modified', true)).toEqual([5, 2, 1, 3, 4])
     expect(items[0]?.id).toBe(1)
+  })
+
+  it('sorts by details, with items that have none last', () => {
+    const tag = (name: string) => ({ name, color: 0 })
+    const found = [
+      entry(1, 'b', { detail: [tag('Work')] }),
+      entry(2, 'a'),
+      entry(3, 'c', { detail: [tag('Home'), tag('Work')] }),
+      folder(4, 'z'),
+    ]
+    const order = (list: typeof found, key: SortKey, descending: boolean) =>
+      sortEntries(list, { key, descending }, 'en-GB').map((e) => e.id)
+    expect(order(found, 'tags', false)).toEqual([4, 3, 1, 2])
+    expect(order(found, 'tags', true)).toEqual([4, 1, 3, 2])
+    const dates = [entry(1, 'b', { detail: 5 }), entry(2, 'a'), entry(3, 'c', { detail: 40 })]
+    expect(order(dates, 'opened', true)).toEqual([3, 1, 2])
+    expect(order(dates, 'opened', false)).toEqual([1, 3, 2])
   })
 
   it('uses Czech alphabetical order', () => {
@@ -263,6 +280,26 @@ describe('pane', () => {
     pane = run(pane, { type: 'refresh' })
     pane = run(pane, loaded(pane))
     expect([pane.error, pane.entries?.length]).toEqual([null, 2])
+  })
+
+  it('keeps the list as it is until the details for a new sorting are read', () => {
+    const [name, kind] = [
+      { key: 'name', descending: false },
+      { key: 'kind', descending: false },
+    ] as const
+    const first = run(opened(), { type: 'loaded', place: home.id, request: 0, entries: [entry(1, 'a')] })
+    const waiting = run(first, { type: 'sort', sort: kind })
+    expect([waiting.sort, waiting.shown, waiting.request]).toEqual([kind, name, first.request + 1])
+    // A read from before the change doesn't have the details.
+    const late: PaneAction = { type: 'loaded', place: home.id, request: first.request, entries: [] }
+    expect(run(waiting, late)).toBe(waiting)
+    const reversed = run(waiting, { type: 'sort', sort: { ...kind, descending: true } })
+    expect([reversed.shown, reversed.request]).toEqual([name, waiting.request])
+    const { request } = reversed
+    const done = run(reversed, { type: 'loaded', place: home.id, request, entries: [entry(2, 'a')] })
+    expect(done.shown).toEqual({ key: 'kind', descending: true })
+    // The list already has names, so this doesn't wait.
+    expect(run(done, { type: 'sort', sort: name }).shown).toEqual(name)
   })
 
   it('keeps the sort order when moving to another folder', () => {

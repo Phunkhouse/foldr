@@ -8,15 +8,29 @@ import {
   useState,
 } from 'react'
 import { flushSync } from 'react-dom'
-import type { Entry } from '../api'
+import type { Entry, SortKey } from '../api'
 import { formatDate, formatSize } from '../format'
-import { useTexts } from '../i18n'
+import { type Dict, useTexts } from '../i18n'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
+import { lastColumn } from '../sort'
 import { FileIcon } from './icons'
 import { NameEditor } from './NameEditor'
 
 export const ROW = 30
+
+/** The last column's text. */
+function lastText(entry: Entry, key: SortKey, t: Dict): string {
+  const { detail, name } = entry
+  if (key === 'kind') {
+    const dot = name.lastIndexOf('.')
+    const extension = dot > 0 ? name.slice(dot + 1).toUpperCase() : ''
+    return t.kindOf(entry.kind, typeof detail === 'string' ? detail : null, extension)
+  }
+  if (Array.isArray(detail)) return detail.map((tag) => tag.name).join(', ')
+  const date = key === 'modified' ? entry.modified : detail
+  return typeof date === 'number' ? formatDate(date, t) : '–'
+}
 
 type Props = {
   slot: number
@@ -204,6 +218,7 @@ export function FileList({
     e.preventDefault()
   }
 
+  const last = lastColumn(pane.shown)
   const extra = Math.ceil(view.height / ROW)
   const first = Math.max(0, Math.floor(view.top / ROW) - extra)
   const end = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW) + extra)
@@ -230,9 +245,9 @@ export function FileList({
       <div ref={layer} className="layer" role="presentation" style={{ height: rows.length * ROW }}>
         {rows.slice(first, end).map((entry, k) => {
           const size = entry.size === null ? '–' : formatSize(entry.size, t)
-          const modified = entry.modified === null ? '–' : formatDate(entry.modified, t)
+          const more = lastText(entry, last, t)
           const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
-          const spoken = [entry.name, kind, entry.size === null ? null : size, modified].filter(Boolean)
+          const spoken = [entry.name, kind, entry.size === null ? null : size, more].filter(Boolean)
           return (
             // biome-ignore lint/a11y/useKeyWithClickEvents: the list handles keyboard input
             <div
@@ -262,7 +277,19 @@ export function FileList({
                 {entry.link && <small aria-hidden="true">↗</small>}
               </span>
               <span className="cell-size">{size}</span>
-              <span className="cell-date">{modified}</span>
+              <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>
+                {last === 'tags' && Array.isArray(entry.detail) && (
+                  <span className="tag-dots" aria-hidden="true">
+                    {entry.detail
+                      .filter((tag) => tag.color > 0)
+                      .slice(0, 3)
+                      .map((tag) => (
+                        <i key={tag.name} data-color={tag.color} />
+                      ))}
+                  </span>
+                )}
+                {more}
+              </span>
             </div>
           )
         })}

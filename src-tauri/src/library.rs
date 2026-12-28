@@ -87,7 +87,12 @@ pub enum SortKey {
     #[default]
     Name,
     Size,
+    Kind,
     Modified,
+    Opened,
+    Created,
+    Added,
+    Tags,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

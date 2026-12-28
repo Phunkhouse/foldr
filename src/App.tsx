@@ -290,7 +290,7 @@ export function App({ start }: { start: Start }) {
     // A new tab reads its folder, and then the items' IDs stop working. So open the tabs last.
     for (const place of folders) openTab(slot, place)
   }
-  const openMenu: OpenMenu = (e, groups) => showMenu(e, groups).catch((error) => fail(error))
+  const openMenu: OpenMenu = (e, groups, at) => showMenu(e, groups, at).catch((error) => fail(error))
   const [info, setInfo] = useState<(ShownInfo & { slot: 0 | 1 }) | null>(null)
   const showInfo = async (slot: 0 | 1, entry: Entry | null, at: Point) => {
     const { place } = panes[slot][0]
