@@ -1,6 +1,6 @@
 {
   "productName": "Foldr",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "app.foldr.desktop",
   "build": {
     "devUrl": "http://localhost:5173",
