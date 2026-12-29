@@ -66,6 +66,8 @@ export const cs: Dict = {
     `Seřadit podle: ${column}${{ none: '', up: ', vzestupně', down: ', sestupně' }[state]}`,
   kinds: { folder: 'složka', package: 'balíček', file: 'soubor' },
   link: 'odkaz',
+  away: 'jen v cloudu',
+  awayHint: 'Jen v cloudu. Foldr kvůli náhledu nic nestahuje.',
   emptyFolder: 'Složka je prázdná',
   onlyHidden: 'Složka obsahuje jen skryté položky',
   retry: 'Zkusit znovu',

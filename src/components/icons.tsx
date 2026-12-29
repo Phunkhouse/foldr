@@ -1,6 +1,7 @@
-import type { Entry } from '../api'
+import { useLayoutEffect, useRef } from 'react'
+import type { Entry, Picture as Pixels } from '../api'
 import { type FileType, fileType } from '../fileType'
-import { AppIcon } from './AppIcon'
+import { usePicture } from '../pictures'
 
 export const PATHS = {
   back: 'M10 3 5 8l5 5',
@@ -35,6 +36,7 @@ export const PATHS = {
     'M2 4.500A1.500 1.500 0 0 1 3.500 3h3L8 4.500h4.500A1.500 1.500 0 0 1 14 6v5.500a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 2 11.500z',
   eject: 'M8 4 3.500 9h9zM3.500 11.800h9',
   cloud: 'M4.800 12.500a2.800 2.800 0 0 1-.3-5.600 3.600 3.600 0 0 1 7-.3 3 3 0 0 1 0 5.900z',
+  away: 'M8 7.500v5M6 10.700l2 2 2-2M5.200 11H4.600a2.700 2.700 0 0 1-.2-5.400 3.700 3.700 0 0 1 7.100-.2A2.850 2.850 0 0 1 11.600 11h-.8',
   laptop:
     'M4.700 3h6.600a1.400 1.400 0 0 1 1.400 1.400v5.300H3.300V4.400A1.400 1.400 0 0 1 4.700 3zM1.600 12.700h12.800',
   disk: 'M4.500 3.500h7L14 9v3.500H2V9zM2 9h12M11.800 10.800h.01',
@@ -99,8 +101,26 @@ const PICTURES: Partial<Record<FileType, Picture>> = {
   code: { color: 'grey', lines: 'M8.300 8.700 6.500 11l1.800 2.300M11.700 8.700l1.800 2.300-1.800 2.300' },
 }
 
+function Drawing({ picture }: { picture: Pixels }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const { width, height, pixels } = picture
+  useLayoutEffect(() => {
+    canvas.current?.getContext('2d')?.putImageData(new ImageData(pixels, width, height), 0, 0)
+  }, [pixels, width, height])
+  return <canvas ref={canvas} width={width} height={height} />
+}
+
+/** The app's own icon or the file's preview, if it has one. Until it loads, the icon of its type. */
 export function FileIcon({ entry }: { entry: Entry }) {
+  const own = usePicture(entry)
   const type = fileType(entry)
+  if (own) {
+    return (
+      <span className={entry.icon ? 'app-icon' : 'preview'} aria-hidden="true">
+        <Drawing picture={own} />
+      </span>
+    )
+  }
   if (type === 'folder') {
     return (
       <svg width="20" height="17" viewBox="0 0 20 17" aria-hidden="true">
@@ -115,7 +135,14 @@ export function FileIcon({ entry }: { entry: Entry }) {
       </svg>
     )
   }
-  if (type === 'app') return <AppIcon entry={entry} />
+  if (type === 'app') {
+    return (
+      <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">
+        <rect className="app-tile" x="3" y="2" width="14" height="14" rx="3.6" />
+        <path className="app-letter" d="M7 12.300 10 5.800l3 6.500M8.100 10.300h3.800" />
+      </svg>
+    )
+  }
   const picture = PICTURES[type]
   return (
     <svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true">

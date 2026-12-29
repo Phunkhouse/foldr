@@ -363,17 +363,23 @@ pub async fn open_entry<R: Runtime>(
     .await
 }
 
-/// The icon of an app in a list, as pixels.
+/// The icon of a listed app, or the preview of a listed file, as pixels.
 #[tauri::command]
-pub async fn app_icon(entry: u64, foldr: State<'_, Shared>) -> Result<Response> {
+pub async fn picture(entry: u64, foldr: State<'_, Shared>) -> Result<Response> {
     let foldr = foldr.inner().clone();
     background(move || {
+        // This checks the item again, so a file that has moved to the cloud isn't read.
         let found = browse::find(&foldr.registry.entry_path(entry)?)?;
-        let icon = found
-            .icon
-            .as_ref()
-            .and_then(|_| platform::app_icon(found.real()));
-        icon.map(Response::new).ok_or(AppError::NotFound)
+        let picture = if found.icon.is_some() {
+            platform::app_icon(found.real())
+        } else if found.preview.is_some() {
+            let file = std::fs::canonicalize(&found.path)?;
+            platform::preview(&file).map_err(|_| AppError::Internal("preview".into()))?
+        } else {
+            None
+        };
+        let bytes = picture.map(platform::Picture::into_bytes);
+        bytes.map(Response::new).ok_or(AppError::NotFound)
     })
     .await
 }
@@ -1586,18 +1592,20 @@ mod tests {
     }
 
     #[test]
-    fn only_listed_apps_have_an_icon() {
+    fn only_listed_apps_and_images_have_a_picture() {
         let home = tempfile::tempdir().unwrap();
         fs::create_dir(home.path().join("Tool.app")).unwrap();
         fs::write(home.path().join("a.txt"), "").unwrap();
+        fs::write(home.path().join("fake.jpg"), "").unwrap();
+        fs::copy("icons/icon.png", home.path().join("image.png")).unwrap();
         let app = app(home.path());
         let main = window(&app, "main");
         let foldr = app.state::<Shared>();
         let found = browse::read_folder(home.path(), SortKey::Name, None).unwrap();
         let entries = browse::register(&foldr.registry, 0, 1, found);
-        let icon = |id: u64| {
+        let picture = |id: u64| {
             let request = InvokeRequest {
-                cmd: "app_icon".into(),
+                cmd: "picture".into(),
                 callback: CallbackFn(0),
                 error: CallbackFn(1),
                 url: "tauri://localhost".parse().unwrap(),
@@ -1608,15 +1616,21 @@ mod tests {
             get_ipc_response(&main, request)
         };
         let id = |name: &str| entries.iter().find(|e| e.name == name).unwrap().id;
-        let Ok(InvokeResponseBody::Raw(pixels)) = icon(id("Tool.app")) else {
+        let Ok(InvokeResponseBody::Raw(pixels)) = picture(id("Tool.app")) else {
             panic!("the icon must arrive as bytes");
         };
-        assert_eq!(pixels.len(), 44 * 44 * 4);
-        assert_eq!(icon(id("a.txt")).unwrap_err()["code"], "notFound");
+        assert_eq!(pixels.len(), 8 + 44 * 44 * 4);
+        let Ok(InvokeResponseBody::Raw(pixels)) = picture(id("image.png")) else {
+            panic!("the preview must arrive as bytes");
+        };
+        assert_eq!(pixels[..8], [40, 0, 0, 0, 40, 0, 0, 0]);
+        for name in ["a.txt", "fake.jpg"] {
+            assert_eq!(picture(id(name)).unwrap_err()["code"], "notFound", "{name}");
+        }
         let place = foldr.registry.place(home.path());
-        assert_eq!(icon(place).unwrap_err()["code"], "changed");
+        assert_eq!(picture(place).unwrap_err()["code"], "changed");
         fs::remove_dir(home.path().join("Tool.app")).unwrap();
-        assert_eq!(icon(id("Tool.app")).unwrap_err()["code"], "changed");
+        assert_eq!(picture(id("Tool.app")).unwrap_err()["code"], "changed");
     }
 
     #[test]
@@ -1628,7 +1642,7 @@ mod tests {
         for cmd in [
             "list_folder",
             "open_entry",
-            "app_icon",
+            "picture",
             "go_to_path",
             "list_volumes",
             "list_places",
@@ -1905,6 +1919,8 @@ mod tests {
                 detail: None,
                 group: None,
                 icon: None,
+                preview: None,
+                away: false,
             };
             let (mut sizes, mut ids) = (Vec::new(), Vec::new());
             send_batches((0..count).map(entry).collect(), |b| {

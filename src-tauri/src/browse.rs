@@ -47,6 +47,10 @@ pub struct Found {
     pub group: Option<Detail>,
     /// Only for apps. It changes when the app does, so the UI knows when to load the icon again.
     pub icon: Option<String>,
+    /// The same for files that can have a preview.
+    pub preview: Option<String>,
+    /// The contents are only in the cloud, so nothing may read them without the user's wish.
+    pub away: bool,
     /// Where a link to a package leads.
     pub target: Option<PathBuf>,
 }
@@ -71,6 +75,8 @@ pub struct Entry {
     pub detail: Option<Detail>,
     pub group: Option<Detail>,
     pub icon: Option<String>,
+    pub preview: Option<String>,
+    pub away: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -246,11 +252,9 @@ pub fn find(path: &Path) -> Result<Found> {
 fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     let link = meta.is_symlink();
     // Show a link as a folder if it leads to one. A broken link is shown as a file.
-    let folder = if link {
-        fs::metadata(&path).is_ok_and(|m| m.is_dir())
-    } else {
-        meta.is_dir()
-    };
+    let led = link.then(|| fs::metadata(&path).ok()).flatten();
+    let real = led.as_ref().unwrap_or(meta);
+    let folder = real.is_dir();
     let target = (link && folder)
         .then(|| fs::canonicalize(&path).ok())
         .flatten()
@@ -262,11 +266,8 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     };
     // macOS keeps Safari elsewhere, with a hidden link among the other apps. Finder shows it as an app.
     let system_app = target.is_some() && platform::is_protected(meta);
-    let icon = match &target {
-        _ if kind != Kind::Package => None,
-        Some(app) => fs::metadata(app).ok().and_then(|m| icon_mark(app, &m)),
-        None => icon_mark(&path, meta),
-    };
+    let away = kind != Kind::Folder && platform::is_away(real);
+    let (icon, preview) = picture_marks(&path, target.as_deref(), kind, real, away);
     Found {
         hidden: !system_app && platform::is_hidden(&name, meta),
         identity: Identity::of(meta),
@@ -279,6 +280,8 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
         detail: None,
         group: None,
         icon,
+        preview,
+        away,
         target,
     }
 }
@@ -287,12 +290,47 @@ fn icon_mark(package: &Path, meta: &fs::Metadata) -> Option<String> {
     if !package.extension()?.eq_ignore_ascii_case("app") {
         return None;
     }
-    let Identity { dev, ino } = Identity::of(meta);
-    let changed = |m: &fs::Metadata| format!("{}-{}", m.mtime(), m.mtime_nsec());
     // Some updates replace only files inside the app. A new version always changes this one.
     let inside = fs::metadata(package.join("Contents/Info.plist"));
-    let inside = inside.map(|m| changed(&m)).unwrap_or_default();
-    Some(format!("{dev}-{ino}-{}-{inside}", changed(meta)))
+    let inside = inside.map(|m| version(&m)).unwrap_or_default();
+    Some(format!("{}-{inside}", version(meta)))
+}
+
+/// The marks of an app icon and of a preview. An item has at most one of them. Items that are only in
+/// the cloud have none, because reading them would download them.
+fn picture_marks(
+    path: &Path,
+    target: Option<&Path>,
+    kind: Kind,
+    real: &fs::Metadata,
+    away: bool,
+) -> (Option<String>, Option<String>) {
+    match kind {
+        _ if away => (None, None),
+        Kind::Package => (icon_mark(target.unwrap_or(path), real), None),
+        Kind::File if real.is_file() => (None, preview_mark(path, real)),
+        _ => (None, None),
+    }
+}
+
+/// Images, PDFs and videos. If macOS can't read one, it keeps the icon of its type.
+const PREVIEWS: &str = "pdf \
+    png jpg jpeg heic heif gif webp avif svg tif tiff bmp ico icns psd raw dng cr2 cr3 nef arw \
+    mov mp4 m4v mkv avi webm mpg mpeg wmv";
+
+fn preview_mark(path: &Path, meta: &fs::Metadata) -> Option<String> {
+    let extension = path.extension()?.to_str()?;
+    let known = PREVIEWS
+        .split_ascii_whitespace()
+        .any(|known| known.eq_ignore_ascii_case(extension));
+    known.then(|| version(meta))
+}
+
+/// Different for each item, and changes when its contents do.
+fn version(meta: &fs::Metadata) -> String {
+    let Identity { dev, ino } = Identity::of(meta);
+    let (seconds, rest) = (meta.mtime(), meta.mtime_nsec());
+    format!("{dev}-{ino}-{seconds}-{rest}-{}", meta.len())
 }
 
 /// Give listed items temporary IDs for one pane. Later requests have higher numbers.
@@ -316,6 +354,8 @@ pub fn register(registry: &Registry, slot: u8, request: u64, found: Vec<Found>) 
             detail: f.detail,
             group: f.group,
             icon: f.icon,
+            preview: f.preview,
+            away: f.away,
         })
         .collect()
 }
@@ -502,6 +542,53 @@ mod tests {
         assert_ne!(link.identity, tool.identity);
         let fake = find(&found, "Fake.app");
         assert_eq!((fake.kind, &fake.icon), (Kind::Folder, &None));
+    }
+
+    #[test]
+    fn images_pdfs_and_videos_can_have_a_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        for name in ["a.JPG", "b.pdf", "c.mov", "d.txt", "e", ".png"] {
+            fs::write(p.join(name), "1").unwrap();
+        }
+        fs::create_dir(p.join("folder.jpg")).unwrap();
+        symlink("a.JPG", p.join("link.jpg")).unwrap();
+        symlink("missing", p.join("broken.jpg")).unwrap();
+        let read = || read_folder(p, SortKey::Name, None).unwrap();
+        let found = read();
+        let mark = |name: &str| find(&found, name).preview.clone();
+        for name in ["a.JPG", "b.pdf", "c.mov"] {
+            assert!(mark(name).is_some(), "{name}");
+        }
+        for name in ["d.txt", "e", ".png", "folder.jpg", "broken.jpg"] {
+            assert_eq!(mark(name), None, "{name}");
+        }
+        assert_eq!(mark("link.jpg"), mark("a.JPG"));
+        assert_ne!(mark("b.pdf"), mark("a.JPG"));
+        assert!(found.iter().all(|f| !f.away && f.icon.is_none()));
+
+        // A changed file needs a new preview.
+        fs::write(p.join("a.JPG"), "12").unwrap();
+        let changed = read();
+        assert_ne!(find(&changed, "a.JPG").preview, mark("a.JPG"));
+        assert_eq!(find(&changed, "b.pdf").preview, mark("b.pdf"));
+    }
+
+    #[test]
+    fn items_only_in_the_cloud_have_no_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let (photo, app) = (dir.path().join("a.jpg"), dir.path().join("Tool.app"));
+        fs::write(&photo, "1").unwrap();
+        fs::create_dir(&app).unwrap();
+        for (path, kind) in [(&photo, Kind::File), (&app, Kind::Package)] {
+            let marks = |away| {
+                let (icon, preview) =
+                    picture_marks(path, None, kind, &fs::metadata(path).unwrap(), away);
+                icon.is_some() || preview.is_some()
+            };
+            assert!(marks(false));
+            assert!(!marks(true));
+        }
     }
 
     #[test]

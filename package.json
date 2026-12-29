@@ -2,7 +2,7 @@
   "name": "foldr",
   "private": true,
   "license": "PolyForm-Strict-1.0.0",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "packageManager": "pnpm@12.9.1",
   "engines": {

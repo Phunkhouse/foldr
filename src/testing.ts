@@ -11,6 +11,8 @@ export const entry = (id: number, name: string, more: Partial<Entry> = {}): Entr
   detail: null,
   group: null,
   icon: null,
+  preview: null,
+  away: false,
   ...more,
 })
 

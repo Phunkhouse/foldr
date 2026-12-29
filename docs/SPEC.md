@@ -49,12 +49,13 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-15 | Move the panes' buttons to the title bar, as one set that acts on the active pane, so that paths have the full width of a pane. The owner approved the design on 2026-12-28 in FLD-30. |
 | D-16 | Open settings from the Foldr menu (⌘,), in a small window of their own, instead of a panel in the title bar. The menu bar follows Foldr's language. The owner approved the design on 2026-12-28 in FLD-33. |
 | D-17 | Show each app's own icon in the lists, and list Safari as an ordinary app, although macOS keeps only a hidden link to it in Applications. Other links to apps count as apps too, but keep the arrow. Renaming, moving, copying and Trash still act on the link, never on the app it leads to. The owner approved the design on 2026-12-28 in FLD-34. |
+| D-18 | Show small previews of images, PDFs and videos in the list, and add a thumbnail view with adjustable sizes. Files that are only in the cloud keep the icon of their type and get a cloud mark. A preview never downloads them. Quick Look and other built-in viewers stay out of the MVP (D-09). The owner approved the design on 2026-12-28 in FLD-35. |
 
 ### Outside the MVP
 
 Deferred to later releases: Windows 11 x64 and cloud settings sync. The items below have no planned release.
 
-FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, previews and built-in viewers, archive management beyond compressing and extracting zip files (R19), bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
+FTP, SFTP and remote filesystem clients, file-content synchronization, advanced search, built-in viewers (small previews are in, D-18), archive management beyond compressing and extracting zip files (R19), bulk renaming, permanent deletion, external-app drag and drop, custom shortcut remapping as an MVP requirement, plugins, public account management, auto-updates absent a demonstrated need, commercial distribution and enterprise infrastructure.
 
 ## Important workflows and requirements
 
