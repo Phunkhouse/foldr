@@ -3,14 +3,14 @@ import * as api from './api'
 
 /** More at once wouldn't be faster, and the rows on screen would have to wait for those that aren't. */
 const AT_ONCE = 4
-/** In bytes. More than 4000 small previews. */
-const ROOM = 32 * 1024 * 1024
+/** In bytes. More than 8000 small previews, or about 400 thumbnails. */
+const ROOM = 64 * 1024 * 1024
 
-/** By the item's mark, because IDs change each time a folder is read. Null means that it has no picture. */
+/** By the item's mark and the picture's size, because IDs change each time a folder is read. Null means that it has no picture. */
 const kept = new Map<string, api.Picture | null>()
 let used = 0
 
-type Job = { mark: string; id: number; done: (picture: api.Picture | null) => void }
+type Job = { mark: string; id: number; size: number | null; done: (picture: api.Picture | null) => void }
 const waiting: Job[] = []
 let running = 0
 
@@ -30,7 +30,7 @@ function next() {
   while (running < AT_ONCE) {
     const job = waiting.shift()
     if (!job) return
-    const { mark, id, done } = job
+    const { mark, id, size, done } = job
     const found = kept.get(mark)
     if (found !== undefined) {
       done(found)
@@ -38,7 +38,7 @@ function next() {
     }
     running++
     api
-      .picture(id)
+      .picture(id, size)
       .then(
         (picture) => {
           keep(mark, picture)
@@ -58,14 +58,17 @@ function next() {
 }
 
 /** The app's own icon or the file's preview, once it loads. The list never waits for it. */
-export function usePicture({ id, icon, preview }: api.Entry): api.Picture | null {
-  const mark = icon ?? preview
-  const [picture, setPicture] = useState(() => (mark ? (kept.get(mark) ?? null) : null))
+export function usePicture({ id, icon, preview }: api.Entry, size: number | null): api.Picture | null {
+  const item = icon ?? preview
+  const mark = item && `${item} ${size ?? ''}`
+  const [loaded, setLoaded] = useState(() => ({ mark, picture: mark ? kept.get(mark) : null }))
+  // The same row can show another picture when the view changes.
+  const picture = loaded.mark === mark ? loaded.picture : undefined
 
   useEffect(() => {
-    if (!mark || kept.has(mark)) return
+    if (!mark || picture !== undefined) return
     let shown = true
-    const job: Job = { mark, id, done: (picture) => shown && setPicture(picture) }
+    const job: Job = { mark, id, size, done: (picture) => shown && setLoaded({ mark, picture }) }
     waiting.push(job)
     next()
     return () => {
@@ -74,7 +77,7 @@ export function usePicture({ id, icon, preview }: api.Entry): api.Picture | null
       const at = waiting.indexOf(job)
       if (at >= 0) waiting.splice(at, 1)
     }
-  }, [id, mark])
+  }, [id, mark, size, picture])
 
-  return picture
+  return picture ?? null
 }

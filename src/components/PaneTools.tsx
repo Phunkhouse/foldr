@@ -75,6 +75,29 @@ export function PaneTools({
         <Icon name="up" />
       </button>
       <span className="gap" data-tauri-drag-region />
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would need its own styles */}
+      <div className="views" role="group" aria-label={t.view}>
+        {([true, false] as const).map((thumbnails) => {
+          const name = thumbnails ? 'thumbnails' : 'list'
+          return (
+            <button
+              key={name}
+              type="button"
+              className="tool"
+              aria-label={t[name]}
+              title={`${t[name]} (${thumbnails ? '⌘1' : '⌘2'})`}
+              aria-pressed={pane.thumbnails === thumbnails}
+              onClick={(e) => {
+                dispatch({ type: 'view', thumbnails })
+                onDone(clicked(e))
+              }}
+            >
+              <Icon name={name} />
+            </button>
+          )
+        })}
+      </div>
+      <span className="rule" aria-hidden="true" data-tauri-drag-region />
       <button
         ref={add}
         type="button"

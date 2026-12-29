@@ -6,7 +6,7 @@ use crate::{
     error::{explain, AppError, Result},
     file_ops,
     library::{
-        clean_split, Language, Library, Look, OpenTabs, Pair, Prefs, Sort, SortKey, Theme,
+        clean_split, Language, Library, Look, OpenTab, OpenTabs, Pair, Prefs, Sort, SortKey, Theme,
         WindowBox,
     },
     path_text::{path_text, PathFormat},
@@ -206,6 +206,7 @@ fn pane(slot: u8) -> Result<usize> {
 pub struct TabStart {
     place: Place,
     sort: Sort,
+    thumbnails: bool,
 }
 
 #[derive(Serialize)]
@@ -258,9 +259,10 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
             tabs: open
                 .tabs
                 .into_iter()
-                .map(|(path, sort)| TabStart {
-                    place: browse::describe(&foldr.registry, &volumes, &path),
-                    sort,
+                .map(|tab| TabStart {
+                    place: browse::describe(&foldr.registry, &volumes, &tab.path),
+                    sort: tab.sort,
+                    thumbnails: tab.thumbnails,
                 })
                 .collect(),
         });
@@ -363,18 +365,20 @@ pub async fn open_entry<R: Runtime>(
     .await
 }
 
-/// The icon of a listed app, or the preview of a listed file, as pixels.
+/// The icon of a listed app, or the preview of a listed file, as pixels. `size` is the width of
+/// a thumbnail in points. Without it, the picture is for the list.
 #[tauri::command]
-pub async fn picture(entry: u64, foldr: State<'_, Shared>) -> Result<Response> {
+pub async fn picture(entry: u64, size: Option<u32>, foldr: State<'_, Shared>) -> Result<Response> {
     let foldr = foldr.inner().clone();
+    let size = platform::PictureSize::new(size);
     background(move || {
         // This checks the item again, so a file that has moved to the cloud isn't read.
         let found = browse::find(&foldr.registry.entry_path(entry)?)?;
         let picture = if found.icon.is_some() {
-            platform::app_icon(found.real())
+            platform::app_icon(found.real(), size)
         } else if found.preview.is_some() {
             let file = std::fs::canonicalize(&found.path)?;
-            platform::preview(&file).map_err(|_| AppError::Internal("preview".into()))?
+            platform::preview(&file, size).map_err(|_| AppError::Internal("preview".into()))?
         } else {
             None
         };
@@ -1123,6 +1127,8 @@ pub async fn close_settings<R: Runtime>(window: WebviewWindow<R>) -> Result<()> 
 pub struct TabView {
     place: u64,
     sort: Sort,
+    #[serde(default)]
+    thumbnails: bool,
 }
 
 #[derive(Deserialize)]
@@ -1147,7 +1153,13 @@ pub async fn save_session(view: View, foldr: State<'_, Shared>) -> Result<()> {
         let [left, right] = view.panes;
         let open = |pane: PaneView| -> Result<_> {
             let tabs = pane.tabs.into_iter();
-            let tabs = tabs.map(|t| Ok((foldr.registry.place_path(t.place)?, t.sort)));
+            let tabs = tabs.map(|t| {
+                Ok(OpenTab {
+                    path: foldr.registry.place_path(t.place)?,
+                    sort: t.sort,
+                    thumbnails: t.thumbnails,
+                })
+            });
             Ok(OpenTabs {
                 active: pane.active_tab,
                 tabs: tabs.collect::<Result<_>>()?,
@@ -1832,7 +1844,7 @@ mod tests {
         let size = json!({ "key": "opened", "descending": true, "group": "kind" });
         let name = json!({ "key": "name", "descending": false });
         let view = json!({ "activePane": 1, "split": 40, "panes": [
-            { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size }] },
+            { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size, "thumbnails": true }] },
             { "activeTab": 0, "tabs": [{ "place": right, "sort": name }] },
         ] });
         call(&main, "save_session", json!({ "view": view })).unwrap();
@@ -1852,6 +1864,8 @@ mod tests {
         assert_eq!(panes[0]["tabs"][0]["place"]["name"], "Right");
         assert_eq!(panes[0]["tabs"][1]["place"]["name"], "Left");
         assert_eq!(panes[0]["tabs"][1]["sort"], size);
+        assert_eq!(panes[0]["tabs"][0]["thumbnails"], false);
+        assert_eq!(panes[0]["tabs"][1]["thumbnails"], true);
         assert_eq!(panes[1]["tabs"][0]["place"]["name"], "Right");
         assert_eq!(again["notices"], json!([]));
         let opened = call(&main, "open_pair", json!({ "id": pairs[0]["id"] })).unwrap();

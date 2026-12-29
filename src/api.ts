@@ -59,7 +59,11 @@ export type Point = { x: number; y: number }
 export type Access = 'on' | 'off' | 'unknown'
 export type AccessIntro = 'first' | 'lost'
 /** What a pane had open. Every pane has at least one tab. */
-export type PaneStart = { activeTab: number; tabs: { place: Place; sort: Sort }[] }
+export type PaneStart = {
+  activeTab: number
+  /** Without `thumbnails`, the tab shows the list. */
+  tabs: { place: Place; sort: Sort; thumbnails?: boolean }[]
+}
 export type Start = {
   pairs: Pair[]
   prefs: Prefs
@@ -77,7 +81,7 @@ export type Start = {
 export type View = {
   activePane: number
   split: number
-  panes: Two<{ activeTab: number; tabs: { place: number; sort: Sort }[] }>
+  panes: Two<{ activeTab: number; tabs: { place: number; sort: Sort; thumbnails?: boolean }[] }>
 }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
 
@@ -150,11 +154,14 @@ export async function listFolder(slot: number, place: number, { key, group }: So
   return entries
 }
 
-/** A listed app's icon, or a small preview of a listed file. */
-export async function picture(entry: number): Promise<Picture> {
-  const bytes = await invoke<ArrayBuffer>('picture', { entry })
-  const size = new DataView(bytes)
-  const [width, height] = [size.getUint32(0, true), size.getUint32(4, true)]
+/**
+ * A listed app's icon, or a preview of a listed file. `size` is the width of a thumbnail. Without it, the picture is
+ * for the list.
+ */
+export async function picture(entry: number, size: number | null): Promise<Picture> {
+  const bytes = await invoke<ArrayBuffer>('picture', { entry, size })
+  const start = new DataView(bytes)
+  const [width, height] = [start.getUint32(0, true), start.getUint32(4, true)]
   const pixels = new Uint8ClampedArray(bytes, 8)
   // Drawing any other length would fail.
   if (!pixels.length || pixels.length !== width * height * 4) throw new Error('wrong picture size')

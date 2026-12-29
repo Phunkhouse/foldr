@@ -48,11 +48,11 @@ it('numbers folder requests in the order they start', async () => {
 it('reads the size of a picture before its pixels, and refuses a wrong length', async () => {
   const bytes = (...pixels: number[]) => new Uint8Array([2, 0, 0, 0, 1, 0, 0, 0, ...pixels]).buffer
   vi.mocked(invoke).mockResolvedValue(bytes(1, 2, 3, 4, 5, 6, 7, 8))
-  const found = await picture(5)
-  expect(invoke).toHaveBeenLastCalledWith('picture', { entry: 5 })
+  const found = await picture(5, 112)
+  expect(invoke).toHaveBeenLastCalledWith('picture', { entry: 5, size: 112 })
   expect([found.width, found.height, ...found.pixels]).toEqual([2, 1, 1, 2, 3, 4, 5, 6, 7, 8])
   for (const wrong of [bytes(1, 2, 3, 4), bytes(), new ArrayBuffer(0)]) {
     vi.mocked(invoke).mockResolvedValue(wrong)
-    await expect(picture(5)).rejects.toThrow()
+    await expect(picture(5, 112)).rejects.toThrow()
   }
 })

@@ -130,7 +130,12 @@ export function PaneView({
     if (!active) setCreating(false)
   }, [active])
   const refresh = () => dispatch({ type: 'refresh' })
-  useCommands(active, () => setEditing(true), refresh)
+  useCommands(
+    active,
+    () => setEditing(true),
+    refresh,
+    (thumbnails) => dispatch({ type: 'view', thumbnails }),
+  )
   const shown = useRef(tab)
   useLayoutEffect(() => {
     if (shown.current === tab) return
@@ -428,7 +433,7 @@ export function PaneView({
         onDone={() => focusList(slot)}
       />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sort and group button opens the same menu */}
-      <div className="columns" onContextMenu={sortMenu}>
+      <div className="columns" hidden={pane.thumbnails} onContextMenu={sortMenu}>
         {(['name', 'size', lastColumn(listed)] as const).map((key, i) => {
           const on = listed.key === key
           const state = on ? (listed.descending ? 'down' : 'up') : 'none'
@@ -587,16 +592,32 @@ function useClipboard(slot: number, onCopy: () => void, onPaste: () => void) {
   }, [slot])
 }
 
-/** ⇧⌘G goes to a path and ⌘R refreshes, in the active pane, wherever the keyboard is. */
-function useCommands(active: boolean, onPath: () => void, onRefresh: () => void) {
-  const now = useRef({ active, onPath, onRefresh })
-  now.current = { active, onPath, onRefresh }
+/**
+ * ⇧⌘G goes to a path, ⌘R refreshes, ⌘1 shows thumbnails and ⌘2 the list, in the active pane, wherever the
+ * keyboard is.
+ */
+function useCommands(
+  active: boolean,
+  onPath: () => void,
+  onRefresh: () => void,
+  onView: (thumbnails: boolean) => void,
+) {
+  const now = useRef({ active, onPath, onRefresh, onView })
+  now.current = { active, onPath, onRefresh, onView }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { active, onPath, onRefresh } = now.current
+      const { active, onPath, onRefresh, onView } = now.current
       if (!active || !e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
       const key = e.key.toLowerCase()
-      const run = key === 'g' && e.shiftKey ? onPath : key === 'r' && !e.shiftKey ? onRefresh : null
+      // Czech keyboards have letters on the number keys, so check the key itself.
+      const digit = e.shiftKey ? null : /^(?:Digit|Numpad)([12])$/.exec(e.code)?.[1]
+      const run = digit
+        ? () => onView(digit === '1')
+        : key === 'g' && e.shiftKey
+          ? onPath
+          : key === 'r' && !e.shiftKey
+            ? onRefresh
+            : null
       if (!run) return
       e.preventDefault()
       if (!e.repeat) run()

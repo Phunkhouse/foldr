@@ -14,10 +14,31 @@ use std::{path::Path, ptr::null_mut, sync::mpsc, time::Duration};
 
 /// Mac screens have up to 2 pixels for each point.
 const SCALE: usize = 2;
-/// App icons are 22 points wide in the list.
-const ICON: usize = 22 * SCALE;
-/// The most a preview in the list can take, in points.
-const PREVIEW: (usize, usize) = (24, 20);
+/// The most a picture can take, in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PictureSize {
+    /// App icons are square.
+    icon: usize,
+    preview: (usize, usize),
+}
+
+impl PictureSize {
+    /// For a thumbnail of this width, or without one, for the list. Other sizes would only waste memory.
+    pub fn new(thumbnail: Option<u32>) -> Self {
+        let Some(width) = thumbnail else {
+            return Self {
+                icon: 22,
+                preview: (24, 20),
+            };
+        };
+        let width = width.clamp(64, 224) as usize;
+        Self {
+            icon: width * 77 / 100,
+            preview: (width, (width * 4).div_ceil(5)),
+        }
+    }
+}
+
 /// A file on a slow disk may take a while.
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -40,23 +61,23 @@ impl Picture {
     }
 }
 
-pub fn app_icon(app: &Path) -> Option<Picture> {
+pub fn app_icon(app: &Path, size: PictureSize) -> Option<Picture> {
     let app = NSString::from_str(app.to_str()?);
     autoreleasepool(|_| {
         let icon = NSWorkspace::sharedWorkspace().iconForFile(&app);
-        draw(&icon, ICON, ICON)
+        draw(&icon, size.icon * SCALE, size.icon * SCALE)
     })
 }
 
-/// A small preview of an image, PDF or video, in its own shape. `Ok(None)` means macOS can't make one.
+/// A preview of an image, PDF or video, in its own shape. `Ok(None)` means macOS can't make one.
 /// `Err` means it took too long. macOS makes it in a separate process, so a damaged file can't harm
 /// Foldr. The file must be on this Mac, because reading it could download it.
-pub fn preview(file: &Path) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
+pub fn preview(file: &Path, size: PictureSize) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
     let Some(path) = file.to_str() else {
         return Ok(None);
     };
     let (send, receive) = mpsc::channel();
-    let (width, height) = PREVIEW;
+    let (width, height) = size.preview;
     autoreleasepool(|_| {
         // SAFETY: the arguments have the documented types, and the scale isn't zero.
         let request = unsafe {
@@ -74,7 +95,7 @@ pub fn preview(file: &Path) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
                 // SAFETY: macOS passes a valid preview or null.
                 let made = unsafe { made.as_ref() };
                 // Nobody receives this after the time limit.
-                let _ = send.send(made.and_then(draw_whole));
+                let _ = send.send(made.and_then(|made| draw_whole(made, size)));
             },
         );
         // SAFETY: the generator can be used from any thread and keeps the block as long as it needs it.
@@ -89,7 +110,7 @@ pub fn preview(file: &Path) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
 }
 
 /// Draws a preview in the size macOS made it, which is never larger than Foldr asked for.
-fn draw_whole(made: &QLThumbnailRepresentation) -> Option<Picture> {
+fn draw_whole(made: &QLThumbnailRepresentation, size: PictureSize) -> Option<Picture> {
     // SAFETY: a finished preview has both images, and any thread may read them.
     let (image, pixels) = unsafe { (made.NSImage(), made.CGImage()) };
     // `NSImage` counts its pixels for the screen in use, so it would say half on one that isn't Retina.
@@ -100,8 +121,8 @@ fn draw_whole(made: &QLThumbnailRepresentation) -> Option<Picture> {
     };
     draw(
         &image,
-        side(made.pixelsWide(), PREVIEW.0)?,
-        side(made.pixelsHigh(), PREVIEW.1)?,
+        side(made.pixelsWide(), size.preview.0)?,
+        side(made.pixelsHigh(), size.preview.1)?,
     )
 }
 
@@ -174,9 +195,15 @@ mod tests {
     use super::*;
     use std::fs;
 
+    const LIST: PictureSize = PictureSize {
+        icon: 22,
+        preview: (24, 20),
+    };
+    const ICON: usize = 44;
+
     #[test]
     fn each_app_has_its_own_icon() {
-        let icon = |name| app_icon(&Path::new("/System/Applications").join(name)).unwrap();
+        let icon = |name| app_icon(&Path::new("/System/Applications").join(name), LIST).unwrap();
         let (calculator, calendar) = (icon("Calculator.app"), icon("Calendar.app"));
         assert_eq!((calculator.width, calculator.height), (ICON, ICON));
         assert_eq!(calculator.pixels.len(), ICON * ICON * 4);
@@ -208,7 +235,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("wide.bmp");
         fs::write(&file, bitmap(400, 200, [200, 40, 10])).unwrap();
-        let made = preview(&file).unwrap().unwrap();
+        let made = preview(&file, LIST).unwrap().unwrap();
         assert_eq!((made.width, made.height), (48, 24));
         let middle = &made.pixels[(12 * 48 + 24) * 4..][..4];
         for (found, expected) in middle.iter().zip([200, 40, 10, 255]) {
@@ -217,6 +244,11 @@ mod tests {
         let bytes = made.into_bytes();
         assert_eq!(bytes[..8], [48, 0, 0, 0, 24, 0, 0, 0]);
         assert_eq!(bytes.len(), 8 + 48 * 24 * 4);
+
+        let large = preview(&file, PictureSize::new(Some(112)))
+            .unwrap()
+            .unwrap();
+        assert_eq!((large.width, large.height), (224, 112));
     }
 
     #[test]
@@ -226,8 +258,20 @@ mod tests {
             fs::write(dir.path().join(name), "not a picture").unwrap();
         }
         for name in ["fake.jpg", "fake.pdf", "missing.jpg"] {
-            assert!(preview(&dir.path().join(name)).unwrap().is_none(), "{name}");
+            assert!(
+                preview(&dir.path().join(name), LIST).unwrap().is_none(),
+                "{name}"
+            );
         }
+    }
+
+    #[test]
+    fn pictures_have_reasonable_sizes() {
+        assert_eq!(PictureSize::new(None), LIST);
+        let size = |width| PictureSize::new(Some(width));
+        assert_eq!(size(112).preview, (112, 90));
+        assert_eq!(size(112).icon, 86);
+        assert_eq!((size(0), size(u32::MAX)), (size(64), size(224)));
     }
 
     #[test]

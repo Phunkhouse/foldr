@@ -100,6 +100,8 @@ async function open(more?: Partial<api.Start>) {
 }
 
 beforeEach(() => {
+  // jsdom can't measure text.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -179,6 +181,123 @@ describe('two panes', () => {
     expect(divider.getAttribute('aria-valuenow')).toBe('75')
     fireEvent.doubleClick(divider)
     expect(divider.getAttribute('aria-valuenow')).toBe('50')
+  })
+})
+
+describe('thumbnails', () => {
+  const button = (name: string) => tools().getByRole('button', { name })
+  const pressed = () =>
+    ['Thumbnails', 'List'].filter((n) => button(n).getAttribute('aria-pressed') === 'true')
+  const header = (side: ReturnType<typeof pane>) =>
+    side.getByRole('button', { name: /^Sort by Name/, hidden: true }).closest<HTMLElement>('.columns')
+  const key = (side: ReturnType<typeof pane>, key: string, more = {}) =>
+    fireEvent.keyDown(list(side), { key, ...more })
+  // Without a real window, a pane is 600 px wide, which is enough for four thumbnails in a row.
+  const nine = Array.from({ length: 9 }, (_, i) => entry(50 + i, `${i + 1}.jpg`, { size: (i + 1) * 1000 }))
+
+  it('are for one pane, with a button or ⌘1 and ⌘2', async () => {
+    await open()
+    activate(left())
+    expect([pressed(), header(left())?.hidden]).toEqual([['List'], false])
+    fireEvent.click(button('Thumbnails'))
+    expect([pressed(), header(left())?.hidden, header(right())?.hidden]).toEqual([
+      ['Thumbnails'],
+      true,
+      false,
+    ])
+    expect(document.activeElement).toBe(list(left()))
+    // Czech keyboards have other characters on the number keys.
+    key(left(), 'ě', { code: 'Digit2', metaKey: true })
+    expect(pressed()).toEqual(['List'])
+    key(left(), '+', { code: 'Digit1', metaKey: true })
+    expect(pressed()).toEqual(['Thumbnails'])
+    activate(right())
+    expect(pressed()).toEqual(['List'])
+  })
+
+  it('are remembered for each tab', async () => {
+    const tabs = [
+      { place: home, sort, thumbnails: true },
+      { place: work, sort },
+    ]
+    await open({ panes: [{ activeTab: 0, tabs }, oneTab(photos)] })
+    activate(left())
+    expect(pressed()).toEqual(['Thumbnails'])
+    fireEvent.click(left().getByRole('tab', { name: 'Work' }))
+    expect(pressed()).toEqual(['List'])
+    await waitFor(() =>
+      expect(mock.saveSession).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          panes: [
+            {
+              activeTab: 1,
+              tabs: [
+                { place: home.id, sort, thumbnails: true },
+                { place: work.id, sort },
+              ],
+            },
+            { activeTab: 0, tabs: [{ place: photos.id, sort }] },
+          ],
+        }),
+      ),
+    )
+  })
+
+  it('move with the arrow keys, and go to the other pane only from its side', async () => {
+    mock.listFolder.mockResolvedValue(nine)
+    render(<App start={start({ panes: [oneTab(home), oneTab(photos)] })} />)
+    await row(left(), /^9\.jpg/)
+    activate(left())
+    fireEvent.click(button('Thumbnails'))
+    key(left(), 'ArrowRight')
+    expect(selected(left())).toEqual(['1.jpg'])
+    key(left(), 'ArrowDown')
+    key(left(), 'ArrowRight')
+    expect(selected(left())).toEqual(['6.jpg'])
+    key(left(), 'ArrowDown')
+    key(left(), 'ArrowUp')
+    expect(selected(left())).toEqual(['5.jpg'])
+    // The left side has no pane next to it, so this goes to the row above.
+    key(left(), 'ArrowLeft')
+    expect(selected(left())).toEqual(['4.jpg'])
+    key(left(), 'ArrowRight', { shiftKey: true })
+    expect(selected(left())).toEqual(['4.jpg', '5.jpg'])
+    key(left(), 'ArrowUp')
+    key(left(), 'End')
+    key(left(), 'ArrowUp')
+    key(left(), 'ArrowUp')
+    for (const _ of [1, 2, 3, 4]) key(left(), 'ArrowRight', { repeat: _ > 1 })
+    expect(selected(left())).toEqual(['4.jpg'])
+    expect(document.activeElement).toBe(list(left()))
+    key(left(), 'ArrowRight')
+    expect(document.activeElement).toBe(list(right()))
+    expect(selected(left())).toEqual(['4.jpg'])
+  })
+
+  it('do not move in the other pane while the key is still held', async () => {
+    await open({ panes: [oneTab(home), { activeTab: 0, tabs: [{ place: photos, sort, thumbnails: true }] }] })
+    activate(right())
+    key(right(), 'ArrowRight')
+    activate(left())
+    key(left(), 'ArrowRight')
+    key(right(), 'ArrowRight', { repeat: true })
+    expect(selected(right())).toEqual(['hill.jpg'])
+    key(right(), 'ArrowRight')
+    expect(selected(right())).toEqual(['lake.jpg'])
+  })
+
+  it('show the value they are sorted by, and the name can be changed', async () => {
+    mock.renameEntry.mockResolvedValue(undefined)
+    const bySize = { place: photos, sort: { key: 'size', descending: true } as const, thumbnails: true }
+    await open({ panes: [oneTab(home), { activeTab: 0, tabs: [bySize] }] })
+    const hill = await row(right(), /^hill/)
+    expect(hill.textContent).toContain('100')
+    fireEvent.click(hill)
+    key(right(), 'Enter')
+    const name = right().getByRole('textbox', { name: /name/i })
+    fireEvent.change(name, { target: { value: 'peak.jpg' } })
+    fireEvent.keyDown(name, { key: 'Enter' })
+    await waitFor(() => expect(mock.renameEntry).toHaveBeenCalledWith(40, 'peak.jpg'))
   })
 })
 

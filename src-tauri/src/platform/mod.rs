@@ -22,4 +22,4 @@ pub use macos::{
 #[cfg(target_os = "macos")]
 pub use menu::{show_menu, Chosen, MenuItem};
 #[cfg(target_os = "macos")]
-pub use picture::{app_icon, preview, Picture};
+pub use picture::{app_icon, preview, Picture, PictureSize};

@@ -147,6 +147,9 @@ pub struct TabState {
     pub path: String,
     #[serde(default)]
     pub sort: Sort,
+    /// Shows thumbnails instead of the list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thumbnails: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -156,11 +159,18 @@ pub struct PaneState {
     pub tabs: Vec<TabState>,
 }
 
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct OpenTab {
+    pub path: PathBuf,
+    pub sort: Sort,
+    pub thumbnails: bool,
+}
+
 /// One pane's tabs, with checked folders. `active` is the position of the open one.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct OpenTabs {
     pub active: usize,
-    pub tabs: Vec<(PathBuf, Sort)>,
+    pub tabs: Vec<OpenTab>,
 }
 
 /// In logical points, so it also works with Retina displays.
@@ -449,11 +459,18 @@ impl Library {
                     if at == pane.active_tab {
                         open.active = open.tabs.len();
                     }
-                    open.tabs.push((path, tab.sort));
+                    open.tabs.push(OpenTab {
+                        path,
+                        sort: tab.sort,
+                        thumbnails: tab.thumbnails,
+                    });
                 }
             }
             if open.tabs.is_empty() {
-                open.tabs.push((home.to_path_buf(), Sort::default()));
+                open.tabs.push(OpenTab {
+                    path: home.to_path_buf(),
+                    ..Default::default()
+                });
             }
             open
         })
@@ -464,10 +481,11 @@ impl Library {
         session.active_pane = active_pane.min(1);
         session.split = clean_split(split);
         for (pane, open) in session.panes.iter_mut().zip(panes) {
-            let tabs = open.tabs.iter().map(|(path, sort)| {
+            let tabs = open.tabs.iter().map(|tab| {
                 Ok(TabState {
-                    path: path_text(path)?,
-                    sort: *sort,
+                    path: path_text(&tab.path)?,
+                    sort: tab.sort,
+                    thumbnails: tab.thumbnails,
                 })
             });
             pane.tabs = tabs.collect::<Result<_>>()?;
@@ -497,7 +515,10 @@ mod tests {
     use std::fs;
 
     fn open(active: usize, paths: &[&str]) -> OpenTabs {
-        let tabs = paths.iter().map(|p| (PathBuf::from(p), Sort::default()));
+        let tabs = paths.iter().map(|p| OpenTab {
+            path: PathBuf::from(p),
+            ..Default::default()
+        });
         OpenTabs {
             active,
             tabs: tabs.collect(),
@@ -761,7 +782,8 @@ mod tests {
         };
         lib.save_window(window).unwrap();
         let mut left = open(1, &["/one", "/two", "/one"]);
-        left.tabs[1].1 = Sort {
+        left.tabs[1].thumbnails = true;
+        left.tabs[1].sort = Sort {
             group: Some(SortKey::Tags),
             key: SortKey::Size,
             descending: true,
@@ -810,5 +832,13 @@ mod tests {
         assert_eq!(read(r#"{"group":"tags"}"#).group, Some(SortKey::Tags));
         assert_eq!(read(r#"{"group":"name"}"#).group, None);
         assert_eq!(read(r#"{"group":null}"#).group, None);
+    }
+
+    #[test]
+    fn tabs_from_earlier_versions_show_the_list() {
+        let old = r#"{"path":"/a","sort":{"key":"name","descending":false}}"#;
+        let tab: TabState = serde_json::from_str(old).unwrap();
+        assert!(!tab.thumbnails);
+        assert_eq!(serde_json::to_string(&tab).unwrap(), old);
     }
 }

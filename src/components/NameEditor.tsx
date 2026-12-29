@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'react'
+import { type CSSProperties, useEffect, useRef } from 'react'
 import type { Entry } from '../api'
 import { useTexts } from '../i18n'
 
 type Props = {
   entry: Entry
-  top: number
+  /** Where the name is. */
+  style: CSSProperties
+  /** The name is under a thumbnail. */
+  centered: boolean
   /** Returns false if the name couldn't be changed. */
   onRename: (entry: Entry, name: string) => Promise<boolean>
   /** `back` is true if keyboard focus should return to the list. */
@@ -12,7 +15,7 @@ type Props = {
 }
 
 /** Edits an item's name in its row. Each refresh gives rows new IDs, so this isn't part of the row. */
-export function NameEditor({ entry, top, onRename, onClose }: Props) {
+export function NameEditor({ entry, style, centered, onRename, onClose }: Props) {
   const t = useTexts()
   const input = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
@@ -38,8 +41,8 @@ export function NameEditor({ entry, top, onRename, onClose }: Props) {
   return (
     <input
       ref={input}
-      className="name-editor"
-      style={{ top }}
+      className={centered ? 'name-editor centered' : 'name-editor'}
+      style={style}
       defaultValue={entry.name}
       aria-label={t.newNameFor(entry.name)}
       autoComplete="off"
