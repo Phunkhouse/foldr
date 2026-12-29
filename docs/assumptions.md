@@ -26,6 +26,7 @@ When an entry changes, update the requirements, rules and tests that depend on i
 | C-16 | Files copied in Finder can be pasted into a small Tauri test app, and the other way round. Names with Czech characters came through, and the pasted files were identical. ⌘V worked both as a key press in the page and as Paste in the Edit menu. It was the first part of O-09. | Owner and the test's log, with generated files, 2026-12-27 | D-09, AC-13 |
 | C-17 | In the installed app, moving to the other pane works, and so do copy and paste with Finder in both directions and ⌥⌘V from Finder. Real external disks weren't tested. | Owner, after installing `accbfd9`, 2026-12-27 | R6, R17, AC-13 |
 | C-18 | In the installed app, new folder, rename, dragging a tab to another position, Esc during that drag, ⌃Tab, ⌃⇧Tab, ⇧⌘G and ⌘R work. | Owner, after installing `db7fa82`, 2026-12-27 | R7, R12, R13, AC-10, AC-11 |
+| C-19 | Finder moves an app that belongs to the system to the Trash when Foldr asks it to. Canceling leaves the app in its folder. This was a test copy with two disposable apps given to `root`, not an app from the App Store. | Owner, and the files on the disk afterwards, 2026-12-29 | D-20, R8 |
 
 ## Open
 

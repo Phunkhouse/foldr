@@ -59,7 +59,7 @@ if [[ "${FOLDR_SKIP_BUILD:-}" != 1 ]]; then pnpm app:build; fi
 /usr/libexec/PlistBuddy -c "Add :FoldrCommit string $COMMIT" "$BUILT/Contents/Info.plist"
 
 # The app has no separate code to sign. Don't contact Apple's timestamp server.
-codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$BUILT"
+codesign --force --options runtime --timestamp=none --entitlements src-tauri/Entitlements.plist --sign "$IDENTITY" "$BUILT"
 codesign --verify --strict --deep "$BUILT"
 [[ "$(requirement "$BUILT")" == "identifier \"$BUNDLE_ID\" and certificate leaf = "* ]] ||
   fail "the new version's identity isn't tied to the certificate."

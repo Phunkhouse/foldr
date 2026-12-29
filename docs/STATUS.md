@@ -10,9 +10,9 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `feat/type-to-select` is waiting for the owner's review: typing in a list selects the item with that name (D-19, `src/typing.ts`). Its version is 0.13.0.
+- `feat/trash-with-finder` is waiting for the owner's review: Foldr asks Finder to move apps that belong to the system to the Trash (FLD-36, D-20, [decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). Its version is 0.14.0. It adds an entitlement and a permission text, so the installer now signs with `src-tauri/Entitlements.plist`.
+- Selecting by typing is merged (PR 54, D-19, `src/typing.ts`).
 - The size of thumbnails can be changed (PR 53), so FLD-35 is finished. Each tab saves its own size (`size` in `pane.ts`, `ThumbnailSize` in `library.rs`, which allows only the slider's sizes). Pictures are made in three widths (112, 160 and 224), and the earlier picture stays until a sharper one loads (`src/pictures.ts`). The owner confirmed it in the installed app on 2026-12-29.
-- Apps from the App Store can't be moved to the Trash, because they belong to the system (FLD-36, reported by the owner on 2026-12-29). It needs a decision about admin access first.
 - The thumbnail view is finished (PR 52). `src/layout.ts` places the items of both views, so selection, scrolling, renaming, dragging and grouping share the same code, and only rows near the screen are drawn. `src/shorten.ts` fits names in two lines. The interface keeps up to 64 MB of pictures. The owner confirmed it in the installed app on 2026-12-29.
 - Small previews in the list are finished (PR 51). Rust gives an item a preview mark only if its contents are on this Mac (`browse.rs`). The interface loads four at once and skips rows that were scrolled away (`src/pictures.ts`). The owner confirmed them in the installed app on 2026-12-29.
 - App icons are finished (FLD-34, PR 50). A link to an app or another package counts as what it leads to (`Found` in `browse.rs`). Safari's link is recognized by a flag that only macOS can set, and is listed as an ordinary app. The owner confirmed them in the installed app on 2026-12-29.
@@ -28,14 +28,14 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
 - All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
 - App versions are merged (PR 40). Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
-- 0.12.0 (`38840f3`) is installed in Applications, with the same signing identity. The earlier version, 0.11.0, is in `.local/previous`. The tags `v0.2.0` to `v0.12.0` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
+- 0.13.0 (`0cf057b`) is installed in Applications, with the same signing identity. The earlier version, 0.12.0, is in `.local/previous`. The tags `v0.2.0` to `v0.13.0` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-Review and merge selecting by typing, then install 0.13.0 when the owner says so. FLD-36 comes next, starting with the decision. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge FLD-36, then install 0.14.0 when the owner says so. macOS will ask once whether the installed app may control Finder. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -45,7 +45,8 @@ Review and merge selecting by typing, then install 0.13.0 when the owner says so
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 200 UI tests, and `pnpm verify:rust` with 163 Rust tests. After they ran, only documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 201 UI tests, and `pnpm verify:rust` with 168 Rust tests. After they ran, only documents changed.
+- Asking Finder, by the owner in a test copy signed with the same entitlement: a disposable app that belonged to `root` went to the Trash, and canceling left another one in place. Not tested: a real App Store app, refusing the permission to control Finder, and the installed app's own signature.
 - Selecting by typing, in a test copy with temporary files: a folder with 309 items as a list and as thumbnails, one and several letters, a name with a space, plain letters for names with accents, scrolling to the item, and changing panes. Not tested in the app: a Czech keyboard and VoiceOver.
 - Size slider, in a test copy with temporary files: dragging it, ⌘+ and ⌘−, a selected photo staying visible, 3,000 photos at 224 px while scrolled, the narrowest pane with and without a selection, both panes with different sizes, saved sizes after a restart, light in English and dark in Czech. After a fast scroll at 224 px, the photos on screen had loaded within about a second. Not tested in the app: a Czech keyboard (automated test only), and VoiceOver.
 - Thumbnail view, in a test copy with temporary files: photos, a PDF, a video, links, an app, very wide, tall and tiny images, long names, both views side by side, arrow keys, range selection, End, Page Up, going to the other pane, ⌘1 and ⌘2, renaming, dragging a photo onto a folder's thumbnail, 3,000 photos, narrowing a pane while scrolled, grouping by kind, sorting by size and date, light in English, dark in Czech, and saved views after a restart. Foldr's main process used about 90 to 115 MB of memory. The interface's own process wasn't measured. Not tested in the app: a file that is only in the cloud, the smallest window, and VoiceOver.
@@ -62,6 +63,6 @@ Review and merge selecting by typing, then install 0.13.0 when the owner says so
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 53. The agent didn't check it for PR 44. Not known yet for selecting by typing.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 54. The agent didn't check it for PR 44. Not known yet for FLD-36.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.
