@@ -195,6 +195,42 @@ describe('thumbnails', () => {
   // Without a real window, a pane is 600 px wide, which is enough for four thumbnails in a row.
   const nine = Array.from({ length: 9 }, (_, i) => entry(50 + i, `${i + 1}.jpg`, { size: (i + 1) * 1000 }))
 
+  it('are selected by typing a name, like the list', async () => {
+    const names = ['Fotky', 'finance.txt', 'Finicky.app', 'foto 1.jpg', 'Čaj.md']
+    const items = names.map((name, i) => entry(50 + i, name, i ? {} : { kind: 'folder', size: null }))
+    mock.listFolder.mockResolvedValue(items)
+    render(<App start={start()} />)
+    await row(left(), /Fotky/)
+    activate(left())
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    const type = (text: string) => [...text].map((letter) => key(left(), letter))
+    try {
+      type('FINI')
+      expect(selected(left())).toEqual(['Finicky.app'])
+      // Another key starts a new name, and so does a pause.
+      key(left(), 'Home')
+      type('c')
+      expect(selected(left())).toEqual(['Čaj.md'])
+      clock.mockReturnValue(102_000)
+      type('foto 1')
+      expect(selected(left())).toEqual(['foto 1.jpg'])
+      // Nothing has this name.
+      type('x')
+      expect(selected(left())).toEqual(['foto 1.jpg'])
+      // Shortcuts, and a letter that is held, aren't typing.
+      clock.mockReturnValue(104_000)
+      key(left(), 'f', { ctrlKey: true })
+      key(left(), 'c', { repeat: true })
+      expect(selected(left())).toEqual(['foto 1.jpg'])
+      fireEvent.click(button('Thumbnails'))
+      activate(left())
+      type('fin')
+      expect(selected(left())).toEqual(['finance.txt'])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('are for one pane, with a button or ⌘1 and ⌘2', async () => {
     await open()
     activate(left())
