@@ -69,6 +69,8 @@ export const en = {
     `Sort by ${column}${{ none: '', up: ', ascending', down: ', descending' }[state]}`,
   kinds: { folder: 'folder', package: 'package', file: 'file' },
   link: 'link',
+  away: 'only in the cloud',
+  awayHint: 'Only in the cloud. Foldr doesn’t download it for a preview.',
   emptyFolder: 'This folder is empty',
   onlyHidden: 'This folder contains only hidden items',
   retry: 'Try again',

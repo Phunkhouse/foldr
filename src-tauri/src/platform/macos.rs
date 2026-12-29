@@ -24,6 +24,7 @@ const EJECT_WAIT: Duration = Duration::from_secs(60);
 const UF_HIDDEN: u32 = 0x8000;
 /// Only macOS itself can set this.
 const SF_RESTRICTED: u32 = 0x80000;
+const SF_DATALESS: u32 = 0x4000_0000;
 
 /// Hidden by a leading dot or by the macOS hidden flag.
 pub fn is_hidden(name: &OsStr, m: &Metadata) -> bool {
@@ -33,6 +34,11 @@ pub fn is_hidden(name: &OsStr, m: &Metadata) -> bool {
 /// Whether this is a part of macOS that nobody else can change, such as its link to Safari.
 pub fn is_protected(m: &Metadata) -> bool {
     m.st_flags() & SF_RESTRICTED != 0
+}
+
+/// Whether the contents are only in iCloud or another cloud. Reading them would start a download.
+pub fn is_away(m: &Metadata) -> bool {
+    m.st_flags() & SF_DATALESS != 0
 }
 
 /// Finder shows some folders, such as apps, as single files.

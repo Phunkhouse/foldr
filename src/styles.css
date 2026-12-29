@@ -22,6 +22,7 @@
   --paper-line: #aab5ca;
   --file-purple: #8659d6;
   --file-grey: #7a869f;
+  --preview-edge: rgb(25 33 54 / 0.16);
   --pair-teal: #0b7480;
   --pair-green: #1a7741;
   --pair-orange: #ab4a06;
@@ -66,6 +67,7 @@
     --paper-line: #76839f;
     --file-purple: #a583ea;
     --file-grey: #93a0ba;
+    --preview-edge: rgb(255 255 255 / 0.16);
     --pair-teal: #45c8cf;
     --pair-green: #6bd08d;
     --pair-orange: #f4a45c;
@@ -101,6 +103,7 @@
   --paper-line: #76839f;
   --file-purple: #a583ea;
   --file-grey: #93a0ba;
+  --preview-edge: rgb(255 255 255 / 0.16);
   --pair-teal: #45c8cf;
   --pair-green: #6bd08d;
   --pair-orange: #f4a45c;
@@ -1075,12 +1078,35 @@ svg {
   stroke: var(--paper-line);
 }
 
-/* Wider than the other icons, but takes the same room, so names don't move. */
-.app-icon {
+/* Both can be wider than the other icons, but take the same room, so names don't move. */
+.cell-name > :is(.app-icon, .preview) {
+  display: grid;
   flex: none;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  overflow: visible;
+}
+
+.app-icon canvas {
   width: 22px;
   height: 22px;
-  margin: 0 -1px;
+}
+
+.preview canvas {
+  max-width: 24px;
+  max-height: 20px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 0.5px var(--preview-edge);
+}
+
+.away {
+  display: flex;
+}
+
+.away .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .app-tile {

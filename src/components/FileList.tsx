@@ -14,7 +14,7 @@ import { type Dict, useTexts } from '../i18n'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
 import { type Group, lastColumn } from '../sort'
-import { FileIcon } from './icons'
+import { FileIcon, Icon } from './icons'
 import { NameEditor } from './NameEditor'
 
 export const ROW = 30
@@ -270,7 +270,13 @@ export function FileList({
             const size = entry.size === null ? '–' : formatSize(entry.size, t)
             const more = lastText(entry, last, t)
             const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
-            const spoken = [entry.name, kind, entry.size === null ? null : size, more].filter(Boolean)
+            const spoken = [
+              entry.name,
+              kind,
+              entry.away && t.away,
+              entry.size === null ? null : size,
+              more,
+            ].filter(Boolean)
             return (
               // biome-ignore lint/a11y/useKeyWithClickEvents: the list handles keyboard input
               <div
@@ -298,6 +304,11 @@ export function FileList({
                   <FileIcon entry={entry} />
                   <span title={entry.name}>{entry.name}</span>
                   {entry.link && <small aria-hidden="true">↗</small>}
+                  {entry.away && (
+                    <small className="away" title={t.awayHint} aria-hidden="true">
+                      <Icon name="away" />
+                    </small>
+                  )}
                 </span>
                 <span className="cell-size">{size}</span>
                 <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>

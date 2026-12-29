@@ -15,7 +15,13 @@ export type Entry = {
   group: number | string | Tag[] | null
   /** Only for apps. It changes when the app does, so its icon must be loaded again. */
   icon: string | null
+  /** The same for images, PDFs and videos, which can have a preview. */
+  preview: string | null
+  /** The file's contents are only in iCloud or another cloud. */
+  away: boolean
 }
+/** Red, green, blue and alpha for each pixel. */
+export type Picture = { width: number; height: number; pixels: Uint8ClampedArray<ArrayBuffer> }
 export type Crumb = { id: number; name: string }
 /** The path is only for display. Use the ID in commands. */
 export type Place = { id: number; name: string; path: string; crumbs: Crumb[] }
@@ -144,9 +150,16 @@ export async function listFolder(slot: number, place: number, { key, group }: So
   return entries
 }
 
-/** The pixels of a listed app's icon: 44 × 44, with red, green, blue and alpha for each one. */
-export const appIcon = async (entry: number) =>
-  new Uint8ClampedArray(await invoke<ArrayBuffer>('app_icon', { entry }))
+/** A listed app's icon, or a small preview of a listed file. */
+export async function picture(entry: number): Promise<Picture> {
+  const bytes = await invoke<ArrayBuffer>('picture', { entry })
+  const size = new DataView(bytes)
+  const [width, height] = [size.getUint32(0, true), size.getUint32(4, true)]
+  const pixels = new Uint8ClampedArray(bytes, 8)
+  // Drawing any other length would fail.
+  if (!pixels.length || pixels.length !== width * height * 4) throw new Error('wrong picture size')
+  return { width, height, pixels }
+}
 export const openEntry = (entry: number) => invoke<Opened>('open_entry', { entry })
 export const goToPath = (text: string) => invoke<Place>('go_to_path', { text })
 export const listVolumes = () => invoke<Place[]>('list_volumes')

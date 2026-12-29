@@ -131,6 +131,14 @@ afterEach(() => {
 })
 
 describe('two panes', () => {
+  it('marks files that are only in the cloud', async () => {
+    mock.listFolder.mockResolvedValue([entry(21, 'notes.txt'), entry(40, 'hill.jpg', { away: true })])
+    await open()
+    const away = await row(left(), /^hill\.jpg, file, only in the cloud,/)
+    expect(within(away).getByTitle(/doesn’t download it/)).toBeTruthy()
+    expect((await row(left(), /^notes\.txt, file, 100/)).querySelector('.away')).toBeNull()
+  })
+
   it('keeps navigation and selection separate', async () => {
     mock.openEntry.mockResolvedValue({ type: 'folder', place: work })
     await open()
