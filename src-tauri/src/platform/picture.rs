@@ -72,9 +72,9 @@ pub fn preview(file: &Path) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
         let done = RcBlock::new(
             move |made: *mut QLThumbnailRepresentation, _: *mut NSError| {
                 // SAFETY: macOS passes a valid preview or null.
-                let image = unsafe { made.as_ref().map(|made| made.NSImage()) };
+                let made = unsafe { made.as_ref() };
                 // Nobody receives this after the time limit.
-                let _ = send.send(image.and_then(|image| draw_whole(&image)));
+                let _ = send.send(made.and_then(draw_whole));
             },
         );
         // SAFETY: the generator can be used from any thread and keeps the block as long as it needs it.
@@ -89,14 +89,17 @@ pub fn preview(file: &Path) -> Result<Option<Picture>, mpsc::RecvTimeoutError> {
 }
 
 /// Draws a preview in the size macOS made it, which is never larger than Foldr asked for.
-fn draw_whole(image: &NSImage) -> Option<Picture> {
-    let made = image.representations().firstObject()?;
+fn draw_whole(made: &QLThumbnailRepresentation) -> Option<Picture> {
+    // SAFETY: a finished preview has both images, and any thread may read them.
+    let (image, pixels) = unsafe { (made.NSImage(), made.CGImage()) };
+    // `NSImage` counts its pixels for the screen in use, so it would say half on one that isn't Retina.
+    let made = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &pixels);
     let side = |pixels: isize, most: usize| {
         let pixels = usize::try_from(pixels).ok()?;
         (1..=most * SCALE).contains(&pixels).then_some(pixels)
     };
     draw(
-        image,
+        &image,
         side(made.pixelsWide(), PREVIEW.0)?,
         side(made.pixelsHigh(), PREVIEW.1)?,
     )
