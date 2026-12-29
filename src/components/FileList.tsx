@@ -12,17 +12,7 @@ import { flushSync } from 'react-dom'
 import type { Entry, SortKey } from '../api'
 import { formatDate, formatSize } from '../format'
 import { type Dict, useTexts } from '../i18n'
-import {
-  atEdge,
-  drawnPart,
-  itemAt,
-  layOut,
-  moveRows,
-  positionOf,
-  ROW,
-  shotHeight,
-  THUMBNAIL,
-} from '../layout'
+import { atEdge, drawnPart, itemAt, layOut, moveRows, positionOf, ROW, shotHeight } from '../layout'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
 import { type Group, lastColumn } from '../sort'
@@ -102,13 +92,13 @@ export function FileList({
   const keepScroll = useRef(onScroll)
   keepScroll.current = onScroll
   const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
-  const { thumbnails, shown: listed } = pane
+  const { thumbnails, size: width, shown: listed } = pane
   // Until the pane is measured, one column makes sure that the list can be scrolled to where it was.
   const room = thumbnails ? Math.max(0, view.width - 16) : 0
   const detail = listed.key !== 'name'
   const layout = useMemo(
-    () => layOut(rows, groups, thumbnails ? { room, size: THUMBNAIL, detail } : null),
-    [rows, groups, thumbnails, room, detail],
+    () => layOut(rows, groups, thumbnails ? { room, size: width, detail } : null),
+    [rows, groups, thumbnails, room, width, detail],
   )
   const at = pane.focus === null ? -1 : (index.get(pane.focus) ?? -1)
 
@@ -145,7 +135,7 @@ export function FileList({
 
   // When items move to other rows, keep the same ones on screen.
   const place = useRef({ item: 0, top: -1 })
-  const now = { measured: view.width > 0, thumbnails, columns: layout.columns, rows, groups }
+  const now = { measured: view.width > 0, thumbnails, layout, rows, groups }
   const arranged = useRef(now)
   useLayoutEffect(() => {
     const el = list.current
@@ -155,11 +145,13 @@ export function FileList({
     const switched = before.thumbnails !== thumbnails
     if (!before.measured) el.scrollTop = start
     else if (before.rows !== rows || before.groups !== groups) place.current.top = -1
-    else if (switched || before.columns !== layout.columns) {
+    else if (switched || before.layout.columns !== layout.columns || before.layout.pitch !== layout.pitch) {
       let { item } = place.current
+      const spot = positionOf(before.layout, at).top - place.current.top
+      const seen = at >= 0 && spot > -before.layout.height && spot < el.clientHeight
       el.scrollTop = item ? positionOf(layout, item).from : 0
       const { scrollTop } = el
-      if (switched) show(at)
+      if (switched || seen) show(at)
       if (el.scrollTop !== scrollTop) item = at
       place.current = { item, top: el.scrollTop }
     }
@@ -297,7 +289,7 @@ export function FileList({
     const { top, left } = positionOf(layout, edited)
     if (layout.width === null) return { top }
     // In the place of the name, under the picture.
-    return { top: top + 8 + shotHeight(THUMBNAIL) + 3, left, width: layout.width }
+    return { top: top + 8 + shotHeight(width) + 3, left, width: layout.width }
   }
 
   return (
@@ -325,7 +317,7 @@ export function FileList({
         ref={layer}
         className="layer"
         role="presentation"
-        style={{ height: layout.total, '--size': `${THUMBNAIL}px` } as CSSProperties}
+        style={{ height: layout.total, '--size': `${width}px` } as CSSProperties}
       >
         {layout.blocks.map((block) => {
           const { group } = block
@@ -370,9 +362,9 @@ export function FileList({
                 {thumbnails ? (
                   <>
                     <span className="shot">
-                      <FileIcon entry={entry} size={THUMBNAIL} />
+                      <FileIcon entry={entry} size={width} />
                     </span>
-                    <TileName entry={entry} width={THUMBNAIL + 8} />
+                    <TileName entry={entry} width={width + 8} />
                     {detail && (listed.key === 'size' ? entry.size !== null : more !== '–') && (
                       <small>{listed.key === 'size' ? size : more}</small>
                     )}

@@ -1288,7 +1288,22 @@ svg {
   --file-color: var(--file-grey);
 }
 
+/* What is selected matters more than the slider. ⌘+ and ⌘− still work. */
+@container (max-width: 360px) {
+  .status .actions + .zoom {
+    display: none;
+  }
+}
+
 @container (max-width: 430px) {
+  .zoom .icon {
+    display: none;
+  }
+
+  .zoom input {
+    width: 64px;
+  }
+
   .columns,
   .row {
     grid-template-columns: minmax(0, 1fr) 70px;
@@ -1370,6 +1385,7 @@ svg {
 }
 
 .status > span {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1383,6 +1399,47 @@ svg {
 }
 .status .tool {
   height: 26px;
+}
+
+/* The size of the thumbnails. */
+.zoom {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+}
+
+.zoom .icon:first-child {
+  width: 12px;
+  height: 12px;
+}
+
+.zoom input {
+  width: 84px;
+  height: 16px;
+  margin: 0;
+  border-radius: 8px;
+  appearance: none;
+  background: none;
+}
+
+.zoom input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.zoom input::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--muted);
+}
+
+.zoom input:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  background: var(--accent);
 }
 
 .spot.target {

@@ -31,6 +31,7 @@ export const cs: Dict = {
   tags: 'Štítky',
   view: 'Zobrazení',
   thumbnails: 'Miniatury',
+  thumbnailSize: 'Velikost miniatur',
   list: 'Seznam',
   sortAndGroup: 'Seřadit a seskupit',
   sortHeading: 'Seřadit podle',

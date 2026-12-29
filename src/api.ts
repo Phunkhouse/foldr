@@ -61,8 +61,8 @@ export type AccessIntro = 'first' | 'lost'
 /** What a pane had open. Every pane has at least one tab. */
 export type PaneStart = {
   activeTab: number
-  /** Without `thumbnails`, the tab shows the list. */
-  tabs: { place: Place; sort: Sort; thumbnails?: boolean }[]
+  /** Without `thumbnails`, the tab shows the list. `size` is how wide its thumbnails are. */
+  tabs: { place: Place; sort: Sort; thumbnails?: boolean; size?: number }[]
 }
 export type Start = {
   pairs: Pair[]
@@ -81,7 +81,10 @@ export type Start = {
 export type View = {
   activePane: number
   split: number
-  panes: Two<{ activeTab: number; tabs: { place: number; sort: Sort; thumbnails?: boolean }[] }>
+  panes: Two<{
+    activeTab: number
+    tabs: { place: number; sort: Sort; thumbnails?: boolean; size?: number }[]
+  }>
 }
 export type Opened = { type: 'folder'; place: Place } | { type: 'file' }
 

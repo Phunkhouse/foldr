@@ -215,6 +215,38 @@ describe('thumbnails', () => {
     expect(pressed()).toEqual(['List'])
   })
 
+  it('change size with the slider or ⌘+ and ⌘−', async () => {
+    await open()
+    activate(left())
+    expect(left().queryByRole('slider')).toBeNull()
+    // The list has nothing to resize.
+    key(left(), '+', { code: 'Equal', metaKey: true })
+    fireEvent.click(button('Thumbnails'))
+    expect(right().queryByRole('slider')).toBeNull()
+    const slider = left().getByRole<HTMLInputElement>('slider', { name: 'Thumbnail size' })
+    const size = () => slider.valueAsNumber
+    expect(size()).toBe(112)
+    key(left(), '=', { code: 'Equal', metaKey: true })
+    key(left(), '=', { code: 'Equal', metaKey: true, repeat: true })
+    expect(size()).toBe(144)
+    key(left(), '-', { code: 'Minus', metaKey: true })
+    expect(size()).toBe(128)
+    // Czech keyboards: these keys have an accent and an equals sign.
+    key(left(), '´', { code: 'Equal', metaKey: true })
+    key(left(), '=', { code: 'Minus', metaKey: true })
+    expect(size()).toBe(160)
+    fireEvent.change(slider, { target: { value: '224' } })
+    key(left(), '+', { code: 'NumpadAdd', metaKey: true })
+    expect(size()).toBe(224)
+    fireEvent.pointerUp(slider)
+    expect(document.activeElement).toBe(list(left()))
+    await waitFor(() =>
+      expect(mock.saveSession.mock.lastCall?.[0].panes[0].tabs).toEqual([
+        { place: home.id, sort, thumbnails: true, size: 224 },
+      ]),
+    )
+  })
+
   it('are remembered for each tab', async () => {
     const tabs = [
       { place: home, sort, thumbnails: true },
