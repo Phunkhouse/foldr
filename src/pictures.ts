@@ -45,7 +45,8 @@ function next() {
           done(picture)
         },
         (error) => {
-          // Don't ask again for a damaged file, until it changes. Other problems can pass.
+          // Don't ask again for a damaged file, until it changes. Other problems can pass,
+          // so the next time the row is drawn, it asks again.
           if (api.toError(error).code === 'notFound') keep(mark, null)
         },
       )

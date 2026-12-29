@@ -255,10 +255,10 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     let led = link.then(|| fs::metadata(&path).ok()).flatten();
     let real = led.as_ref().unwrap_or(meta);
     let folder = real.is_dir();
-    let target = (link && folder)
-        .then(|| fs::canonicalize(&path).ok())
-        .flatten()
-        .filter(|real| platform::is_package(real));
+    let leads = link.then(|| fs::canonicalize(&path).ok()).flatten();
+    let target = leads
+        .clone()
+        .filter(|real| folder && platform::is_package(real));
     let kind = match folder {
         true if target.is_some() || platform::is_package(&path) => Kind::Package,
         true => Kind::Folder,
@@ -267,7 +267,12 @@ fn describe_item(name: OsString, path: PathBuf, meta: &fs::Metadata) -> Found {
     // macOS keeps Safari elsewhere, with a hidden link among the other apps. Finder shows it as an app.
     let system_app = target.is_some() && platform::is_protected(meta);
     let away = kind != Kind::Folder && platform::is_away(real);
-    let (icon, preview) = picture_marks(&path, target.as_deref(), kind, real, away);
+    // Links to files count as the file they lead to, whatever their own name says.
+    let pictured = match kind {
+        Kind::File => leads.as_deref(),
+        _ => target.as_deref(),
+    };
+    let (icon, preview) = picture_marks(pictured.unwrap_or(&path), kind, real, away);
     Found {
         hidden: !system_app && platform::is_hidden(&name, meta),
         identity: Identity::of(meta),
@@ -300,14 +305,13 @@ fn icon_mark(package: &Path, meta: &fs::Metadata) -> Option<String> {
 /// the cloud have none, because reading them would download them.
 fn picture_marks(
     path: &Path,
-    target: Option<&Path>,
     kind: Kind,
     real: &fs::Metadata,
     away: bool,
 ) -> (Option<String>, Option<String>) {
     match kind {
         _ if away => (None, None),
-        Kind::Package => (icon_mark(target.unwrap_or(path), real), None),
+        Kind::Package => (icon_mark(path, real), None),
         Kind::File if real.is_file() => (None, preview_mark(path, real)),
         _ => (None, None),
     }
@@ -554,16 +558,20 @@ mod tests {
         fs::create_dir(p.join("folder.jpg")).unwrap();
         symlink("a.JPG", p.join("link.jpg")).unwrap();
         symlink("missing", p.join("broken.jpg")).unwrap();
+        // What a link leads to decides, not its own name.
+        symlink("a.JPG", p.join("photo")).unwrap();
+        symlink("d.txt", p.join("text.jpg")).unwrap();
         let read = || read_folder(p, SortKey::Name, None).unwrap();
         let found = read();
         let mark = |name: &str| find(&found, name).preview.clone();
         for name in ["a.JPG", "b.pdf", "c.mov"] {
             assert!(mark(name).is_some(), "{name}");
         }
-        for name in ["d.txt", "e", ".png", "folder.jpg", "broken.jpg"] {
+        for name in ["d.txt", "e", ".png", "folder.jpg", "broken.jpg", "text.jpg"] {
             assert_eq!(mark(name), None, "{name}");
         }
         assert_eq!(mark("link.jpg"), mark("a.JPG"));
+        assert_eq!(mark("photo"), mark("a.JPG"));
         assert_ne!(mark("b.pdf"), mark("a.JPG"));
         assert!(found.iter().all(|f| !f.away && f.icon.is_none()));
 
@@ -582,8 +590,7 @@ mod tests {
         fs::create_dir(&app).unwrap();
         for (path, kind) in [(&photo, Kind::File), (&app, Kind::Package)] {
             let marks = |away| {
-                let (icon, preview) =
-                    picture_marks(path, None, kind, &fs::metadata(path).unwrap(), away);
+                let (icon, preview) = picture_marks(path, kind, &fs::metadata(path).unwrap(), away);
                 icon.is_some() || preview.is_some()
             };
             assert!(marks(false));
