@@ -11,6 +11,7 @@ import { Sidebar } from './components/Sidebar'
 import { TitleBar } from './components/TitleBar'
 import type { Into, Target } from './drag'
 import { copyText, dictionaries, errorText, noticeText, TextsProvider } from './i18n'
+import { SIZES } from './layout'
 import { type OpenMenu, showMenu } from './menu'
 import { type Tabs, usePane } from './pane'
 import { usePlaces } from './places'
@@ -618,6 +619,7 @@ const viewOf = ({ tabs, active }: Tabs) => ({
     place: pane.place.id,
     sort: pane.sort,
     ...(pane.thumbnails && { thumbnails: true }),
+    ...(pane.size !== SIZES.usual && { size: pane.size }),
   })),
 })
 

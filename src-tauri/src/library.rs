@@ -150,6 +150,32 @@ pub struct TabState {
     /// Shows thumbnails instead of the list.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub thumbnails: bool,
+    #[serde(default, skip_serializing_if = "ThumbnailSize::is_usual")]
+    pub size: ThumbnailSize,
+}
+
+/// The width of a thumbnail in points. Any other number becomes the nearest possible size.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(from = "u32")]
+pub struct ThumbnailSize(u32);
+
+impl ThumbnailSize {
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for ThumbnailSize {
+    fn default() -> Self {
+        Self(112)
+    }
+}
+
+impl From<u32> for ThumbnailSize {
+    fn from(size: u32) -> Self {
+        // The slider has a step of 16.
+        Self((size.clamp(64, 224) + 8) / 16 * 16)
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -164,6 +190,7 @@ pub struct OpenTab {
     pub path: PathBuf,
     pub sort: Sort,
     pub thumbnails: bool,
+    pub size: ThumbnailSize,
 }
 
 /// One pane's tabs, with checked folders. `active` is the position of the open one.
@@ -463,6 +490,7 @@ impl Library {
                         path,
                         sort: tab.sort,
                         thumbnails: tab.thumbnails,
+                        size: tab.size,
                     });
                 }
             }
@@ -486,6 +514,7 @@ impl Library {
                     path: path_text(&tab.path)?,
                     sort: tab.sort,
                     thumbnails: tab.thumbnails,
+                    size: tab.size,
                 })
             });
             pane.tabs = tabs.collect::<Result<_>>()?;
@@ -783,6 +812,7 @@ mod tests {
         lib.save_window(window).unwrap();
         let mut left = open(1, &["/one", "/two", "/one"]);
         left.tabs[1].thumbnails = true;
+        left.tabs[1].size = 176.into();
         left.tabs[1].sort = Sort {
             group: Some(SortKey::Tags),
             key: SortKey::Size,
@@ -835,10 +865,19 @@ mod tests {
     }
 
     #[test]
+    fn thumbnails_have_only_the_sizes_of_the_slider() {
+        let sizes = [0, 64, 71, 72, 112, 224, u32::MAX].map(|n| ThumbnailSize::from(n).0);
+        assert_eq!(sizes, [64, 64, 64, 80, 112, 224, 224]);
+        let read = serde_json::from_str::<ThumbnailSize>("1000").unwrap();
+        assert_eq!(serde_json::to_string(&read).unwrap(), "224");
+    }
+
+    #[test]
     fn tabs_from_earlier_versions_show_the_list() {
         let old = r#"{"path":"/a","sort":{"key":"name","descending":false}}"#;
         let tab: TabState = serde_json::from_str(old).unwrap();
         assert!(!tab.thumbnails);
+        assert_eq!(tab.size, 112.into());
         assert_eq!(serde_json::to_string(&tab).unwrap(), old);
     }
 }

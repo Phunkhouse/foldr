@@ -32,6 +32,7 @@ export const en = {
   tags: 'Tags',
   view: 'View',
   thumbnails: 'Thumbnails',
+  thumbnailSize: 'Thumbnail size',
   list: 'List',
   sortAndGroup: 'Sort and group',
   sortHeading: 'Sort by',

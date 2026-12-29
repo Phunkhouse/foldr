@@ -4,6 +4,7 @@ import type { Entry, PathFormat, Point, Shortcut, Sort } from '../api'
 import { type Into, OTHER_PANE, type Target, useDrag } from '../drag'
 import { formatSize } from '../format'
 import { errorText, useTexts } from '../i18n'
+import { SIZES } from '../layout'
 import { type OpenMenu, short } from '../menu'
 import type { Pane, PaneAction, Tabs, TabsAction } from '../pane'
 import { GROUP_KEYS, groupEntries, lastColumn, orderOf, SORT_KEYS, sortEntries, usualSort } from '../sort'
@@ -135,6 +136,7 @@ export function PaneView({
     () => setEditing(true),
     refresh,
     (thumbnails) => dispatch({ type: 'view', thumbnails }),
+    pane.thumbnails ? (steps) => dispatch({ type: 'resize', size: pane.size + steps * SIZES.step }) : null,
   )
   const shown = useRef(tab)
   useLayoutEffect(() => {
@@ -561,6 +563,24 @@ export function PaneView({
             </button>
           </div>
         )}
+        {pane.thumbnails && (
+          <label className="zoom">
+            <Icon name="pictures" />
+            <input
+              type="range"
+              min={SIZES.min}
+              max={SIZES.max}
+              step={SIZES.step}
+              value={pane.size}
+              aria-label={t.thumbnailSize}
+              title={`${t.thumbnailSize} (⌘+, ⌘−)`}
+              onChange={(e) => dispatch({ type: 'resize', size: e.target.valueAsNumber })}
+              // After the mouse, the arrow keys belong to the list again.
+              onPointerUp={() => focusList(slot, true)}
+            />
+            <Icon name="pictures" />
+          </label>
+        )}
       </footer>
       {preview}
     </section>
@@ -593,24 +613,32 @@ function useClipboard(slot: number, onCopy: () => void, onPaste: () => void) {
 }
 
 /**
- * ⇧⌘G goes to a path, ⌘R refreshes, ⌘1 shows thumbnails and ⌘2 the list, in the active pane, wherever the
- * keyboard is.
+ * ⇧⌘G goes to a path, ⌘R refreshes, ⌘1 shows thumbnails and ⌘2 the list, and ⌘+ and ⌘− resize thumbnails, in
+ * the active pane, wherever the keyboard is.
  */
 function useCommands(
   active: boolean,
   onPath: () => void,
   onRefresh: () => void,
   onView: (thumbnails: boolean) => void,
+  /** Null if the pane doesn't show thumbnails. */
+  onResize: ((steps: number) => void) | null,
 ) {
-  const now = useRef({ active, onPath, onRefresh, onView })
-  now.current = { active, onPath, onRefresh, onView }
+  const now = useRef({ active, onPath, onRefresh, onView, onResize })
+  now.current = { active, onPath, onRefresh, onView, onResize }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { active, onPath, onRefresh, onView } = now.current
+      const { active, onPath, onRefresh, onView, onResize } = now.current
       if (!active || !e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
       const key = e.key.toLowerCase()
       // Czech keyboards have letters on the number keys, so check the key itself.
       const digit = e.shiftKey ? null : /^(?:Digit|Numpad)([12])$/.exec(e.code)?.[1]
+      const steps = digit ? 0 : zoomSteps(e)
+      if (steps && onResize) {
+        e.preventDefault()
+        // Holding the key continues.
+        return onResize(steps)
+      }
       const run = digit
         ? () => onView(digit === '1')
         : key === 'g' && e.shiftKey
@@ -625,6 +653,13 @@ function useCommands(
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
+}
+
+/** The character comes first, because it can be on another key. On a Czech keyboard, the key for + in ⌘+ has an accent. */
+function zoomSteps({ key, code }: KeyboardEvent): number {
+  if (key === '+' || key === '=') return 1
+  if (key === '-' || key === '_') return -1
+  return code === 'Equal' ? 1 : code === 'Minus' ? -1 : 0
 }
 
 /** Show "Loading…" only if it takes long enough to notice. */

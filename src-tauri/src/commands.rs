@@ -7,7 +7,7 @@ use crate::{
     file_ops,
     library::{
         clean_split, Language, Library, Look, OpenTab, OpenTabs, Pair, Prefs, Sort, SortKey, Theme,
-        WindowBox,
+        ThumbnailSize, WindowBox,
     },
     path_text::{path_text, PathFormat},
     platform::{self, Chosen, MenuItem},
@@ -207,6 +207,7 @@ pub struct TabStart {
     place: Place,
     sort: Sort,
     thumbnails: bool,
+    size: ThumbnailSize,
 }
 
 #[derive(Serialize)]
@@ -263,6 +264,7 @@ pub async fn start(foldr: State<'_, Shared>) -> Result<Start> {
                     place: browse::describe(&foldr.registry, &volumes, &tab.path),
                     sort: tab.sort,
                     thumbnails: tab.thumbnails,
+                    size: tab.size,
                 })
                 .collect(),
         });
@@ -1129,6 +1131,8 @@ pub struct TabView {
     sort: Sort,
     #[serde(default)]
     thumbnails: bool,
+    #[serde(default)]
+    size: ThumbnailSize,
 }
 
 #[derive(Deserialize)]
@@ -1158,6 +1162,7 @@ pub async fn save_session(view: View, foldr: State<'_, Shared>) -> Result<()> {
                     path: foldr.registry.place_path(t.place)?,
                     sort: t.sort,
                     thumbnails: t.thumbnails,
+                    size: t.size,
                 })
             });
             Ok(OpenTabs {
@@ -1844,7 +1849,7 @@ mod tests {
         let size = json!({ "key": "opened", "descending": true, "group": "kind" });
         let name = json!({ "key": "name", "descending": false });
         let view = json!({ "activePane": 1, "split": 40, "panes": [
-            { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size, "thumbnails": true }] },
+            { "activeTab": 1, "tabs": [{ "place": right, "sort": name }, { "place": left, "sort": size, "thumbnails": true, "size": 160 }] },
             { "activeTab": 0, "tabs": [{ "place": right, "sort": name }] },
         ] });
         call(&main, "save_session", json!({ "view": view })).unwrap();
@@ -1866,6 +1871,8 @@ mod tests {
         assert_eq!(panes[0]["tabs"][1]["sort"], size);
         assert_eq!(panes[0]["tabs"][0]["thumbnails"], false);
         assert_eq!(panes[0]["tabs"][1]["thumbnails"], true);
+        assert_eq!(panes[0]["tabs"][0]["size"], 112);
+        assert_eq!(panes[0]["tabs"][1]["size"], 160);
         assert_eq!(panes[1]["tabs"][0]["place"]["name"], "Right");
         assert_eq!(again["notices"], json!([]));
         let opened = call(&main, "open_pair", json!({ "id": pairs[0]["id"] })).unwrap();

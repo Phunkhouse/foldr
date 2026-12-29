@@ -460,6 +460,11 @@ describe('pane', () => {
     expect(run(opened(), { type: 'sort', sort }, { type: 'go', place: work }).sort).toEqual(sort)
   })
 
+  it('keeps the thumbnail size, within limits', () => {
+    const size = (size: number) => run(opened(), { type: 'resize', size }, { type: 'go', place: work }).size
+    expect([opened().size, size(160), size(48), size(240)]).toEqual([112, 160, 64, 224])
+  })
+
   it('keeps the thumbnails when moving to another folder', () => {
     expect(opened().thumbnails).toBe(false)
     const view = { type: 'view', thumbnails: true } as const

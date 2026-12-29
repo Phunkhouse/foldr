@@ -128,3 +128,21 @@ it('loads a larger picture for a thumbnail, with a play mark on videos', async (
     [9, 112],
   ])
 })
+
+it('loads a new picture only for some sizes, and keeps the earlier one until then', async () => {
+  picture.mockResolvedValue(image(224, 126))
+  const photo = entry(10, 'hill.jpg', { preview: 'hill' })
+  const { container, rerender } = render(<FileIcon entry={photo} size={64} />)
+  await waitFor(() => expect(shown(container)).toBe('icon'))
+  rerender(<FileIcon entry={photo} size={112} />)
+  for (const size of [128, 144, 160, 176, 224]) {
+    rerender(<FileIcon entry={photo} size={size} />)
+    expect(shown(container)).toBe('icon')
+    await act(async () => {})
+  }
+  expect(picture.mock.calls.map(([, size]) => size)).toEqual([112, 160, 224])
+  // Another file must not show this one's picture.
+  rerender(<FileIcon entry={entry(11, 'lake.jpg', { preview: 'lake' })} size={224} />)
+  expect(shown(container)).toBe('letter')
+  await act(async () => {})
+})

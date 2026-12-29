@@ -1,6 +1,7 @@
 import { type Dispatch, useCallback, useEffect, useReducer, useRef } from 'react'
 import type { AppError, Entry, PaneStart, Place, Sort } from './api'
 import * as api from './api'
+import { clampSize, SIZES } from './layout'
 import { covers } from './sort'
 
 export type Pane = {
@@ -12,6 +13,8 @@ export type Pane = {
   shown: Sort
   /** Shows thumbnails instead of the list. */
   thumbnails: boolean
+  /** How wide the thumbnails are, also while the list is shown. */
+  size: number
   /** Null while a new folder is loading. */
   entries: Entry[] | null
   error: AppError | null
@@ -56,15 +59,17 @@ export type PaneAction =
   | { type: 'failed'; place: number; request: number; error: AppError }
   | { type: 'sort'; sort: Sort }
   | { type: 'view'; thumbnails: boolean }
+  | { type: 'resize'; size: number }
   | { type: 'select'; selected: ReadonlySet<number>; focus: number | null; anchor: number | null }
 
-type Shown = { place: Place; sort: Sort; thumbnails?: boolean }
+type Shown = { place: Place; sort: Sort; thumbnails?: boolean; size?: number }
 
-export const newPane = ({ place, sort, thumbnails = false }: Shown): Pane => ({
+export const newPane = ({ place, sort, thumbnails = false, size = SIZES.usual }: Shown): Pane => ({
   place,
   sort,
   shown: sort,
   thumbnails,
+  size,
   back: [],
   forward: [],
   entries: null,
@@ -234,6 +239,8 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
       }
     case 'view':
       return { ...pane, thumbnails: action.thumbnails }
+    case 'resize':
+      return { ...pane, size: clampSize(action.size) }
     case 'select': {
       const { selected, focus, anchor } = action
       // Clicking empty space can be just a way to make the pane active.
