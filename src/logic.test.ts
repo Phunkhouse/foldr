@@ -459,4 +459,10 @@ describe('pane', () => {
     const sort = { key: 'size', descending: true } as const
     expect(run(opened(), { type: 'sort', sort }, { type: 'go', place: work }).sort).toEqual(sort)
   })
+
+  it('keeps the thumbnails when moving to another folder', () => {
+    expect(opened().thumbnails).toBe(false)
+    const view = { type: 'view', thumbnails: true } as const
+    expect(run(opened(), view, { type: 'go', place: work }).thumbnails).toBe(true)
+  })
 })

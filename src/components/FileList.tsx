@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -11,13 +12,24 @@ import { flushSync } from 'react-dom'
 import type { Entry, SortKey } from '../api'
 import { formatDate, formatSize } from '../format'
 import { type Dict, useTexts } from '../i18n'
+import {
+  atEdge,
+  drawnPart,
+  itemAt,
+  layOut,
+  moveRows,
+  positionOf,
+  ROW,
+  shotHeight,
+  THUMBNAIL,
+} from '../layout'
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
 import { type Group, lastColumn } from '../sort'
-import { FileIcon, Icon } from './icons'
+import { FileIcon } from './icons'
+import { Marks } from './Marks'
 import { NameEditor } from './NameEditor'
-
-export const ROW = 30
+import { TileName } from './TileName'
 
 /** The last column's text. */
 function lastText(entry: Entry, key: SortKey, t: Dict): string {
@@ -84,24 +96,20 @@ export function FileList({
   const t = useTexts()
   const list = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ top: start, height: 600 })
+  const [view, setView] = useState({ top: start, height: 600, width: 0 })
   const shown = useRef(false)
+  const held = useRef('')
   const keepScroll = useRef(onScroll)
   keepScroll.current = onScroll
   const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
-  // Each group has a heading, which takes one line. `row` and `line` belong to the group's first item.
-  const { blocks, lines, total } = useMemo(() => {
-    const blocks: { group: Group | null; entries: Entry[]; row: number; line: number }[] = []
-    const lines: number[] = []
-    let line = 0
-    for (const group of groups.length ? groups : [null]) {
-      const entries = group?.entries ?? rows
-      if (group) line++
-      blocks.push({ group, entries, row: lines.length, line })
-      for (const _ of entries) lines.push(line++)
-    }
-    return { blocks, lines, total: line }
-  }, [rows, groups])
+  const { thumbnails, shown: listed } = pane
+  // Until the pane is measured, one column makes sure that the list can be scrolled to where it was.
+  const room = thumbnails ? Math.max(0, view.width - 16) : 0
+  const detail = listed.key !== 'name'
+  const layout = useMemo(
+    () => layOut(rows, groups, thumbnails ? { room, size: THUMBNAIL, detail } : null),
+    [rows, groups, thumbnails, room, detail],
+  )
   const at = pane.focus === null ? -1 : (index.get(pane.focus) ?? -1)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll there only once
@@ -111,7 +119,7 @@ export function FileList({
     el.scrollTop = start
     const measure = () => {
       keepScroll.current(el.scrollTop)
-      setView({ top: el.scrollTop, height: el.clientHeight || 600 })
+      setView({ top: el.scrollTop, height: el.clientHeight || 600, width: el.clientWidth || 600 })
     }
     // Draw new rows in the same frame as the scroll. Otherwise fast scrolling shows blank areas.
     const onScroll = () => flushSync(measure)
@@ -128,13 +136,38 @@ export function FileList({
   const show = (i: number) => {
     const el = list.current
     if (!el || i < 0) return
-    const line = lines[i] ?? 0
-    const top = line * ROW
-    // Going up to the first item of a group also shows its heading.
-    const first = line - 1 > (lines[i - 1] ?? -1)
-    if (top < el.scrollTop) el.scrollTop = first ? top - ROW : top
-    else if (top + ROW > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW - el.clientHeight
+    const { top, from } = positionOf(layout, i)
+    if (top < el.scrollTop) el.scrollTop = from
+    else if (top + layout.height > el.scrollTop + el.clientHeight) {
+      el.scrollTop = top + layout.height - el.clientHeight
+    }
   }
+
+  // When items move to other rows, keep the same ones on screen.
+  const place = useRef({ item: 0, top: -1 })
+  const now = { measured: view.width > 0, thumbnails, columns: layout.columns, rows, groups }
+  const arranged = useRef(now)
+  useLayoutEffect(() => {
+    const el = list.current
+    const before = arranged.current
+    arranged.current = now
+    if (!el) return
+    const switched = before.thumbnails !== thumbnails
+    if (!before.measured) el.scrollTop = start
+    else if (before.rows !== rows || before.groups !== groups) place.current.top = -1
+    else if (switched || before.columns !== layout.columns) {
+      let { item } = place.current
+      el.scrollTop = item ? positionOf(layout, item).from : 0
+      const { scrollTop } = el
+      if (switched) show(at)
+      if (el.scrollTop !== scrollTop) item = at
+      place.current = { item, top: el.scrollTop }
+    }
+    // Resizing the pane many times must not move it a little each time.
+    if (el.scrollTop !== place.current.top) {
+      place.current = { item: itemAt(layout, el.scrollTop), top: el.scrollTop }
+    }
+  })
 
   // After going to another folder, start at the top, or show the folder the user came from.
   const loaded = pane.entries !== null
@@ -179,6 +212,22 @@ export function FileList({
 
   const onClick = (e: MouseEvent, i: number) => select(i, e.shiftKey ? 'range' : e.metaKey ? 'toggle' : 'one')
 
+  /** ← and → move between thumbnails. In the list, they always go to the other pane. */
+  const sideways = (e: KeyboardEvent) => {
+    const right = e.key === 'ArrowRight'
+    // A key that was already held when this pane became active must not move through it.
+    if (!e.repeat) held.current = e.key
+    else if (held.current !== e.key) return
+    const other = right ? 1 : 0
+    if (!thumbnails || !rows.length) return onSwitch(other)
+    if (at < 0) return select(0, 'one')
+    const edge = slot !== other && !e.shiftKey && atEdge(layout, at, right ? 'right' : 'left')
+    if (edge) {
+      if (!e.repeat) onSwitch(other)
+    } else if (!pane.selected.size) select(at, 'one')
+    else select(Math.max(0, Math.min(rows.length - 1, at + (right ? 1 : -1))), e.shiftKey ? 'range' : 'one')
+  }
+
   const onKeyDown = (e: KeyboardEvent) => {
     // ⌥ changes the letter, so check the key itself.
     if (e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyV') {
@@ -190,7 +239,7 @@ export function FileList({
     if (e.metaKey && e.repeat && e.key.toLowerCase() === 'v') return e.preventDefault()
     if (e.ctrlKey || e.altKey) return
     const how = e.shiftKey ? 'range' : 'one'
-    const page = Math.max(1, Math.floor(view.height / ROW) - 1)
+    const page = Math.max(1, Math.floor(view.height / layout.pitch) - 1)
     const last = rows.length - 1
     const focused = rows[at]
     const key = e.metaKey ? `⌘${e.key}` : e.key
@@ -225,24 +274,31 @@ export function FileList({
     } else if ((key === 'ArrowDown' || key === 'ArrowUp') && at >= 0 && !pane.selected.size) {
       // After items go to the Trash, start with the item that took their place.
       select(at, 'one')
-    } else if (key === 'ArrowDown') select(Math.min(last, at + 1), how)
-    else if (key === 'ArrowUp') select(at < 0 ? last : Math.max(0, at - 1), how)
-    else if (key === 'PageDown') select(Math.min(last, at + page), how)
-    else if (key === 'PageUp') select(Math.max(0, at - page), how)
+    } else if (key === 'ArrowDown') select(at < 0 ? 0 : moveRows(layout, at, 1), how)
+    else if (key === 'ArrowUp') select(at < 0 ? last : moveRows(layout, at, -1), how)
+    else if (key === 'PageDown') select(moveRows(layout, Math.max(0, at), page), how)
+    else if (key === 'PageUp') select(moveRows(layout, Math.max(0, at), -page), how)
     else if (key === 'Home') select(0, how)
     else if (key === 'End') select(last, how)
     else if (key === 'Escape') dispatch({ type: 'select', selected: new Set(), focus: null, anchor: null })
-    else if (key === 'ArrowLeft' || key === 'ArrowRight') onSwitch(key === 'ArrowRight' ? 1 : 0)
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') sideways(e)
     else return
     e.preventDefault()
   }
 
-  const last = lastColumn(pane.shown)
-  const extra = Math.ceil(view.height / ROW)
-  const first = Math.max(0, Math.floor(view.top / ROW) - extra)
-  const end = Math.min(total, Math.ceil((view.top + view.height) / ROW) + extra)
-  const drawn = (line = -1) => line >= first && line < end
-  const active = drawn(lines[at]) ? `row-${slot}-${pane.focus}` : undefined
+  const last = lastColumn(listed)
+  // Draw one more screen above and below.
+  const from = view.top - view.height
+  const to = view.top + 2 * view.height
+  const visible = (top: number, height: number) => top + height > from && top < to
+  const active =
+    at >= 0 && visible(positionOf(layout, at).top, layout.height) ? `row-${slot}-${pane.focus}` : undefined
+  const nameStyle = () => {
+    const { top, left } = positionOf(layout, edited)
+    if (layout.width === null) return { top }
+    // In the place of the name, under the picture.
+    return { top: top + 8 + shotHeight(THUMBNAIL) + 3, left, width: layout.width }
+  }
 
   return (
     <div
@@ -256,17 +312,27 @@ export function FileList({
       aria-activedescendant={active}
       aria-busy={!loaded}
       onKeyDown={onKeyDown}
+      onFocus={() => {
+        held.current = ''
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget || e.target === layer.current) {
           dispatch({ type: 'select', selected: new Set(), focus: null, anchor: null })
         }
       }}
     >
-      <div ref={layer} className="layer" role="presentation" style={{ height: total * ROW }}>
-        {blocks.map(({ group, entries, row: start, line }) => {
-          const from = Math.max(0, first - line)
-          const items = entries.slice(from, Math.max(0, end - line)).map((entry, k) => {
-            const i = start + from + k
+      <div
+        ref={layer}
+        className="layer"
+        role="presentation"
+        style={{ height: layout.total, '--size': `${THUMBNAIL}px` } as CSSProperties}
+      >
+        {layout.blocks.map((block) => {
+          const { group } = block
+          const part = drawnPart(layout, block, from, to)
+          const items = part.entries.map((entry, k) => {
+            const i = block.first + part.start + k
+            const { top, left } = positionOf(layout, i)
             const size = entry.size === null ? '–' : formatSize(entry.size, t)
             const more = lastText(entry, last, t)
             const kind = `${t.kinds[entry.kind]}${entry.link ? `, ${t.link}` : ''}`
@@ -282,7 +348,7 @@ export function FileList({
               <div
                 key={entry.id}
                 id={`row-${slot}-${entry.id}`}
-                className={`row${entry.hidden ? ' hidden-item' : ''}${entry.id === target ? ' target' : ''}`}
+                className={`${thumbnails ? 'tile' : 'row'}${entry.hidden ? ' hidden-item' : ''}${entry.id === target ? ' target' : ''}${entry.id === pane.renaming ? ' renaming' : ''}`}
                 data-entry={entry.id}
                 role="option"
                 tabIndex={-1}
@@ -290,7 +356,8 @@ export function FileList({
                 aria-selected={pane.selected.has(entry.id)}
                 aria-setsize={rows.length}
                 aria-posinset={i + 1}
-                style={{ top: (lines[i] ?? 0) * ROW }}
+                style={layout.width === null ? { top } : { top, left, width: layout.width }}
+                title={thumbnails ? entry.name : undefined}
                 onPointerDown={(e) => onPress(e, entry)}
                 onMouseDown={(e) => {
                   // Keep keyboard focus on the list, not on a row. The outline is only for the keyboard.
@@ -300,43 +367,52 @@ export function FileList({
                 onClick={(e) => onClick(e, i)}
                 onDoubleClick={(e) => !e.metaKey && !e.shiftKey && onOpen(entry)}
               >
-                <span className="cell-name">
-                  <FileIcon entry={entry} />
-                  <span title={entry.name}>{entry.name}</span>
-                  {entry.link && <small aria-hidden="true">↗</small>}
-                  {entry.away && (
-                    <small className="away" title={t.awayHint} aria-hidden="true">
-                      <Icon name="away" />
-                    </small>
-                  )}
-                </span>
-                <span className="cell-size">{size}</span>
-                <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>
-                  {last === 'tags' && Array.isArray(entry.detail) && (
-                    <span className="tag-dots" aria-hidden="true">
-                      {entry.detail
-                        .filter((tag) => tag.color > 0)
-                        .slice(0, 3)
-                        .map((tag) => (
-                          <i key={tag.name} data-color={tag.color} />
-                        ))}
+                {thumbnails ? (
+                  <>
+                    <span className="shot">
+                      <FileIcon entry={entry} size={THUMBNAIL} />
                     </span>
-                  )}
-                  {more}
-                </span>
+                    <TileName entry={entry} width={THUMBNAIL + 8} />
+                    {detail && (listed.key === 'size' ? entry.size !== null : more !== '–') && (
+                      <small>{listed.key === 'size' ? size : more}</small>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="cell-name">
+                      <FileIcon entry={entry} />
+                      <span title={entry.name}>{entry.name}</span>
+                      <Marks entry={entry} />
+                    </span>
+                    <span className="cell-size">{size}</span>
+                    <span className="cell-last" title={last === 'kind' || last === 'tags' ? more : undefined}>
+                      {last === 'tags' && Array.isArray(entry.detail) && (
+                        <span className="tag-dots" aria-hidden="true">
+                          {entry.detail
+                            .filter((tag) => tag.color > 0)
+                            .slice(0, 3)
+                            .map((tag) => (
+                              <i key={tag.name} data-color={tag.color} />
+                            ))}
+                        </span>
+                      )}
+                      {more}
+                    </span>
+                  </>
+                )}
               </div>
             )
           })
           if (!group) return items
-          const heading = drawn(line - 1)
+          const heading = visible(block.top, ROW)
           if (!items.length && !heading) return null
           return (
             // biome-ignore lint/a11y/useSemanticElements: a fieldset can't be in a list
-            <div key={group.id} role="group" aria-label={t.groupLabel(group.title, entries.length)}>
+            <div key={group.id} role="group" aria-label={t.groupLabel(group.title, group.entries.length)}>
               {heading && (
-                <div className="group-heading" aria-hidden="true" style={{ top: (line - 1) * ROW }}>
+                <div className="group-heading" aria-hidden="true" style={{ top: block.top }}>
                   <span>{group.title}</span>
-                  <small>{entries.length.toLocaleString(t.locale)}</small>
+                  <small>{group.entries.length.toLocaleString(t.locale)}</small>
                 </div>
               )}
               {items}
@@ -346,7 +422,8 @@ export function FileList({
         {editedEntry && (
           <NameEditor
             entry={editedEntry}
-            top={(lines[edited] ?? 0) * ROW}
+            style={nameStyle()}
+            centered={thumbnails}
             onRename={onRename}
             onClose={(back) => {
               dispatch({ type: 'rename', id: null })

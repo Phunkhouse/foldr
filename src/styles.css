@@ -277,6 +277,21 @@ svg {
   background: var(--line);
 }
 
+/* The open view of the active pane. */
+.views {
+  display: flex;
+  gap: 2px;
+}
+
+.views .tool[aria-pressed="true"] {
+  background: var(--sel-off);
+  color: var(--ink);
+}
+
+.pane-tools .rule {
+  margin: 0 6px;
+}
+
 /* The buttons have space around their icons, but the name doesn't. */
 .brand + .rule {
   margin-left: 6px;
@@ -787,6 +802,10 @@ svg {
   align-items: center;
 }
 
+.columns[hidden] {
+  display: none;
+}
+
 .columns {
   flex: none;
   height: 28px;
@@ -887,21 +906,21 @@ svg {
   content: "";
 }
 
-.row:hover {
+:is(.row, .tile):hover {
   background: var(--hover);
 }
 
-.row[aria-selected="true"] {
+:is(.row, .tile)[aria-selected="true"] {
   background: var(--sel-off);
 }
 
-.pane.active .row[aria-selected="true"] {
+.pane.active :is(.row, .tile)[aria-selected="true"] {
   background: var(--sel);
   color: var(--sel-ink);
 }
 
-.row.target,
-.pane .row.target:hover {
+:is(.row, .tile).target,
+.pane :is(.row, .tile).target:hover {
   background: var(--sel);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
@@ -955,7 +974,7 @@ svg {
   cursor: default;
 }
 
-.row.hidden-item {
+.hidden-item {
   opacity: 0.6;
 }
 
@@ -987,6 +1006,11 @@ svg {
   background: var(--win);
   color: var(--ink);
   outline-offset: -2px;
+}
+
+.name-editor.centered {
+  min-width: 0;
+  text-align: center;
 }
 
 .form-error {
@@ -1056,7 +1080,7 @@ svg {
   text-align: right;
 }
 
-.pane.active .row[aria-selected="true"] :is(.cell-size, .cell-last, small) {
+.pane.active :is(.row, .tile)[aria-selected="true"] :is(.cell-size, .cell-last, small) {
   color: inherit;
 }
 
@@ -1107,6 +1131,106 @@ svg {
 .away .icon {
   width: 14px;
   height: 14px;
+}
+
+/* As wide as its picture and 8 px on each side. `src/layout.ts` knows these sizes. */
+.tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px 6px;
+  border-radius: 9px;
+  text-align: center;
+}
+
+.shot {
+  display: grid;
+  width: var(--size);
+  height: round(calc(var(--size) * 0.8), 1px);
+  place-items: center;
+}
+
+.shot > svg {
+  width: calc(var(--size) * 0.7);
+  height: auto;
+  max-height: 100%;
+}
+
+.shot .app-icon canvas {
+  display: block;
+  width: calc(var(--size) * 0.77);
+  height: auto;
+}
+
+.shot .preview {
+  position: relative;
+  line-height: 0;
+}
+
+.shot .preview canvas {
+  max-width: var(--size);
+  max-height: round(calc(var(--size) * 0.8), 1px);
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--preview-edge);
+}
+
+.play {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  padding-left: 2px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.65);
+  place-items: center;
+}
+
+.play svg {
+  fill: #ffffff;
+}
+
+/* The name already fits in two lines. The limit is for when it can't be measured. */
+.tile-name {
+  width: 100%;
+  max-height: 32px;
+  margin-top: 7px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The field is less tall than a long name. */
+.tile.renaming .tile-name {
+  visibility: hidden;
+}
+
+.tile small {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.tile > small {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-name small {
+  margin-left: 4px;
+}
+
+.tile-name .away {
+  display: inline-block;
+  height: 14px;
+  vertical-align: -2px;
 }
 
 .app-tile {

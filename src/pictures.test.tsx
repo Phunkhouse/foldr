@@ -34,7 +34,7 @@ it('shows the letter until the icon loads, also for a link with another name', a
   const { container } = render(<FileIcon entry={app(1, 'a', 'My tool')} />)
   expect(shown(container)).toBe('letter')
   await waitFor(() => expect(shown(container)).toBe('icon'))
-  expect(picture).toHaveBeenCalledExactlyOnceWith(1)
+  expect(picture).toHaveBeenCalledExactlyOnceWith(1, null)
   expect(draw).toHaveBeenCalledOnce()
 })
 
@@ -51,7 +51,7 @@ it('keeps the icon when the folder is read again, and loads it once the app chan
   const updated = render(<FileIcon entry={app(3, 'c')} />)
   expect(shown(updated.container)).toBe('letter')
   await waitFor(() => expect(shown(updated.container)).toBe('icon'))
-  expect(picture).toHaveBeenLastCalledWith(3)
+  expect(picture).toHaveBeenLastCalledWith(3, null)
 })
 
 it('keeps the letter if the icon cannot be loaded, and tries again next time', async () => {
@@ -84,7 +84,7 @@ it('does not ask again for a damaged file until it changes', async () => {
   await act(async () => {})
   expect(picture).toHaveBeenCalledOnce()
   render(file(3, 'g'))
-  expect(picture).toHaveBeenLastCalledWith(3)
+  expect(picture).toHaveBeenLastCalledWith(3, null)
   await act(async () => {})
 })
 
@@ -93,11 +93,16 @@ it('loads four at once and skips rows that were scrolled away', async () => {
   picture.mockImplementation(() => new Promise((resolve) => finish.push(() => resolve(image()))))
   const rows = (ids: number[]) => ids.map((id) => <FileIcon key={id} entry={app(id, `many ${id}`)} />)
   const { rerender } = render(<div>{rows([1, 2, 3, 4, 5, 6, 7])}</div>)
-  expect(picture.mock.calls).toEqual([[1], [2], [3], [4]])
+  expect(picture.mock.calls).toEqual([
+    [1, null],
+    [2, null],
+    [3, null],
+    [4, null],
+  ])
   // 1 is still loading, and 5 and 6 haven't started.
   rerender(<div>{rows([2, 3, 4, 7])}</div>)
   await act(async () => finish[0]?.())
-  expect(picture.mock.calls.slice(4)).toEqual([[7]])
+  expect(picture.mock.calls.slice(4)).toEqual([[7, null]])
   await act(async () => {
     for (const done of finish) done()
   })
@@ -107,4 +112,19 @@ it('asks only for apps and files with a preview', () => {
   render(<FileIcon entry={entry(1, 'Talk.key', { kind: 'package' })} />)
   render(<FileIcon entry={entry(2, 'a.jpg', { away: true })} />)
   expect(picture).not.toHaveBeenCalled()
+})
+
+it('loads a larger picture for a thumbnail, with a play mark on videos', async () => {
+  picture.mockResolvedValue(image(224, 126))
+  const film = entry(9, 'trip.mov', { preview: 'film' })
+  const { container, rerender } = render(<FileIcon entry={film} />)
+  await waitFor(() => expect(shown(container)).toBe('icon'))
+  expect(container.querySelector('.play')).toBeNull()
+  rerender(<FileIcon entry={film} size={112} />)
+  expect(shown(container)).toBe('letter')
+  await waitFor(() => expect(container.querySelector('.play')).toBeTruthy())
+  expect(picture.mock.calls).toEqual([
+    [9, null],
+    [9, 112],
+  ])
 })

@@ -614,7 +614,11 @@ function tabKey({ key, metaKey, ctrlKey, altKey, shiftKey }: KeyboardEvent): Tab
 
 const viewOf = ({ tabs, active }: Tabs) => ({
   activeTab: tabs.findIndex((tab) => tab.id === active),
-  tabs: tabs.map(({ pane }) => ({ place: pane.place.id, sort: pane.sort })),
+  tabs: tabs.map(({ pane }) => ({
+    place: pane.place.id,
+    sort: pane.sort,
+    ...(pane.thumbnails && { thumbnails: true }),
+  })),
 })
 
 /** The path of a parent folder, only for display. Remove one name for each level. */

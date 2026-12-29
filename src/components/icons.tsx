@@ -15,6 +15,9 @@ export const PATHS = {
   edit: 'M3 13h10M5 10l6.500-6.500 1.500 1.500L6.500 11.500 5 12z',
   newFolder:
     'M13 7V6a1.500 1.500 0 0 0-1.500-1.500H8L6.500 3h-3A1.500 1.500 0 0 0 2 4.500v7A1.500 1.500 0 0 0 3.500 13H8M12 9.500v5M9.500 12h5',
+  thumbnails:
+    'M3.300 2.500h2.400a.8.8 0 0 1 .8.8v2.400a.8.8 0 0 1-.8.8H3.300a.8.8 0 0 1-.8-.8V3.300a.8.8 0 0 1 .8-.8zM10.300 2.500h2.400a.8.8 0 0 1 .8.8v2.400a.8.8 0 0 1-.8.8h-2.400a.8.8 0 0 1-.8-.8V3.300a.8.8 0 0 1 .8-.8zM3.300 9.500h2.400a.8.8 0 0 1 .8.8v2.400a.8.8 0 0 1-.8.8H3.300a.8.8 0 0 1-.8-.8v-2.400a.8.8 0 0 1 .8-.8zM10.300 9.500h2.400a.8.8 0 0 1 .8.8v2.400a.8.8 0 0 1-.8.8h-2.400a.8.8 0 0 1-.8-.8v-2.400a.8.8 0 0 1 .8-.8z',
+  list: 'M6 4h7.500M6 8h7.500M6 12h7.500M2.800 4h.01M2.800 8h.01M2.800 12h.01',
   copy: 'M6 6h7v7H6zM3.500 10H3V3h7v.500',
   move: 'M2 8h8M7 5l3 3-3 3M9 3h4v10H9',
   trash: 'M3 4.500h10M6 4.500V3h4v1.500M4.500 4.500l.5 8.500h6l.5-8.500M7 7v3.500M9 7v3.500',
@@ -110,14 +113,24 @@ function Drawing({ picture }: { picture: Pixels }) {
   return <canvas ref={canvas} width={width} height={height} />
 }
 
-/** The app's own icon or the file's preview, if it has one. Until it loads, the icon of its type. */
-export function FileIcon({ entry }: { entry: Entry }) {
-  const own = usePicture(entry)
+/**
+ * The app's own icon or the file's preview, if it has one. `size` is the width of a thumbnail.
+ * Until the picture loads, it's the icon of the type.
+ */
+export function FileIcon({ entry, size = null }: { entry: Entry; size?: number | null }) {
+  const own = usePicture(entry, size)
   const type = fileType(entry)
   if (own) {
     return (
       <span className={entry.icon ? 'app-icon' : 'preview'} aria-hidden="true">
         <Drawing picture={own} />
+        {size !== null && type === 'video' && (
+          <span className="play">
+            <svg width="8" height="10" viewBox="0 0 8 10" aria-hidden="true">
+              <path d="M0 0v10l8-5z" />
+            </svg>
+          </span>
+        )}
       </span>
     )
   }

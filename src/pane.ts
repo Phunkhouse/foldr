@@ -10,6 +10,8 @@ export type Pane = {
   sort: Sort
   /** How the visible list is sorted and grouped. It can wait for details that the new sorting needs. */
   shown: Sort
+  /** Shows thumbnails instead of the list. */
+  thumbnails: boolean
   /** Null while a new folder is loading. */
   entries: Entry[] | null
   error: AppError | null
@@ -53,12 +55,16 @@ export type PaneAction =
   | { type: 'loaded'; place: number; request: number; entries: Entry[] }
   | { type: 'failed'; place: number; request: number; error: AppError }
   | { type: 'sort'; sort: Sort }
+  | { type: 'view'; thumbnails: boolean }
   | { type: 'select'; selected: ReadonlySet<number>; focus: number | null; anchor: number | null }
 
-export const newPane = ({ place, sort }: { place: Place; sort: Sort }): Pane => ({
+type Shown = { place: Place; sort: Sort; thumbnails?: boolean }
+
+export const newPane = ({ place, sort, thumbnails = false }: Shown): Pane => ({
   place,
   sort,
   shown: sort,
+  thumbnails,
   back: [],
   forward: [],
   entries: null,
@@ -85,7 +91,7 @@ function moveTo(
 ) {
   const at = pane.place.crumbs.findIndex((c) => c.id === place.id)
   const next: Pane = {
-    ...newPane({ place, sort: pane.sort }),
+    ...newPane({ ...pane, place }),
     ...history,
     request: pane.request + 1,
     finished: pane.finished,
@@ -226,6 +232,8 @@ export function paneReducer(pane: Pane, action: PaneAction): Pane {
         // An earlier read without the details is no use, so don't wait for it.
         ...(!covers(pane.sort, action.sort) && { request: pane.request + 1, again: false }),
       }
+    case 'view':
+      return { ...pane, thumbnails: action.thumbnails }
     case 'select': {
       const { selected, focus, anchor } = action
       // Clicking empty space can be just a way to make the pane active.
@@ -289,7 +297,7 @@ export function tabsReducer(state: Tabs, action: TabsAction): Tabs {
       if (!from) return state
       // The same folder's list can be shown at once.
       const pane = action.place
-        ? newPane({ place: action.place, sort: from.sort })
+        ? newPane({ ...from, place: action.place })
         : { ...newPane(from), entries: from.entries, shown: from.shown }
       const tab = { id: next, pane }
       return { tabs: [...tabs.slice(0, at + 1), tab, ...tabs.slice(at + 1)], active: next, next: next + 1 }
