@@ -1,5 +1,5 @@
 const letters = new Intl.Segmenter()
-/** The end often says what kind of file it is, so this much of it always stays. */
+/** The end often says what kind of file it is, so this much of it stays if it fits. */
 const TAIL = 8
 
 /**
@@ -31,8 +31,11 @@ export function shorten(name: string, room: number, after: number, wide: (text: 
   if (!rest) return [first]
   if (wide(rest) + after <= room) return [first, rest]
   const from = all.length - Array.from(letters.segment(rest)).length
-  const tail = text(Math.max(from, all.length - TAIL)).trimStart()
-  const cut = (to: number) => `${text(from, to).trimEnd()}…${tail}`
-  const to = most(from, (to) => to <= all.length - TAIL && wide(cut(to)) + after <= room)
+  let start = Math.max(from + 1, all.length - TAIL)
+  const cut = (to: number) => `${text(from, to).trimEnd()}…${text(start).trimStart()}`
+  const fits = (to: number) => wide(cut(to)) + after <= room
+  // Very wide letters leave room for less of the ending.
+  while (start < all.length - 1 && !fits(from + 1)) start++
+  const to = most(from, (to) => to <= start && fits(to))
   return [first, cut(to)]
 }

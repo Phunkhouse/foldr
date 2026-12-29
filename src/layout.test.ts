@@ -77,7 +77,13 @@ describe('shortening a name', () => {
     const name = 'holiday in the mountains 2026.jpeg'
     const lines = cut(name)
     expect(lines).toEqual(['holiday in', 't…026.jpeg'])
-    expect(cut(name, 2).at(-1)?.endsWith('…026.jpeg')).toBe(true)
+    // Marks after the name leave less room.
+    expect(cut(name, 2).at(-1)).toBe('t…6.jpeg')
+  })
+
+  it('never repeats a letter, even when the ending does not fit', () => {
+    expect(cut('abcdefghijklmnopqr', 4)).toEqual(['abcdefghij', 'k…opqr'])
+    expect(cut('abcdefghijklmnopqrs')).toEqual(['abcdefghij', 'klmnopqrs'])
   })
 
   it('leaves room for marks after the name', () => {

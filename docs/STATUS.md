@@ -32,7 +32,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-Review and merge the thumbnail view, then install 0.11.0 when the owner says so. After that, FLD-35 ends with the size slider (64 to 224 px, also ⌘+ and ⌘−, saved for each tab). The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge the thumbnail view, then install 0.11.0 when the owner says so. After that, FLD-35 ends with the size slider (64 to 224 px, also ⌘+ and ⌘−, saved for each tab). At 224 px, the 64 MB for pictures holds only about 100 of them, so check scrolling there. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -42,7 +42,7 @@ Review and merge the thumbnail view, then install 0.11.0 when the owner says so.
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 192 UI tests, and `pnpm verify:rust` with 162 Rust tests. After they ran, only documents changed.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 193 UI tests, and `pnpm verify:rust` with 162 Rust tests. After they ran, only documents changed.
 - Thumbnail view, in a test copy with temporary files: photos, a PDF, a video, links, an app, very wide, tall and tiny images, long names, both views side by side, arrow keys, range selection, End, Page Up, going to the other pane, ⌘1 and ⌘2, renaming, dragging a photo onto a folder's thumbnail, 3,000 photos, narrowing a pane while scrolled, grouping by kind, sorting by size and date, light in English, dark in Czech, and saved views after a restart. Foldr's main process used about 90 to 115 MB of memory. The interface's own process wasn't measured. Not tested in the app: a file that is only in the cloud, the smallest window, and VoiceOver.
 - Small previews, in a test copy with temporary files: photos, a PDF, a 96 MB video, a link to a photo, very wide, tall and tiny images, damaged files, selected rows, light and dark, a file changed while listed, and fast scrolling in a folder with 3,000 photos. The rows on screen had their previews within a second, and the interface used about 85 MB of memory. Two fixes came after this and have only automated tests: a link gets a preview by the type of the file it leads to, and previews are sharp on displays that aren't Retina (GitHub's Mac found this; also tested on the owner's Mac with no screen available to the tests). Not tested in the app: a real file that is only in the cloud (the rule and the mark have automated tests), a slow external disk, and VoiceOver.
 - App icons, in a test copy: the Applications folder, light and dark, links to apps, a broken app, and opening Safari and a linked app. Not tested in the app: updating an app while it is listed, and VoiceOver.
