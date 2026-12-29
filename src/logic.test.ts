@@ -6,6 +6,7 @@ import { dictionaries, errorText } from './i18n'
 import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
 import { groupEntries, sortEntries } from './sort'
 import { entry, folder, place } from './testing'
+import { findTyped, NOTHING, type } from './typing'
 
 const { en, cs } = dictionaries
 
@@ -469,5 +470,33 @@ describe('pane', () => {
     expect(opened().thumbnails).toBe(false)
     const view = { type: 'view', thumbnails: true } as const
     expect(run(opened(), view, { type: 'go', place: work }).thumbnails).toBe(true)
+  })
+})
+
+describe('typing a name', () => {
+  const rows = ['Archive', 'aardvark.txt', 'apple.txt', 'Šárka.md', 'S\u030Cla.md', '100 % sure.txt'].map(
+    (name) => ({ name }),
+  )
+  const find = (text: string, at = -1) => findTyped(rows, text, at)
+
+  it('finds the first name that starts with it, without capitals and accents', () => {
+    expect([find('a'), find('ap'), find('sa'), find('sl'), find('100 '), find('pple'), find('')]).toEqual([
+      0, 2, 3, 4, 5, -1, -1,
+    ])
+  })
+
+  it('goes through the names that start with a repeated letter', () => {
+    // “aa” is the start of a name, but “aaa” isn't.
+    expect([find('aa', 0), find('aaa', 1), find('aaaa', 2), find('ss', 3)]).toEqual([1, 2, 0, 4])
+  })
+
+  it('starts again after a pause, and never with a space', () => {
+    const one = type(NOTHING, 'Š', 5000)
+    expect([
+      one.text,
+      type(one, ' ', 5900).text,
+      type(one, 'x', 6000).text,
+      type(one, ' ', 6000).text,
+    ]).toEqual(['s', 's ', 'x', ''])
   })
 })

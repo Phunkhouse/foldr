@@ -16,6 +16,7 @@ import { atEdge, drawnPart, itemAt, layOut, moveRows, positionOf, ROW, shotHeigh
 import { animateList } from '../motion'
 import type { Pane, PaneAction } from '../pane'
 import { type Group, lastColumn } from '../sort'
+import { findTyped, NOTHING, type } from '../typing'
 import { FileIcon } from './icons'
 import { Marks } from './Marks'
 import { NameEditor } from './NameEditor'
@@ -89,6 +90,7 @@ export function FileList({
   const [view, setView] = useState({ top: start, height: 600, width: 0 })
   const shown = useRef(false)
   const held = useRef('')
+  const typed = useRef(NOTHING)
   const keepScroll = useRef(onScroll)
   keepScroll.current = onScroll
   const index = useMemo(() => new Map(rows.map((e, i) => [e.id, i])), [rows])
@@ -166,6 +168,7 @@ export function FileList({
   // biome-ignore lint/correctness/useExhaustiveDependencies: run only once after each move to another folder
   useLayoutEffect(() => {
     // When a tab opens again, it's still where the user left it.
+    typed.current = NOTHING
     if (!loaded || !list.current || !layer.current || (!shown.current && pane.finished >= 0)) return
     list.current.scrollTop = 0
     show(at)
@@ -230,6 +233,16 @@ export function FileList({
     // Holding ⌘V must not paste again and again. The first press goes to the Edit menu.
     if (e.metaKey && e.repeat && e.key.toLowerCase() === 'v') return e.preventDefault()
     if (e.ctrlKey || e.altKey) return
+    // Typing a name selects the item. Other keys have names longer than one character.
+    if (!e.metaKey && [...e.key].length === 1 && !e.nativeEvent.isComposing) {
+      if (!e.repeat) typed.current = type(typed.current, e.key, Date.now())
+      if (!typed.current.text) return
+      e.preventDefault()
+      if (!e.repeat) select(findTyped(rows, typed.current.text, at), 'one')
+      return
+    }
+    // ⇧ is only part of the next character.
+    if (e.key !== 'Shift') typed.current = NOTHING
     const how = e.shiftKey ? 'range' : 'one'
     const page = Math.max(1, Math.floor(view.height / layout.pitch) - 1)
     const last = rows.length - 1
@@ -306,8 +319,10 @@ export function FileList({
       onKeyDown={onKeyDown}
       onFocus={() => {
         held.current = ''
+        typed.current = NOTHING
       }}
       onMouseDown={(e) => {
+        typed.current = NOTHING
         if (e.target === e.currentTarget || e.target === layer.current) {
           dispatch({ type: 'select', selected: new Set(), focus: null, anchor: null })
         }

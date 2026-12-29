@@ -50,6 +50,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-16 | Open settings from the Foldr menu (⌘,), in a small window of their own, instead of a panel in the title bar. The menu bar follows Foldr's language. The owner approved the design on 2026-12-28 in FLD-33. |
 | D-17 | Show each app's own icon in the lists, and list Safari as an ordinary app, although macOS keeps only a hidden link to it in Applications. Other links to apps count as apps too, but keep the arrow. Renaming, moving, copying and Trash still act on the link, never on the app it leads to. The owner approved the design on 2026-12-28 in FLD-34. |
 | D-18 | Show small previews of images, PDFs and videos in the list, and add a thumbnail view with adjustable sizes. Files that are only in the cloud keep the icon of their type and get a cloud mark. A preview never downloads them. Quick Look and other built-in viewers stay out of the MVP (D-09). The owner approved the design on 2026-12-28 in FLD-35. |
+| D-19 | Typing in a file list selects the first item whose name starts with the typed text, as in Finder. It doesn't filter the list or look inside folders. Requested by the owner on 2026-12-29. |
 
 ### Outside the MVP
 
