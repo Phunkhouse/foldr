@@ -51,6 +51,7 @@ The current scope is the macOS ARM64 MVP. Windows 11 x64 and personal cloud sync
 | D-17 | Show each app's own icon in the lists, and list Safari as an ordinary app, although macOS keeps only a hidden link to it in Applications. Other links to apps count as apps too, but keep the arrow. Renaming, moving, copying and Trash still act on the link, never on the app it leads to. The owner approved the design on 2026-12-28 in FLD-34. |
 | D-18 | Show small previews of images, PDFs and videos in the list, and add a thumbnail view with adjustable sizes. Files that are only in the cloud keep the icon of their type and get a cloud mark. A preview never downloads them. Quick Look and other built-in viewers stay out of the MVP (D-09). The owner approved the design on 2026-12-28 in FLD-35. |
 | D-19 | Typing in a file list selects the first item whose name starts with the typed text, as in Finder. It doesn't filter the list or look inside folders. Requested by the owner on 2026-12-29. |
+| D-20 | Move apps that belong to the system, such as those from the App Store, to the Trash by asking Finder. macOS asks for the password, and Foldr never sees it. Decided by the owner on 2026-12-29 ([decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). |
 
 ### Outside the MVP
 
@@ -269,7 +270,7 @@ Acceptance criteria:
 - NFR-01: Zero mandatory recurring infrastructure costs.
 - NFR-02: Fully functional local filesystem operations offline.
 - NFR-03: No telemetry, advertising or behavioral analytics.
-- NFR-04: No administrative privileges for normal usage.
+- NFR-04: No administrative privileges for normal usage. Moving an app that belongs to the system to the Trash is the exception: Finder does it after macOS asks for the password (D-20).
 - NFR-05: Long-running operations must not block the UI.
 - NFR-06: Filesystem safety takes priority over convenience.
 - NFR-07: Functional macOS ARM64 build for the MVP. A functional Windows 11 x64 build is required for the later Windows release.

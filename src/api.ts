@@ -105,6 +105,7 @@ const CODES = [
   'renameUnsupported',
   'trashUnsupported',
   'trashFailed',
+  'finderDenied',
   'whereUnknown',
   'cancelled',
   'busy',

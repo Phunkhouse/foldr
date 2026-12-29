@@ -15,14 +15,18 @@ mod moving_tests;
 #[cfg(test)]
 pub mod test_disk;
 #[cfg(target_os = "macos")]
-use macos::{move_to_trash, rename_without_replacing};
+use macos::{ask_finder_to_trash, move_to_trash, rename_without_replacing};
 
 use crate::{
     browse::existing_folder,
     error::{explain, AppError, Result},
     registry::Identity,
 };
-use std::{fs, path::Path};
+use std::{
+    env, fs,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
 
 /// The longest file name on macOS disks.
 pub const LONGEST_NAME: usize = 255;
@@ -89,7 +93,19 @@ pub fn rename(path: &Path, name: &str) -> Result<()> {
 ///
 /// macOS takes a path. If another app replaces the item right after the check, that other item goes
 /// to the Trash, where the user can still get it back.
+///
+/// If macOS refuses because an app belongs to the system, ask Finder, which can ask for the password.
 pub fn trash(path: &Path, identity: Identity) -> Result<()> {
+    let mac = Mac {
+        trash: move_to_trash,
+        ask_finder: ask_finder_to_trash,
+        user: unsafe { libc::getuid() },
+        home: env::home_dir(),
+    };
+    trash_with(path, identity, &mac)
+}
+
+fn trash_with(path: &Path, identity: Identity, mac: &Mac) -> Result<()> {
     identity.check(path).map_err(|e| {
         if e == AppError::Changed {
             explain(path, e)
@@ -97,14 +113,42 @@ pub fn trash(path: &Path, identity: Identity) -> Result<()> {
             e
         }
     })?;
-    let moved = move_to_trash(path);
     // Report what is on the disk, whatever macOS says.
-    match (moved, identity.check(path)) {
+    let report = |moved| match (moved, identity.check(path)) {
         (Ok(()), Ok(())) => Err(AppError::TrashFailed),
         (Ok(()), Err(_)) => Ok(()),
         (Err(e), Ok(())) => Err(e),
         (Err(_), Err(_)) => Err(explain(path, AppError::WhereUnknown)),
+    };
+    let result = report((mac.trash)(path));
+    if result == Err(AppError::NotAllowed) && only_finder_can_trash(path, mac) {
+        return report((mac.ask_finder)(path));
     }
+    result
+}
+
+/// What `trash` needs from macOS. Tests replace it, so they never ask Finder or use the user's Trash.
+struct Mac {
+    trash: fn(&Path) -> Result<()>,
+    ask_finder: fn(&Path) -> Result<()>,
+    user: u32,
+    home: Option<PathBuf>,
+}
+
+/// Whether this is an app that belongs to someone else, such as one from the App Store, which belongs
+/// to the system. It must be on the same disk as the user's Trash: on a disk without one, Finder may
+/// offer to delete items for good.
+fn only_finder_can_trash(path: &Path, mac: &Mac) -> bool {
+    let Ok(item) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    let home = mac.home.as_ref().and_then(|home| fs::metadata(home).ok());
+    item.is_dir()
+        && path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("app"))
+        && item.uid() != mac.user
+        && home.is_some_and(|home| home.dev() == item.dev())
 }
 
 #[cfg(test)]
@@ -429,6 +473,86 @@ mod tests {
         for file in ["folder/a", "locked"] {
             assert_eq!(fs::read(at(file)).unwrap(), b"keep");
         }
+    }
+
+    /// A home folder with an app that belongs to someone else, and macOS refusing to move it.
+    fn refused(name: &str) -> (tempfile::TempDir, PathBuf, Mac) {
+        let home = tempfile::tempdir().unwrap();
+        let app = home.path().join(name);
+        fs::create_dir(&app).unwrap();
+        let mac = Mac {
+            trash: |_| Err(AppError::NotAllowed),
+            ask_finder: |path| fs::remove_dir(path).map_err(AppError::from_change),
+            user: fs::metadata(&app).unwrap().uid() + 1,
+            home: Some(home.path().into()),
+        };
+        (home, app, mac)
+    }
+
+    fn try_trash(path: &Path, mac: &Mac) -> Result<()> {
+        trash_with(
+            path,
+            Identity::of(&fs::symlink_metadata(path).unwrap()),
+            mac,
+        )
+    }
+
+    #[test]
+    fn asks_finder_for_an_app_that_belongs_to_the_system() {
+        let (_home, app, mac) = refused("Shop.app");
+        assert_eq!(try_trash(&app, &mac), Ok(()));
+        assert!(!app.exists());
+    }
+
+    #[test]
+    fn keeps_the_app_when_finder_does_not_move_it() {
+        let (_home, app, mut mac) = refused("Shop.app");
+        mac.ask_finder = |_| Err(AppError::Cancelled);
+        assert_eq!(try_trash(&app, &mac), Err(AppError::Cancelled));
+        mac.ask_finder = |_| Err(AppError::FinderDenied);
+        assert_eq!(try_trash(&app, &mac), Err(AppError::FinderDenied));
+        // Finder says it's done, but the app is still there.
+        mac.ask_finder = |_| Ok(());
+        assert_eq!(try_trash(&app, &mac), Err(AppError::TrashFailed));
+        assert!(app.exists());
+        // Finder reports a problem, but the app is gone.
+        mac.ask_finder = |path| {
+            fs::remove_dir(path).unwrap();
+            Err(AppError::NotAllowed)
+        };
+        assert_eq!(try_trash(&app, &mac), Err(AppError::WhereUnknown));
+    }
+
+    #[test]
+    fn asks_finder_only_when_nothing_else_can_help() {
+        let refuses = |path: &Path, mac: &Mac| {
+            let result = try_trash(path, mac);
+            assert!(
+                result.is_err() && path.symlink_metadata().is_ok(),
+                "{path:?}"
+            );
+            result.unwrap_err()
+        };
+        // Not an app.
+        let (_home, folder, mac) = refused("Folder");
+        assert_eq!(refuses(&folder, &mac), AppError::NotAllowed);
+        // A link to an app.
+        let (home, app, mut mac) = refused("Shop.app");
+        let link = home.path().join("Link.app");
+        symlink(&app, &link).unwrap();
+        assert_eq!(refuses(&link, &mac), AppError::NotAllowed);
+        // Another problem than permission.
+        mac.trash = |_| Err(AppError::TrashUnsupported);
+        assert_eq!(refuses(&app, &mac), AppError::TrashUnsupported);
+        mac.trash = |_| Err(AppError::NotAllowed);
+        // An app on another disk.
+        let disk = Disk::new("APFS");
+        let other = disk.path().join("Other.app");
+        fs::create_dir(&other).unwrap();
+        assert_eq!(refuses(&other, &mac), AppError::NotAllowed);
+        // The user's own app.
+        mac.user -= 1;
+        assert_eq!(refuses(&app, &mac), AppError::NotAllowed);
     }
 
     #[test]

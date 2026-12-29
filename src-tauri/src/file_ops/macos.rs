@@ -1,7 +1,8 @@
 use crate::error::{AppError, Result};
 use objc2_foundation::{
-    NSCocoaErrorDomain, NSError, NSFeatureUnsupportedError, NSFileManager, NSFileNoSuchFileError,
-    NSFileWriteNoPermissionError, NSFileWriteVolumeReadOnlyError, NSString, NSURL,
+    NSAppleEventDescriptor, NSAppleEventSendOptions, NSCocoaErrorDomain, NSError,
+    NSFeatureUnsupportedError, NSFileManager, NSFileNoSuchFileError, NSFileWriteNoPermissionError,
+    NSFileWriteVolumeReadOnlyError, NSString, NSURL,
 };
 use std::{
     collections::BTreeMap,
@@ -38,7 +39,7 @@ pub fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
     done(unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), flags) })
 }
 
-/// Use the Trash of the item's own disk. This never asks Finder, so it needs no extra permission.
+/// Use the Trash of the item's own disk. This doesn't ask Finder, so it needs no extra permission.
 pub fn move_to_trash(path: &Path) -> Result<()> {
     let text = path.to_str().ok_or(AppError::TrashFailed)?;
     let url = NSURL::fileURLWithPath(&NSString::from_str(text));
@@ -59,6 +60,50 @@ fn trash_error(e: &NSError) -> AppError {
         NSFileWriteVolumeReadOnlyError => AppError::ReadOnly,
         NSFileNoSuchFileError => AppError::Changed,
         _ => AppError::TrashFailed,
+    }
+}
+
+/// How long Finder may wait for the user's password.
+const FINDER_SECONDS: f64 = 600.0;
+
+/// Ask Finder to move an item to the Trash, as if the user did it there. macOS asks for the password
+/// itself, so Foldr never sees it. The first time, macOS also asks whether Foldr may control Finder.
+pub fn ask_finder_to_trash(path: &Path) -> Result<()> {
+    let code = |text: &[u8; 4]| u32::from_be_bytes(*text);
+    let text = path.to_str().ok_or(AppError::TrashFailed)?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(text));
+    let finder = NSAppleEventDescriptor::descriptorWithBundleIdentifier(&NSString::from_str(
+        "com.apple.finder",
+    ));
+    // Finder's `delete` command, which moves items to the Trash. -1 and 0 let macOS number the event.
+    let event = NSAppleEventDescriptor::appleEventWithEventClass_eventID_targetDescriptor_returnID_transactionID(
+        code(b"core"),
+        code(b"delo"),
+        Some(&finder),
+        -1,
+        0,
+    );
+    let item = NSAppleEventDescriptor::descriptorWithFileURL(&url);
+    event.setParamDescriptor_forKeyword(&item, code(b"----"));
+    let options = NSAppleEventSendOptions::WaitForReply | NSAppleEventSendOptions::CanInteract;
+    let reply = event
+        .sendEventWithOptions_timeout_error(options, FINDER_SECONDS)
+        .map_err(|e| finder_error(e.code()))?;
+    // Finder's own errors come in the reply.
+    match reply.paramDescriptorForKeyword(code(b"errn")) {
+        Some(error) if error.int32Value() != 0 => Err(finder_error(error.int32Value() as isize)),
+        _ => Ok(()),
+    }
+}
+
+/// The numbers are from macOS's `MacErrors.h`.
+fn finder_error(code: isize) -> AppError {
+    match code {
+        // userCanceledErr
+        -128 => AppError::Cancelled,
+        // errAEEventNotPermitted, errAEEventWouldRequireUserConsent
+        -1743 | -1744 => AppError::FinderDenied,
+        _ => AppError::NotAllowed,
     }
 }
 

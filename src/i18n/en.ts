@@ -366,6 +366,8 @@ export const en = {
       'Foldr didn’t save this change because its settings can’t be read safely or come from a newer version.',
     trashUnsupported: 'This disk doesn’t have a Trash. Foldr didn’t delete anything.',
     trashFailed: 'macOS couldn’t use the Trash. Foldr didn’t delete anything.',
+    finderDenied:
+      'This app belongs to the system, so only Finder can move it, and Foldr isn’t allowed to control Finder. Turn it on in System Settings → Privacy & Security → Automation, or move the app in Finder.',
     whereUnknown: 'It’s no longer in this folder, but macOS didn’t say where it is. Check the Trash.',
     cancelled: 'It was canceled.',
     busy: 'Foldr is still working with other items. Wait until it finishes.',

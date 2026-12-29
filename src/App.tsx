@@ -147,6 +147,8 @@ export function App({ start }: { start: Start }) {
       const first = lost ?? entries.find((e) => kept.has(e.id))
       const error = first && kept.get(first.id)
       if (!error) return tell(t.trashed(ids.size))
+      // The user stopped it, so there is nothing to explain.
+      if (ids.size === 0 && [...kept.values()].every((e) => e.code === 'cancelled')) return
       const reason = errorText(t, error)
       const text =
         kept.size === 1

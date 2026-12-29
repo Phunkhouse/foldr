@@ -31,7 +31,7 @@ Stage 4 (FLD-15): Foldr 0.2.0 (`d752545`) against the MVP requirements in [SPEC.
 | NFR-01 Cost | Met: 0 CZK a year | No server, paid service or paid Apple membership. GitHub is free for this public repository. |
 | NFR-02 Offline | Expected, not tried | Foldr's own code has no network calls. Try it once with Wi-Fi off. |
 | NFR-03 No telemetry | Met, as far as checked | No such code or package. The interface may only talk to the app itself. The installed app, open for 30 seconds with temporary settings, opened no network connections. The separate macOS processes that draw the interface weren't checked. |
-| NFR-04 No admin rights | Met | It runs as the normal user. Full Disk Access is optional. |
+| NFR-04 No admin rights | Met | It runs as the normal user. Full Disk Access is optional. Finder moves apps that belong to the system (D-20). |
 | NFR-05 Stays responsive | Partly checked | Copies run in the background and 10,000 items sort quickly in tests. Large real folders and long copies are left for the trial. |
 | NFR-06 File safety first | Met in tests | Only `file_ops` may change files, and a test checks that. No incident may happen in the trial. |
 | NFR-07 macOS ARM64 | Met | The installed app is built for ARM64 only. |

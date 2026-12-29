@@ -30,6 +30,8 @@ pub enum AppError {
     TrashUnsupported,
     /// macOS couldn't move the item to the Trash. It's still in its folder.
     TrashFailed,
+    /// Only Finder can move this app, and Foldr may not control Finder.
+    FinderDenied,
     /// The item isn't in its folder, but macOS didn't confirm that it's in the Trash.
     WhereUnknown,
     Cancelled,

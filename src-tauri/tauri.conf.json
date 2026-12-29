@@ -20,6 +20,6 @@
     "active": true,
     "targets": ["app"],
     "icon": ["icons/icon.icns", "icons/icon.png"],
-    "macOS": { "signingIdentity": "-" }
+    "macOS": { "signingIdentity": "-", "entitlements": "Entitlements.plist" }
   }
 }

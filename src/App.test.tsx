@@ -859,6 +859,17 @@ describe('Trash', () => {
     expect(document.activeElement).toBe(list(left()))
   })
 
+  it('says nothing when the user cancels in Finder', async () => {
+    mock.trashEntries.mockResolvedValue([{ entry: 21, error: { code: 'cancelled' } }])
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    trash()
+    await act(async () => {})
+    expect(mock.trashEntries).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(selected(left())).toEqual(['notes.txt'])
+  })
+
   it('puts an item in an unknown place first', async () => {
     mock.trashEntries.mockResolvedValue([
       { entry: 20, error: { code: 'notAllowed' } },
