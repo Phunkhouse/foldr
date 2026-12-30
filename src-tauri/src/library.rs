@@ -183,6 +183,12 @@ pub struct TabState {
 pub struct ThumbnailSize(u32);
 
 impl ThumbnailSize {
+    // The same as `SIZES` in `layout.ts`. An interface test compares them.
+    pub const MIN: u32 = 64;
+    pub const MAX: u32 = 224;
+    pub const STEP: u32 = 16;
+    pub const USUAL: u32 = 112;
+
     fn is_usual(&self) -> bool {
         *self == Self::default()
     }
@@ -190,14 +196,14 @@ impl ThumbnailSize {
 
 impl Default for ThumbnailSize {
     fn default() -> Self {
-        Self(112)
+        Self(Self::USUAL)
     }
 }
 
 impl From<u32> for ThumbnailSize {
     fn from(size: u32) -> Self {
-        // The slider has a step of 16.
-        Self((size.clamp(64, 224) + 8) / 16 * 16)
+        let size = size.clamp(Self::MIN, Self::MAX);
+        Self((size + Self::STEP / 2) / Self::STEP * Self::STEP)
     }
 }
 

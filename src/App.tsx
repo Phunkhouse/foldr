@@ -52,6 +52,13 @@ export function App({ start }: { start: Start }) {
       { kind: 'error', text, change },
     ])
   }
+  /** For actions with listed items. If one has changed, the pane reads its folder again. Returns whether it does. */
+  const failIn = (slot: 0 | 1, error: unknown, change = false) => {
+    fail(error, change)
+    const changed = api.toError(error).code === 'changed'
+    if (changed) panes[slot][1]({ type: 'refresh' })
+    return changed
+  }
   const tell = (text: string) =>
     setMessages((all) => [...all.filter((m) => m.kind === 'error'), { kind: 'info', text }])
   const message = messages.at(-1)
@@ -104,8 +111,7 @@ export function App({ start }: { start: Start }) {
       // Do nothing if the user has already gone somewhere else.
       if (result.type === 'folder') dispatch({ type: 'go', place: result.place, from })
     } catch (error) {
-      fail(error)
-      if (api.toError(error).code === 'changed') dispatch({ type: 'refresh' })
+      failIn(slot, error)
     }
   }
 
@@ -123,10 +129,7 @@ export function App({ start }: { start: Start }) {
       tellIfHidden(name)
       return true
     } catch (error) {
-      fail(error, true)
-      if (api.toError(error).code !== 'changed') return false
-      dispatch({ type: 'refresh' })
-      return true
+      return failIn(slot, error, true)
     }
   }
 
@@ -263,8 +266,7 @@ export function App({ start }: { start: Start }) {
       const found = await api.openEntry(entry.id)
       return found.type === 'folder' ? found.place : null
     } catch (error) {
-      fail(error)
-      if (api.toError(error).code === 'changed') panes[slot][1]({ type: 'refresh' })
+      failIn(slot, error)
       return null
     }
   }
@@ -274,15 +276,17 @@ export function App({ start }: { start: Start }) {
   }
   const openAll = async (slot: 0 | 1, entries: Entry[]) => {
     const folders: Place[] = []
+    const errors: unknown[] = []
     for (const entry of entries) {
       try {
         const found = await api.openEntry(entry.id)
         if (found.type === 'folder') folders.push(found.place)
       } catch (error) {
-        fail(error)
+        errors.push(error)
       }
     }
-    // A new tab reads its folder, and then the items' IDs stop working. So open the tabs last.
+    // After a pane reads a folder, the items' IDs stop working. So report errors and open the tabs last.
+    for (const error of errors) failIn(slot, error)
     for (const place of folders) openTab(slot, place)
   }
   const openMenu: OpenMenu = (e, groups, at) => showMenu(e, groups, at).catch((error) => fail(error))
@@ -295,19 +299,18 @@ export function App({ start }: { start: Start }) {
       const found = await (entry ? api.entryInfo(entry.id) : api.placeInfo(place.id))
       setInfo({ slot, name: (entry ?? place).name, where, at, info: found })
     } catch (error) {
-      fail(error)
-      if (api.toError(error).code === 'changed') panes[slot][1]({ type: 'refresh' })
+      failIn(slot, error)
     }
   }
   const setFavorite = (place: Place, add: boolean) =>
     lists.change(() => (add ? api.pinFolder : api.unpinFolder)(place.id))
-  const copyToClipboard = async (entries: Entry[]) => {
+  const copyToClipboard = async (slot: 0 | 1, entries: Entry[]) => {
     setMessages((all) => all.filter((m) => !m.change))
     try {
       await api.copyToClipboard(entries.map((e) => e.id))
       tell(t.readyToPaste(entries.length))
     } catch (error) {
-      fail(error, true)
+      failIn(slot, error, true)
     }
   }
   const copyPath = async (slot: 0 | 1, entries: Entry[], format: api.PathFormat) => {
@@ -320,7 +323,7 @@ export function App({ start }: { start: Start }) {
       )
       tell(t.pathCopied)
     } catch (error) {
-      fail(error, true)
+      failIn(slot, error, true)
     }
   }
   const answerCopy = (answer: api.CopyAnswer | null) => {
@@ -536,7 +539,7 @@ export function App({ start }: { start: Start }) {
                       const place = entry ? await folderOf(slot, entry) : pane.place
                       if (place) setFavorite(place, add)
                     }}
-                    onClipboard={copyToClipboard}
+                    onClipboard={(entries) => copyToClipboard(slot, entries)}
                     onCopyPath={(entries, format) => copyPath(slot, entries, format)}
                     onDuplicate={(entries) => duplicate(slot, entries)}
                     onCompress={(entries) => compress(slot, entries)}

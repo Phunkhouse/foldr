@@ -15,7 +15,8 @@ export type FileType =
   | 'code'
   | 'unknown'
 
-const EXTENSIONS: Partial<Record<FileType, string>> = {
+/** Rust makes previews of the PDFs, images and videos (`PREVIEWS` in `browse.rs`). A test compares the lists. */
+export const EXTENSIONS: Partial<Record<FileType, string>> = {
   pdf: 'pdf',
   slides: 'key ppt pptx odp',
   sheet: 'numbers xls xlsx xlsm ods csv tsv',

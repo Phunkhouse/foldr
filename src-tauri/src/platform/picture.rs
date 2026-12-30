@@ -1,4 +1,5 @@
 //! App icons and previews as plain pixels, so the interface needs no permission to load images.
+use crate::library::ThumbnailSize;
 use block2::RcBlock;
 use objc2::{rc::autoreleasepool, AllocAnyThread};
 use objc2_app_kit::{
@@ -31,7 +32,7 @@ impl PictureSize {
                 preview: (24, 20),
             };
         };
-        let width = width.clamp(64, 224) as usize;
+        let width = width.clamp(ThumbnailSize::MIN, ThumbnailSize::MAX) as usize;
         Self {
             icon: width * 77 / 100,
             preview: (width, (width * 4).div_ceil(5)),
