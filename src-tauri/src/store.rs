@@ -11,6 +11,8 @@ use std::{
 };
 
 pub trait Versioned: Serialize + DeserializeOwned + Default + Clone {
+    /// An older Foldr doesn't touch a file with a higher version, so raise this only for changes that it
+    /// must not read or save. It can already read a file with new fields or new choices.
     const VERSION: u32;
     const FILE: &'static str;
 }

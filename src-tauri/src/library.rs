@@ -5,7 +5,7 @@ use crate::{
     error::{AppError, Result},
     store::{peek, Notice, Store, Versioned},
 };
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     io::Read,
@@ -13,6 +13,24 @@ use std::{
 };
 
 const MAX_NAME: usize = 80;
+
+/// A value this version doesn't know, such as one from a newer Foldr, becomes the usual one, so it never
+/// blocks the other settings.
+fn known<'de, D: serde::Deserializer<'de>, T: DeserializeOwned + Default>(
+    from: D,
+) -> std::result::Result<T, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// Leaves out the places this version doesn't know.
+fn known_spots<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> std::result::Result<Vec<Spot>, D::Error> {
+    let values: Vec<serde_json::Value> = known(from)?;
+    let spots = values.into_iter().map(serde_json::from_value);
+    Ok(spots.filter_map(std::result::Result::ok).collect())
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +52,9 @@ pub enum Language {
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Prefs {
+    #[serde(deserialize_with = "known")]
     pub theme: Theme,
+    #[serde(deserialize_with = "known")]
     pub language: Language,
     pub show_hidden: bool,
     /// The sidebar shows only icons.
@@ -100,10 +120,12 @@ pub struct Mapping {
 #[serde(rename_all = "camelCase", default)]
 pub struct Device {
     pub mappings: BTreeMap<String, Mapping>,
+    #[serde(deserialize_with = "known")]
     pub access: AccessChoice,
     /// Folders the user added to the sidebar.
     pub pinned: Vec<String>,
     /// Standard favorites the user took out of the sidebar.
+    #[serde(deserialize_with = "known_spots")]
     pub removed: Vec<Spot>,
 }
 impl Versioned for Device {
@@ -128,6 +150,7 @@ pub enum SortKey {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Sort {
+    #[serde(deserialize_with = "known")]
     pub key: SortKey,
     pub descending: bool,
     /// Grouping by name isn't possible.
@@ -138,7 +161,7 @@ pub struct Sort {
 fn group<'de, D: serde::Deserializer<'de>>(
     from: D,
 ) -> std::result::Result<Option<SortKey>, D::Error> {
-    let key = Option::<SortKey>::deserialize(from)?;
+    let key: Option<SortKey> = known(from)?;
     Ok(key.filter(|key| *key != SortKey::Name))
 }
 
@@ -652,6 +675,69 @@ mod tests {
         for i in [0, 2, 3] {
             assert_eq!(lib.pairs()[i].look, Look::default());
         }
+    }
+
+    #[test]
+    fn one_value_from_a_newer_version_does_not_lose_the_rest() {
+        // Every value here is known. Each check replaces one of them.
+        let files = [
+            (
+                "settings.json",
+                r#"{"version":1,"pairs":[{"id":"p","name":"Work"}],
+                "prefs":{"theme":"dark","language":"cs","showHidden":true}}"#,
+            ),
+            (
+                "device.json",
+                r#"{"version":1,"mappings":{"p":{"left":"/a","right":"/b"}},"access":"skipped",
+                "pinned":["/pin"],"removed":["pictures","desktop"]}"#,
+            ),
+            (
+                "session.json",
+                r#"{"version":1,"activePane":1,"panes":[{"activeTab":1,"tabs":[{"path":"/one"},
+                {"path":"/two","sort":{"key":"size","descending":true,"group":"tags"}}]},{}]}"#,
+            ),
+        ];
+        let load = |known: &str, newer: &str| {
+            let dir = tempfile::tempdir().unwrap();
+            let mut replaced = 0;
+            for (file, text) in files {
+                replaced += text.matches(known).count();
+                fs::write(dir.path().join(file), text.replace(known, newer)).unwrap();
+            }
+            assert_eq!(replaced, 1, "{known}");
+            let (lib, notices) = Library::load(dir.path());
+            assert!(notices.is_empty(), "{newer}: {notices:?}");
+            assert_eq!(names(&lib), ["Work"]);
+            assert!(lib.prefs().show_hidden && lib.pair_paths("p").is_ok());
+            assert_eq!((lib.pinned().len(), lib.session().active_pane), (1, 1));
+            let left = lib.tabs(Path::new("/home"))[0].clone();
+            assert_eq!((left.active, left.tabs.len()), (1, 2));
+            (lib, left.tabs[1].sort)
+        };
+
+        let (lib, _) = load("\"dark\"", "\"sepia\"");
+        assert_eq!(
+            (lib.prefs().theme, lib.prefs().language),
+            (Theme::System, Language::Cs)
+        );
+        let (lib, _) = load("\"cs\"", "\"de\"");
+        assert_eq!(
+            (lib.prefs().theme, lib.prefs().language),
+            (Theme::Dark, Language::En)
+        );
+        let (lib, _) = load("\"skipped\"", "\"later\"");
+        assert_eq!(lib.access_choice(), AccessChoice::Unset);
+        let (lib, _) = load("\"pictures\"", "\"movies\"");
+        assert_eq!(lib.removed(), [Spot::Desktop]);
+        let sort = |key, group| Sort {
+            key,
+            descending: true,
+            group,
+        };
+        let (_, found) = load("\"size\"", "\"rating\"");
+        assert_eq!(found, sort(SortKey::Name, Some(SortKey::Tags)));
+        let (_, found) = load("\"tags\"", "\"rating\"");
+        assert_eq!(found, sort(SortKey::Size, None));
     }
 
     fn names(lib: &Library) -> Vec<&str> {
