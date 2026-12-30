@@ -10,8 +10,9 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `ci/skip-mac-for-version` is waiting for the owner's review (FLD-37): a pull request that changes only the interface and the version number skips the Mac job again, and the time zone test checks fewer dates.
-- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-38 to FLD-41 are in the Backlog.
+- `fix/unsaved-settings-and-finder-wait` is waiting for the owner's review (FLD-38), as version 0.14.1. Menus, the app chooser and Get Info use settings that couldn't be saved. Foldr says that it's busy if Trash is used again too early, and explains when Finder doesn't answer in 10 minutes.
+- A pull request that changes only the interface and the version number skips the Mac job again (FLD-37, PR 56). The task stays in Review until the first such pull request passes.
+- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-39 to FLD-41 are in the Backlog.
 - Foldr asks Finder to move apps that belong to the system to the Trash (FLD-36, PR 55, D-20, [decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). It needs an entitlement and a permission text, so the installer signs with `src-tauri/Entitlements.plist`.
 - Selecting by typing is merged (PR 54, D-19, `src/typing.ts`).
 - The size of thumbnails can be changed (PR 53), so FLD-35 is finished. Each tab saves its own size (`size` in `pane.ts`, `ThumbnailSize` in `library.rs`, which allows only the slider's sizes). Pictures are made in three widths (112, 160 and 224), and the earlier picture stays until a sharper one loads (`src/pictures.ts`). The owner confirmed it in the installed app on 2026-12-29.
@@ -37,7 +38,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-Review and merge FLD-37. It doesn't change the app, so there's nothing to install. FLD-37 is finished once the next interface-only pull request passes without the Mac job. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge FLD-38, then install 0.14.1 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -47,7 +48,9 @@ Review and merge FLD-37. It doesn't change the app, so there's nothing to instal
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 201 UI tests, and `pnpm verify:rust` with 168 Rust tests.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 169 Rust tests.
+- Two Rust tests of the settings lock now wait for it to be free. Programs that other tests start can briefly hold a copy of it, which made `a_second_copy_changes_nothing` fail on a busy computer. Foldr itself wasn't affected.
+- FLD-38 has only automated tests. Not tested: Finder's real timeout, and the theme of a real native menu after a failed save.
 - The CI rule, by running the job's own script on 10 merged pull requests and 15 made-up changes in a temporary clone. Not tested yet: a real pull request that skips the Mac job because of it.
 - Asking Finder, by the owner in a test copy signed with the same entitlement: a disposable app that belonged to `root` went to the Trash, and canceling left another one in place. Not tested: a real App Store app, refusing the permission to control Finder, and the installed app's own signature.
 - Selecting by typing, in a test copy with temporary files: a folder with 309 items as a list and as thumbnails, one and several letters, a name with a space, plain letters for names with accents, scrolling to the item, and changing panes. Not tested in the app: a Czech keyboard and VoiceOver.
@@ -66,6 +69,6 @@ Review and merge FLD-37. It doesn't change the app, so there's nothing to instal
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 55. The agent didn't check it for PR 44. Not known yet for FLD-37.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 57. The agent didn't check it for PR 44. PR 57 passed before its last commit, which changes only tests and this document.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

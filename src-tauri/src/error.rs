@@ -32,6 +32,8 @@ pub enum AppError {
     TrashFailed,
     /// Only Finder can move this app, and Foldr may not control Finder.
     FinderDenied,
+    /// Finder didn't answer in time. It may still be waiting for the password, and move the app later.
+    FinderWaiting,
     /// The item isn't in its folder, but macOS didn't confirm that it's in the Trash.
     WhereUnknown,
     Cancelled,

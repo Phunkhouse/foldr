@@ -216,6 +216,20 @@ fn has_copy(path: &Path, bytes: &[u8]) -> bool {
         .any(|e| fs::read(e.path()).is_ok_and(|copy| copy == bytes))
 }
 
+/// Tries again for a while after a lock was freed. A program that another test is starting can hold a
+/// copy of it for a moment.
+#[cfg(test)]
+pub fn once_free<T>(open: impl Fn() -> Option<T>) -> Option<T> {
+    let start = std::time::Instant::now();
+    loop {
+        let found = open();
+        if found.is_some() || start.elapsed().as_secs() >= 10 {
+            return found;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,7 +290,7 @@ mod tests {
         let lock = lock_folder(&folder);
         assert!(lock.is_some() && lock_folder(&folder).is_none());
         drop(lock);
-        assert!(lock_folder(&folder).is_some());
+        assert!(once_free(|| lock_folder(&folder)).is_some());
     }
 
     #[test]

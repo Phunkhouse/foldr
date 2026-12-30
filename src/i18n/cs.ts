@@ -365,6 +365,8 @@ export const cs: Dict = {
     trashFailed: 'macOS nemohl použít koš. Foldr nic nesmazal.',
     finderDenied:
       'Tato aplikace patří systému, takže ji může přesunout jen Finder, a Foldr nemá povolení Finder ovládat. Zapněte ho v Nastavení systému → Soukromí a zabezpečení → Automatizace, nebo aplikaci přesuňte ve Finderu.',
+    finderWaiting:
+      'Finder ještě neskončil, takže aplikaci může do koše přesunout i později. Pokud se macOS ptá na heslo, zadejte ho nebo akci zrušte.',
     whereUnknown: 'V této složce už není, ale macOS nesdělil, kde je. Zkontrolujte koš.',
     cancelled: 'Akce byla zrušena.',
     busy: 'Foldr ještě pracuje s jinými položkami. Počkejte, až skončí.',

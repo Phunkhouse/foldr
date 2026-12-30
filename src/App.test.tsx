@@ -870,6 +870,31 @@ describe('Trash', () => {
     expect(selected(left())).toEqual(['notes.txt'])
   })
 
+  it('says that Foldr is busy until the first items are in the Trash', async () => {
+    let finish = (_: []) => {}
+    mock.trashEntries.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    trash()
+    fireEvent.click(await row(right(), /lake/))
+    fireEvent.keyDown(list(right()), { key: 'Backspace', metaKey: true })
+    expect((await screen.findByRole('alert')).textContent).toContain('still working')
+    expect(mock.trashEntries).toHaveBeenCalledExactlyOnceWith([21])
+    expect(selected(right())).toEqual(['lake.jpg'])
+    await act(async () => finish([]))
+    // Now it can be tried again, so the message would be wrong.
+    expect(screen.queryByRole('alert')).toBeNull()
+    screen.getByText(/Moved 1 item to the Trash/)
+  })
+
+  it('says that Finder may still move an app', async () => {
+    mock.trashEntries.mockResolvedValue([{ entry: 21, error: { code: 'finderWaiting' } }])
+    await open()
+    fireEvent.click(await row(left(), /notes/))
+    trash()
+    expect((await screen.findByRole('alert')).textContent).toContain('may still move')
+  })
+
   it('puts an item in an unknown place first', async () => {
     mock.trashEntries.mockResolvedValue([
       { entry: 20, error: { code: 'notAllowed' } },

@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(files(), before);
         // After the first one closes, Foldr opens and loads as usual.
         drop(first);
-        assert!(open().is_some());
+        assert!(store::once_free(open).is_some());
         assert_eq!(files().len(), before.len() + 1);
     }
 

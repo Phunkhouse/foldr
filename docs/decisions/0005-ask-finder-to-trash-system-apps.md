@@ -15,6 +15,7 @@ The owner chose on 2026-12-29 to ask Finder to move these apps (D-20).
 - macOS asks for the password. Foldr never sees it and never runs with admin rights.
 - The first time, macOS asks whether Foldr may control Finder. If the user refuses, Foldr explains where to turn it on.
 - Foldr then checks the disk and reports what it finds, whatever Finder says.
+- Foldr waits up to 10 minutes. After that, it says that Finder may still move the app.
 - Foldr is signed with the `com.apple.security.automation.apple-events` entitlement, which macOS requires for this.
 
 ## Alternatives considered
