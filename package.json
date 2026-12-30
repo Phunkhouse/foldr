@@ -2,9 +2,9 @@
   "name": "foldr",
   "private": true,
   "license": "PolyForm-Strict-1.0.0",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "type": "module",
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.30.1",
   "engines": {
     "node": ">=24"
   },

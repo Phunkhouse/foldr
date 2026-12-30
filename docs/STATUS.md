@@ -10,9 +10,10 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `fix/unsaved-settings-and-finder-wait` is waiting for the owner's review (FLD-38), as version 0.14.1. Menus, the app chooser and Get Info use settings that couldn't be saved. Foldr says that it's busy if Trash is used again too early, and explains when Finder doesn't answer in 10 minutes.
+- `fix/update-pnpm-and-serde-json` is waiting for the owner's review (FLD-39), as version 0.14.2: pnpm 12.30.1 and `serde_json` 1.0.157 fix known vulnerabilities, which had no known effect on Foldr. The owner also turns on Dependabot alerts ([runbook](runbook.md#vulnerable-packages)).
+- FLD-38 is finished (PR 57). Menus, the app chooser and Get Info use settings that couldn't be saved. Foldr says that it's busy if Trash is used again too early, and explains when Finder doesn't answer in 10 minutes.
 - A pull request that changes only the interface and the version number skips the Mac job again (FLD-37, PR 56). The task stays in Review until the first such pull request passes.
-- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-39 to FLD-41 are in the Backlog.
+- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-40 and FLD-41 are in the Backlog.
 - Foldr asks Finder to move apps that belong to the system to the Trash (FLD-36, PR 55, D-20, [decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). It needs an entitlement and a permission text, so the installer signs with `src-tauri/Entitlements.plist`.
 - Selecting by typing is merged (PR 54, D-19, `src/typing.ts`).
 - The size of thumbnails can be changed (PR 53), so FLD-35 is finished. Each tab saves its own size (`size` in `pane.ts`, `ThumbnailSize` in `library.rs`, which allows only the slider's sizes). Pictures are made in three widths (112, 160 and 224), and the earlier picture stays until a sharper one loads (`src/pictures.ts`). The owner confirmed it in the installed app on 2026-12-29.
@@ -31,14 +32,14 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
 - All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
 - App versions are merged (PR 40). Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
-- 0.14.0 (`6c45b81`) is installed in Applications. The earlier version, 0.13.0, is in `.local/previous`. The tags `v0.2.0` to `v0.14.0` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
+- 0.14.1 (`a3f03c7`) is installed in Applications, with the same signing identity. The earlier version, 0.14.0, is in `.local/previous`. The tags `v0.2.0` to `v0.14.1` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-Review and merge FLD-38, then install 0.14.1 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge FLD-39, and turn on Dependabot alerts. Then install 0.14.2 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -69,6 +70,6 @@ Review and merge FLD-38, then install 0.14.1 when the owner says so. The owner u
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 57. The agent didn't check it for PR 44. PR 57 passed before its last commit, which changes only tests and this document.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 57. The agent didn't check it for PR 44. Not known yet for FLD-39.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

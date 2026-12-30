@@ -62,6 +62,12 @@ No app may use this key without asking ([decision 0004](decisions/0004-general-f
 
 CI has one: `CLAUDE_CODE_OAUTH_TOKEN`, used only by the Claude review in `.github/workflows/claude.yml`. It is set in the GitHub repository under Settings → Secrets and variables → Actions. To replace it, the owner runs `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN -R Phunkhouse/foldr`, and pastes the token when asked. Never put its value in a file, commit, pull request or chat.
 
+## Vulnerable packages
+
+GitHub's Dependabot alerts warn the owner about packages with known vulnerabilities. They don't open pull requests. The owner turns them on in the repository under Settings → Advanced Security. `pnpm audit` checks the web packages and pnpm itself at any time.
+
+An alert about `glib` 0.18 can be dismissed: only the Linux version of Tauri uses it, and Foldr doesn't build for Linux. When updating a package, choose a release that is at least seven days old.
+
 ## Backup and restore
 
 - Foldr saves three files: `settings.json` (preferences and pair names, without paths), `device.json` (each pair's folders on this Mac) and `session.json` (open folders and window position).
