@@ -24,7 +24,9 @@ concurrency:
 jobs:
   changes:
     # Finds out which jobs a PR needs. Documentation is `docs/` and Markdown files in the root, and
-    # needs neither job. The interface is `src/`, and needs only `web`. Everything else needs both.
+    # needs neither job. The interface is `src/`, and needs only `web`. A new version number in
+    # `package.json` also needs only `web`, because app changes usually come with one. Everything
+    # else needs both.
     # GitHub accepts skipped jobs as passing required checks.
     # Don't use `paths-ignore` instead: required checks would wait forever and block the merge.
     runs-on: ubuntu-24.04
@@ -44,6 +46,14 @@ jobs:
           files=$(git diff --name-only --no-renames HEAD^1 HEAD)
           code=$(grep -vE '^(docs/|[^/]+\.md$)' <<< "$files" || [ $? = 1 ])
           native=$(grep -vE '^src/' <<< "$code" || [ $? = 1 ])
+          # Hides a valid version number, so the two files match only if nothing else changed.
+          without_version() {
+            git show "$1:package.json" | sed -E 's/^  "version": "[0-9]+\.[0-9]+\.[0-9]+",$/  "version"/'
+          }
+          if grep -qx package.json <<< "$native" &&
+            [ "$(without_version HEAD^1)" = "$(without_version HEAD)" ]; then
+            native=$(grep -vx package.json <<< "$native" || [ $? = 1 ])
+          fi
           if [ -n "$files" ] && [ -z "$code" ]; then web=false; else web=true; fi
           if [ -n "$files" ] && [ -z "$native" ]; then rust=false; else rust=true; fi
           echo "$files"

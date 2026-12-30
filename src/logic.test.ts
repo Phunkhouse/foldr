@@ -224,15 +224,41 @@ describe('formatting', () => {
   })
 
   it('gives the same text as the built-in functions, in any time zone', () => {
-    // The Mac's time zone can change while Foldr is open. These are minutes behind UTC in winter.
-    const zones = { 'Europe/Prague': -60, 'America/New_York': 300, 'Asia/Kathmandu': -345 }
+    // The Mac's time zone can change while Foldr is open. The offsets are minutes behind UTC in winter.
+    const zones = [
+      {
+        zone: 'Europe/Prague',
+        offset: -60,
+        clockChanges: [
+          [2025, 9, 26],
+          [2026, 2, 29],
+        ] as const,
+      },
+      {
+        zone: 'America/New_York',
+        offset: 300,
+        clockChanges: [
+          [2025, 10, 2],
+          [2026, 2, 8],
+        ] as const,
+      },
+      { zone: 'Asia/Kathmandu', offset: -345, clockChanges: [] },
+    ]
     try {
-      for (const [zone, offset] of Object.entries(zones)) {
+      for (const { zone, offset, clockChanges } of zones) {
         vi.stubEnv('TZ', zone)
         expect(new Date(2026, 0, 1).getTimezoneOffset()).toBe(offset)
         const now = new Date(2026, 6, 15, 12, 0)
+        const hoursAgo = Array.from({ length: 48 }, (_, i) => i)
+        // Every other day, each time an hour earlier, so all hours of the day are included.
+        for (let hours = 48; hours < 24 * 400; hours += 49) hoursAgo.push(hours)
+        for (const [year, month, day] of clockChanges) {
+          const midnight = new Date(year, month, day)
+          const start = Math.round((now.getTime() - midnight.getTime()) / 3_600_000)
+          for (let i = -1; i <= 25; i++) hoursAgo.push(start - i)
+        }
         for (const t of [en, cs]) {
-          for (let hours = 0; hours < 24 * 400; hours += 7) {
+          for (const hours of hoursAgo) {
             const date = new Date(now.getTime() - hours * 3_600_000)
             const time = date.toLocaleTimeString(t.locale, { hour: 'numeric', minute: '2-digit' })
             const day = date.toLocaleDateString(t.locale, { day: 'numeric', month: 'short', year: 'numeric' })
