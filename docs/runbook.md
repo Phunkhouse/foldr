@@ -48,7 +48,11 @@ This process is **unverified**. Quit Foldr, then replace `/Applications/Foldr.ap
 
 If the Mac loses power during an install, Foldr may be missing from Applications. Use the same saved version, or run `pnpm app:install` again. Then delete any hidden `.Foldr-old-*.app` or `.Foldr-new-*.app` left in Applications.
 
-An older app doesn't overwrite settings saved in a newer format. It uses default settings and shows a warning.
+What an older app does with newer settings:
+
+- **A higher format version:** it doesn't change the file. It uses default settings and shows a warning. All versions so far use format 1.
+- **A choice it doesn't know, such as a new sort field:** 0.14.2 and later use the usual choice, or leave out an unknown sidebar place, and keep everything else. The unknown choice is lost the next time that file is saved.
+- **The same in 0.14.1 and earlier:** they reset the whole file, show a warning and keep a copy named `.damaged-…`. Today this affects only 0.3.1 and earlier, which don't know the sort fields added in 0.4.0. They reset the open tabs if a tab uses one.
 
 0.6.0 and earlier can read settings from 0.7.0, but they drop the icons and colors of pairs the next time they save settings.
 
@@ -73,7 +77,7 @@ An alert about `glib` 0.18 can be dismissed: only the Linux version of Tauri use
 - Foldr saves three files: `settings.json` (preferences and pair names, without paths), `device.json` (each pair's folders on this Mac) and `session.json` (open folders and window position).
 - The empty `foldr.lock` in the same folder shows macOS which open copy uses the settings. It stays there after Foldr quits and never needs to be deleted. Versions before 2026-12-27 don't check it.
 - Before replacing a valid file, Foldr copies it to a `.bak` file. If a file is damaged, Foldr keeps a copy of it and uses the backup. If there is no usable backup, it uses default settings. Automated tests cover these cases.
-- Foldr never overwrites a file saved by a newer version. It uses default settings and doesn't save changes to that file.
+- Foldr never overwrites a file with a higher format version. It uses default settings and doesn't save changes to that file. [Roll back](#roll-back) describes newer files with the same format version.
 - Restoring settings by hand is **unverified**. Quit Foldr and copy the whole settings folder before changing anything.
 
 ## Incidents
