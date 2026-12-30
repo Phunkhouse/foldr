@@ -100,7 +100,8 @@ jobs:
       # Saves compiled dependencies. Cargo still rebuilds Foldr's own code and anything whose
       # version changed. A new Rust version starts with an empty cache. A new Cargo.lock starts from
       # the previous cache and saves a new one. GitHub shares a PR's caches only with later runs of
-      # that PR, so a PR's first run may have to compile everything.
+      # that PR. A PR's first run uses the cache from `main`, which `rust-cache.yml` renews. Keep
+      # `path` and `key` the same there.
       - uses: actions/cache@v6
         with:
           path: |

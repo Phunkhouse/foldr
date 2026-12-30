@@ -1,0 +1,60 @@
+name: Rust cache
+
+# Compiles Foldr's Rust packages on `main` and saves them, so a new pull request's first `rust` job
+# doesn't have to. GitHub shares caches from `main` with every pull request, but a pull request's own
+# caches only with itself.
+#
+# This isn't a check: CI still doesn't run after a merge. It runs only when the packages or the Rust
+# version change on `main`. To run it at any time, for example after GitHub deleted the cache, open
+# Actions > Rust cache > Run workflow.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src-tauri/Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/rust-cache.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-cache
+  cancel-in-progress: true
+
+jobs:
+  save:
+    # A cache from any other branch wouldn't be shared.
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      # The same as in `ci.yml`.
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      # `path` and `key` must be the same as in `ci.yml`, or pull requests won't find this cache.
+      # It never starts from an older cache, so packages that aren't used anymore don't pile up.
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          lookup-only: true
+      # Compiles what `pnpm verify:rust` needs. Foldr's own code is always compiled again in a pull
+      # request, so an empty page can stand in for the web files.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir dist
+          touch dist/index.html
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --no-run
