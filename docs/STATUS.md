@@ -10,7 +10,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `fix/ask-spotlight-once` is waiting for the owner's review (FLD-42, part 1), as version 0.14.3: sorting or grouping by last opened asks Spotlight about all folders at once (`last_opened` in `platform/details.rs`). Dates aren't remembered, because opening an item doesn't change the item itself. If macOS answers in an unexpected format, Foldr asks one by one, as before. Parts 2 and 3 of FLD-42 wait for the owner's word.
+- `fix/ask-spotlight-once` is waiting for the owner's review (FLD-42, part 1), as version 0.14.3: sorting or grouping by last opened asks Spotlight about all folders at once (`last_opened` in `platform/details.rs`). Each item is asked about only once, because Spotlight leaves out the date of an app that appears twice, for example through links. Dates aren't remembered, because opening an item doesn't change the item itself. If macOS answers in an unexpected format, Foldr asks one by one, as before. Parts 2 and 3 of FLD-42 wait for the owner's word.
 - The Rust cache workflow is merged (FLD-41, PR 60), but hasn't worked yet: its first run, on 2026-12-30, never got a Mac and failed after 15 minutes. It runs again when a change to `Cargo.lock` is merged, or by hand from Actions → Rust cache. The task stays in Review until the first Mac jobs of three pull requests compile only a few packages.
 - FLD-40 is finished (PR 59), as part of 0.14.2: a choice from a newer Foldr no longer resets a whole settings file (`known` in `library.rs`). The runbook says what each version does with newer settings ([Roll back](runbook.md#roll-back)).
 - FLD-39 is finished (PR 58): pnpm 12.30.1 and `serde_json` 1.0.157, and Dependabot alerts are on. The only alert is the expected one for `glib` ([runbook](runbook.md#vulnerable-packages)).
@@ -52,7 +52,7 @@ Review and merge FLD-42, part 1. After that, check that Actions → Rust cache p
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 173 Rust tests.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 174 Rust tests.
 - Two Rust tests of the settings lock now wait for it to be free. Programs that other tests start can briefly hold a copy of it, which made `a_second_copy_changes_nothing` fail on a busy computer. Foldr itself wasn't affected.
 - FLD-42, part 1: asking at once gave the same dates as asking one by one for every item in the two Applications folders and for 1,000 temporary folders. Not tested in the app window.
 - The commands of `rust-cache.yml`, in a disposable copy on the owner's Mac. Not tested: a complete run on GitHub.
@@ -76,6 +76,6 @@ Review and merge FLD-42, part 1. After that, check that Actions → Rust cache p
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 60. The agent didn't check it for PR 44. Not known yet for FLD-42.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 60. The agent didn't check it for PR 44. For FLD-42, the first run failed: GitHub's Mac has several links to the same app, which showed the missing dates. Not known yet for the fix.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

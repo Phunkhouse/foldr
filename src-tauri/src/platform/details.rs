@@ -7,6 +7,7 @@ use objc2_foundation::{
 };
 use serde::Serialize;
 use std::{
+    collections::HashMap,
     ffi::{c_void, CStr, CString},
     fs::Metadata,
     os::{macos::fs::MetadataExt, unix::ffi::OsStrExt},
@@ -121,17 +122,25 @@ pub fn added(path: &Path) -> Option<i64> {
 /// knows, and it's asked about all of them at once.
 pub fn last_opened(items: &[(PathBuf, Metadata)]) -> Vec<Option<i64>> {
     let mut dates = vec![None; items.len()];
-    let mut ask = Vec::new();
+    // The same app can be here more than once, because of links to it. Spotlight would give its date only
+    // once, so ask about it once and use the date for all of them.
+    let mut ask: HashMap<_, Vec<usize>> = HashMap::new();
     for (i, (path, meta)) in items.iter().enumerate() {
         match text(path).and_then(|path| attribute(&path, LAST_USED)) {
             Some(value) => dates[i] = noted_date(&value),
-            None if meta.is_dir() => ask.push(i),
+            None if meta.is_dir() => ask
+                .entry((meta.st_dev(), meta.st_ino()))
+                .or_default()
+                .push(i),
             None => {}
         }
     }
-    let paths: Vec<_> = ask.iter().map(|i| items[*i].0.as_path()).collect();
-    for (i, date) in ask.into_iter().zip(spotlight_dates(&paths)) {
-        dates[i] = date.filter(|date| !is_replacement(*date, &items[i].1));
+    let same: Vec<_> = ask.into_values().collect();
+    let paths: Vec<_> = same.iter().map(|same| items[same[0]].0.as_path()).collect();
+    for (same, date) in same.iter().zip(spotlight_dates(&paths)) {
+        for i in same {
+            dates[*i] = date.filter(|date| !is_replacement(*date, &items[*i].1));
+        }
     }
     dates
 }
@@ -287,20 +296,35 @@ mod tests {
         assert_eq!(opened(&changed), None);
     }
 
-    #[test]
-    fn asking_about_all_items_gives_the_same_dates() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut paths: Vec<PathBuf> = ["/Applications", "/System/Applications"]
+    fn installed_apps() -> Vec<(PathBuf, Metadata)> {
+        ["/Applications", "/System/Applications"]
             .iter()
             .flat_map(|folder| fs::read_dir(folder).unwrap())
             .map(|item| item.unwrap().path())
-            .collect();
+            .map(|path| (path.clone(), fs::symlink_metadata(path).unwrap()))
+            // Foldr asks about what a link leads to, never about the link.
+            .filter(|(_, meta)| meta.is_dir())
+            .collect()
+    }
+
+    #[test]
+    fn asking_about_all_items_gives_the_same_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths: Vec<_> = installed_apps().into_iter().map(|(path, _)| path).collect();
         // An item that is gone must not move the dates of the others.
         paths.insert(1, dir.path().join("gone"));
-        paths.push(dir.path().into());
         let paths: Vec<_> = paths.iter().map(PathBuf::as_path).collect();
         let one_by_one: Vec<_> = paths.iter().map(|path| one_date(path)).collect();
         assert_eq!(all_dates(&paths), Some(one_by_one));
+    }
+
+    #[test]
+    fn an_app_and_its_links_have_the_same_date() {
+        let once = installed_apps();
+        // Several links in a folder can lead to the same app, so it's listed more than once.
+        let twice = [once.clone(), once.clone()].concat();
+        let dates = last_opened(&once);
+        assert_eq!(last_opened(&twice), [dates.clone(), dates].concat());
     }
 
     #[test]
