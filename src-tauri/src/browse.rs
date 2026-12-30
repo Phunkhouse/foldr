@@ -331,7 +331,8 @@ fn picture_marks(
     }
 }
 
-/// Images, PDFs and videos. If macOS can't read one, it keeps the icon of its type.
+/// Images, PDFs and videos, the same as in `fileType.ts`. An interface test compares them. If macOS can't
+/// read one, it keeps the icon of its type.
 const PREVIEWS: &str = "pdf \
     png jpg jpeg heic heif gif webp avif svg tif tiff bmp ico icns psd raw dng cr2 cr3 nef arw \
     mov mp4 m4v mkv avi webm mpg mpeg wmv";

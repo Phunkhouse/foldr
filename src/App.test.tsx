@@ -2124,6 +2124,45 @@ describe('right-click menus', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('couldn’t use the clipboard')
   })
 
+  it('reads the folder again if an item to copy has changed', async () => {
+    await open()
+    const reads = () => mock.listFolder.mock.calls.filter(([slot]) => slot === 1).length
+    mock.copyToClipboard.mockRejectedValue({ code: 'changed' })
+    mock.copyPath.mockRejectedValue({ code: 'changed' })
+    for (const action of ['Copy', 'Name']) {
+      const before = reads()
+      await choose(await row(right(), /hill/), action)
+      await waitFor(() => expect(reads()).toBe(before + 1))
+      expect(screen.getByRole('alert').textContent).toContain('The list has been refreshed.')
+    }
+    // Nothing in the list has changed if only the clipboard fails.
+    const before = reads()
+    mock.copyToClipboard.mockRejectedValue({ code: 'clipboardFailed' })
+    await choose(await row(right(), /hill/), 'Copy')
+    await screen.findByText(/couldn’t use the clipboard/)
+    expect(reads()).toBe(before)
+  })
+
+  it('reads the folder again only after it has tried to open every folder', async () => {
+    await open()
+    const reads = () => mock.listFolder.mock.calls.filter(([slot]) => slot === 0).length
+    const before = reads()
+    const seen: number[] = []
+    mock.openEntry.mockImplementation(async (id) => {
+      // Reading the folder would give the items new IDs, so the next ones couldn't be opened.
+      await new Promise((done) => setTimeout(done, 20))
+      seen.push(id, reads() - before)
+      throw { code: 'changed' }
+    })
+    list(left()).focus()
+    fireEvent.keyDown(list(left()), { key: 'a', metaKey: true })
+    await choose(await row(left(), /notes/), 'Open')
+    await waitFor(() => expect(reads()).toBeGreaterThan(before))
+    expect(seen).toEqual([20, 0, 21, 0])
+    expect(left().queryAllByRole('tab').length).toBeLessThan(2)
+    expect(screen.getByRole('alert').textContent).toContain('The list has been refreshed.')
+  })
+
   it('opens a file in a chosen app, and shares the selection', async () => {
     mock.openWith.mockRejectedValueOnce({ code: 'openFailed' })
     mock.shareEntries.mockResolvedValue(undefined)

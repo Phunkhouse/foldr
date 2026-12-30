@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import browseRs from '../src-tauri/src/browse.rs?raw'
+import libraryRs from '../src-tauri/src/library.rs?raw'
 import { type Entry, type Sort, type SortKey, toError } from './api'
-import { fileType } from './fileType'
+import { EXTENSIONS, fileType } from './fileType'
 import { formatDate, formatSize } from './format'
 import { dictionaries, errorText } from './i18n'
+import { SIZES } from './layout'
 import { newPane, type Pane, type PaneAction, paneReducer } from './pane'
 import { groupEntries, sortEntries } from './sort'
 import { entry, folder, place } from './testing'
@@ -170,6 +173,23 @@ describe('grouping', () => {
     const begin = performance.now()
     groups(many, { ...byName, group: 'modified' })
     expect(performance.now() - begin).toBeLessThan(500)
+  })
+})
+
+/** Here and not in Rust, because a pull request that changes only the interface skips the Rust tests. */
+describe('rules that Rust repeats', () => {
+  it('makes previews of the same file types', () => {
+    const list = browseRs.match(/const PREVIEWS: &str = "([^"]+)"/)?.[1] ?? ''
+    // A backslash continues the text on the next line.
+    const inRust = list.split(/[\s\\]+/)
+    const here = [EXTENSIONS.pdf, EXTENSIONS.image, EXTENSIONS.video].join(' ').split(' ')
+    expect(inRust.sort()).toEqual(here.sort())
+  })
+
+  it('saves the same thumbnail sizes', () => {
+    const inRust = (name: string) => Number(libraryRs.match(`pub const ${name}: u32 = (\\d+);`)?.[1])
+    const { min, max, step, usual } = SIZES
+    expect([inRust('MIN'), inRust('MAX'), inRust('STEP'), inRust('USUAL')]).toEqual([min, max, step, usual])
   })
 })
 

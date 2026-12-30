@@ -2,7 +2,7 @@ import type { Entry } from './api'
 import type { Group } from './sort'
 
 export const ROW = 30
-/** How wide a thumbnail can be, in points. Rust saves only these sizes. */
+/** How wide a thumbnail can be, in points. Rust saves only these sizes (`ThumbnailSize`). A test compares them. */
 export const SIZES = { min: 64, max: 224, step: 16, usual: 112 }
 export const clampSize = (size: number) => Math.min(SIZES.max, Math.max(SIZES.min, size))
 
