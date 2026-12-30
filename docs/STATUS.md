@@ -10,12 +10,13 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `fix/refresh-rust-cache` is waiting for the owner's review (FLD-41): `rust-cache.yml` compiles the Rust packages on `main` when they change, so a new pull request's first Mac job doesn't have to. The task stays in Review until the first Mac jobs of three pull requests compile only a few packages.
+- `fix/ask-spotlight-once` is waiting for the owner's review (FLD-42, part 1), as version 0.14.3: sorting or grouping by last opened asks Spotlight about all folders at once (`last_opened` in `platform/details.rs`). Each item is asked about only once, because Spotlight leaves out the date of an app that appears twice, for example through links. Dates aren't remembered, because opening an item doesn't change the item itself. If macOS answers in an unexpected format, Foldr asks one by one, as before. Parts 2 and 3 of FLD-42 wait for the owner's word.
+- The Rust cache workflow is merged (FLD-41, PR 60), but hasn't worked yet: its first run, on 2026-12-30, never got a Mac and failed after 15 minutes. It runs again when a change to `Cargo.lock` is merged, or by hand from Actions → Rust cache. The task stays in Review until the first Mac jobs of three pull requests compile only a few packages.
 - FLD-40 is finished (PR 59), as part of 0.14.2: a choice from a newer Foldr no longer resets a whole settings file (`known` in `library.rs`). The runbook says what each version does with newer settings ([Roll back](runbook.md#roll-back)).
 - FLD-39 is finished (PR 58): pnpm 12.30.1 and `serde_json` 1.0.157, and Dependabot alerts are on. The only alert is the expected one for `glib` ([runbook](runbook.md#vulnerable-packages)).
 - FLD-38 is finished (PR 57). Menus, the app chooser and Get Info use settings that couldn't be saved. Foldr says that it's busy if Trash is used again too early, and explains when Finder doesn't answer in 10 minutes.
 - A pull request that changes only the interface and the version number skips the Mac job again (FLD-37, PR 56). The task stays in Review until the first such pull request passes.
-- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-37 and FLD-41 wait for later pull requests to show that they work.
+- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its reports are deleted, and its tasks are FLD-37 to FLD-42. FLD-37 and FLD-41 wait for later pull requests to show that they work.
 - Foldr asks Finder to move apps that belong to the system to the Trash (FLD-36, PR 55, D-20, [decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). It needs an entitlement and a permission text, so the installer signs with `src-tauri/Entitlements.plist`.
 - Selecting by typing is merged (PR 54, D-19, `src/typing.ts`).
 - The size of thumbnails can be changed (PR 53), so FLD-35 is finished. Each tab saves its own size (`size` in `pane.ts`, `ThumbnailSize` in `library.rs`, which allows only the slider's sizes). Pictures are made in three widths (112, 160 and 224), and the earlier picture stays until a sharper one loads (`src/pictures.ts`). The owner confirmed it in the installed app on 2026-12-29.
@@ -26,7 +27,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - Pair icons and colors are finished (FLD-32, PR 48). The picker is in `PairPicker.tsx` and the shapes in `PairLook.tsx`. Rust saves only their names (`Look` in `library.rs`). The owner confirmed them in the installed app on 2026-12-28.
 - The new icons are finished (FLD-31, PR 47): different ones for the Mac's own disk and external disks, six redrawn sidebar icons, and a picture for each file type (`icons.tsx`, `fileType.ts`). The owner confirmed them in the installed app on 2026-12-28. Not tested with a network disk.
 - The title bar buttons are finished (FLD-30, PR 46). One set acts on the active pane (`PaneTools.tsx`). The active pane draws them there with a React portal, so its state, menus and shortcuts stay in `PaneView.tsx`. The path row measures its names and shows as many folders as fit (`useFitting` in `PathBar.tsx`). The owner confirmed them in the installed app on 2026-12-28.
-- Sorting and grouping are finished (FLD-29, PRs 44 and 45). The owner confirmed them in the installed app on 2026-12-28. The list keeps its old order until the details are read (`shown` in `pane.ts`). Groups are made in `src/sort.ts`, and kinds are put into general groups by their macOS type (`type_group` in `platform/apps.rs`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight.
+- Sorting and grouping are finished (FLD-29, PRs 44 and 45). The owner confirmed them in the installed app on 2026-12-28. The list keeps its old order until the details are read (`shown` in `pane.ts`). Groups are made in `src/sort.ts`, and kinds are put into general groups by their macOS type (`type_group` in `platform/apps.rs`). Files keep their last opened date themselves. For folders and apps, Foldr asks Spotlight once for the whole list.
 - FLD-28 is finished (PRs 42 and 43): the folded sidebar opens over the panes on hover, keyboard focus or dragging items over it (`src/unfold.ts`). The owner confirmed it in the installed app.
 - The right-click menus are finished (FLD-22, PRs 29–32). Archives are made and extracted in `file_ops/archive.rs`, in the same hidden folder as copies. The `zip` package only reads and writes data, and Clippy rejects its own extract functions.
 - The sidebar is merged (FLD-20, PRs 26–28).
@@ -34,14 +35,14 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 - FLD-23 to FLD-26 are merged (PRs 34–38): a finished job keeps the user's selection, only one open copy can use a settings folder, keeping a leftover forgets only that one, and archives keep the macOS download mark. Extract says when it leaves out tags or resource forks. Date and size formatters are reused, so 75 rows take about 0.15 ms instead of 3.9 ms (Node on the owner's Mac). Folder requests are numbered, so a slow folder the user already left can't replace the item IDs of the list on screen (`replace_entries` in `registry.rs`).
 - All tasks from the audit on 2026-12-27 are finished (FLD-23 to FLD-27). macOS now asks each time the signing key is used (PR 39).
 - App versions are merged (PR 40). Each install has its own version, commit and Git tag ([runbook](runbook.md#versions)).
-- 0.14.1 (`a3f03c7`) is installed in Applications, with the same signing identity. The earlier version, 0.14.0, is in `.local/previous`. The tags `v0.2.0` to `v0.14.1` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
+- 0.14.2 (`537e492`) is installed in Applications, with the same signing identity. The earlier version, 0.14.1, is in `.local/previous`. The tags `v0.2.0` to `v0.14.2` are on GitHub. After each install, the agent publishes the new tag (owner, 2026-12-28).
 - The owner confirmed in installed versions: browsing, saved pairs, tabs, reordering them, the shortcuts, new folder, rename, Trash and Put Back, the sidebar, all the right-click menus, copying, moving, and copy, paste and ⌥⌘V with Finder. Dragging was confirmed in a test copy (C-14, C-15, C-17, C-18 in [assumptions.md](assumptions.md)).
 - How file operations stay safe is in [TECHNICAL_REVIEW.md](TECHNICAL_REVIEW.md) and the `file_ops` module. Foldr refuses to rename on exFAT, or to copy or move there (D-10).
 - **Never push** the local branches `feat/stage-1-browsing` and `backup/main-before-noreply`. Their commits include a personal email.
 
 ## Next step
 
-Review and merge FLD-41. After that, check that Actions → Rust cache passes. The owner approved installing 0.14.2 from `537e492` on 2026-12-30: check the installed version before building on it. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge FLD-42, part 1. After that, check that Actions → Rust cache passes, and install 0.14.3 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -51,9 +52,10 @@ Review and merge FLD-41. After that, check that Actions → Rust cache passes. T
 
 ## Last verified
 
-- Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 170 Rust tests.
+- Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 174 Rust tests.
 - Two Rust tests of the settings lock now wait for it to be free. Programs that other tests start can briefly hold a copy of it, which made `a_second_copy_changes_nothing` fail on a busy computer. Foldr itself wasn't affected.
-- The commands of `rust-cache.yml`, in a disposable copy on the owner's Mac. Not tested: the workflow on GitHub, which can run only after merging.
+- FLD-42, part 1: asking at once gave the same dates as asking one by one for every item in the two Applications folders and for 1,000 temporary folders. Not tested in the app window.
+- The commands of `rust-cache.yml`, in a disposable copy on the owner's Mac. Not tested: a complete run on GitHub.
 - FLD-40 has only automated tests, which load each settings file with one unknown choice. Not tested: going back to an earlier installed version.
 - FLD-38 has only automated tests. Not tested: Finder's real timeout, and the theme of a real native menu after a failed save.
 - The CI rule, by running the job's own script on 10 merged pull requests and 15 made-up changes in a temporary clone. Not tested yet: a real pull request that skips the Mac job because of it.
@@ -68,12 +70,12 @@ Review and merge FLD-41. After that, check that Actions → Rust cache passes. T
 - Title bar buttons, in a test copy with temporary files, light in English at 1201 × 760 and 1158 × 760: moving the window by the empty part of the title bar, the sort menu's position, Back, Parent folder and Refresh in the right pane, the New folder panel, and no outline around the list after a click. With the built interface and made-up folders in a browser: dark, Czech, the folded sidebar, long Czech names, and 720 × 440 with the narrowest pane. Not tested: VoiceOver.
 - Grouping, in a test copy with temporary files: every field, the submenu from the button and from the column headers, sorting inside groups, End, the rename field, turning grouping off, saved grouping for each tab after a restart, and dragging to the other pane and onto a folder in a grouped list. Light in English at 1158 × 760, dark in Czech at 720 × 440. Not tested in the app: VoiceOver, and a folder in a disk that Spotlight hasn't indexed after the fix for its false last opened date (tested in Rust).
 - Sort menu, in a test copy with temporary files: the menu from the button and from the column headers, sorting by size, kind, tags, last opened and added, tag colors, and saved sorting for each tab after a restart. Not tested in the app: created, and folders and apps with real Spotlight dates.
-- Reading a folder of 10,000 files took at most 0.1 s with any sorting. With 1,000 subfolders, last opened took 0.5 s (development build, internal disk).
+- Reading a folder of 10,000 files took at most 0.1 s with any sorting. With 1,000 subfolders, last opened takes 0.04 s, and took 0.3 s when asking about each one (development build, internal disk, median of nine).
 - FLD-28, in a test copy with temporary files at 720 × 440: opening and closing with the pointer, also past the window's left edge and when switching apps, opening a place, the pair menu, renaming, the pairs panel, arrow keys, and dropping a file on a place. Dark in English, light in Czech. Not tested in the app: Reduce Motion, and reaching the sidebar with Tab.
 - Signing key, 2026-12-28: no app is always allowed to use it. `codesign` waited for an answer before signing.
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 59. The agent didn't check it for PR 44. Not known yet for FLD-41.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 60. The agent didn't check it for PR 44. For FLD-42, the first run failed: GitHub's Mac has several links to the same app, which showed the missing dates. Not known yet for the fix.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.

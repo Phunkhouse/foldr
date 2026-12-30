@@ -182,6 +182,8 @@ pub fn read_folder(path: &Path, sort: SortKey, group: Option<SortKey>) -> Result
     let fail = |e| explain(path, AppError::from(e));
     let mut found = Vec::new();
     let (mut names, mut groups) = (Types::new(), Types::new());
+    let by_opened = sort == SortKey::Opened || group == Some(SortKey::Opened);
+    let mut opened = Vec::new();
     for item in fs::read_dir(path).map_err(fail)? {
         let item = item.map_err(fail)?;
         // An item can disappear while its folder is being read, so skip it.
@@ -197,7 +199,23 @@ pub fn read_folder(path: &Path, sort: SortKey, group: Option<SortKey>) -> Result
             Some(key) => detail(&item, &meta, key, &mut names, platform::type_name),
             None => None,
         };
+        if by_opened {
+            // For a link to an app, ask about the app.
+            let real = item.target.as_ref();
+            let real = real.and_then(|app| Some((app.clone(), fs::metadata(app).ok()?)));
+            opened.push(real.unwrap_or_else(|| (item.path.clone(), meta)));
+        }
         found.push(item);
+    }
+    // Asking macOS about each item is slow, so this is done once for the whole folder.
+    for (item, date) in found.iter_mut().zip(platform::last_opened(&opened)) {
+        let date = date.map(Detail::Date);
+        if group == Some(SortKey::Opened) {
+            item.group.clone_from(&date);
+        }
+        if sort == SortKey::Opened {
+            item.detail = date;
+        }
     }
     Ok(found)
 }
@@ -211,7 +229,8 @@ fn detail(
 ) -> Option<Detail> {
     let path = &item.path;
     match sort {
-        SortKey::Name | SortKey::Size | SortKey::Modified => None,
+        // `read_folder` adds when items were opened.
+        SortKey::Name | SortKey::Size | SortKey::Modified | SortKey::Opened => None,
         SortKey::Kind => {
             // Without an extension, a file that can run is a different type.
             let runs = item.kind == Kind::File && meta.permissions().mode() & 0o111 != 0;
@@ -222,11 +241,6 @@ fn detail(
                 .clone()
                 .map(Detail::Text)
         }
-        SortKey::Opened => match &item.target {
-            Some(app) => platform::last_opened(app, &fs::metadata(app).ok()?),
-            None => platform::last_opened(path, meta),
-        }
-        .map(Detail::Date),
         SortKey::Created => millis(meta.created()).map(Detail::Date),
         SortKey::Added => platform::added(path).map(Detail::Date),
         SortKey::Tags => Some(platform::tags(path))
@@ -706,6 +720,46 @@ mod tests {
         assert!(found
             .iter()
             .all(|f| f.group.is_none() && f.detail.is_none()));
+    }
+
+    #[test]
+    fn adds_when_items_were_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            fs::write(p.join(name), "").unwrap();
+        }
+        fs::create_dir(p.join("folder")).unwrap();
+        // The seconds and nanoseconds that macOS saves for 1,700,000,000.
+        let date = "00F1536500000000 0000000000000000";
+        let saved = std::process::Command::new("/usr/bin/xattr")
+            .args(["-wx", "com.apple.lastuseddate#PS", date])
+            .arg(p.join("b.txt"))
+            .status();
+        assert!(saved.unwrap().success());
+        let opened = Some(Detail::Date(1_700_000_000_000));
+        for (sort, group, expected) in [
+            (SortKey::Opened, None, (opened.clone(), None)),
+            (SortKey::Name, Some(SortKey::Opened), (None, opened.clone())),
+            (
+                SortKey::Opened,
+                Some(SortKey::Opened),
+                (opened.clone(), opened.clone()),
+            ),
+        ] {
+            for item in read_folder(p, sort, group).unwrap() {
+                let expected = if item.name == "b.txt" {
+                    expected.clone()
+                } else {
+                    (None, None)
+                };
+                assert_eq!((item.detail, item.group), expected, "{:?}", item.name);
+            }
+        }
+        // The other detail stays when only one of them is about opening.
+        let found = read_folder(p, SortKey::Created, Some(SortKey::Opened)).unwrap();
+        assert!(found.iter().all(|f| f.detail.is_some()));
+        assert_eq!(find(&found, "b.txt").group, opened);
     }
 
     #[test]
