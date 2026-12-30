@@ -49,7 +49,7 @@ Review and merge FLD-38, then install 0.14.1 when the owner says so. The owner u
 ## Last verified
 
 - Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 169 Rust tests.
-- The Rust test `a_second_copy_changes_nothing` sometimes fails on a very busy computer: it failed in 2 of 3 full runs on 2026-12-30 and passed in the other. Programs that other tests start can briefly hold its lock file. Alone, it passed 150 times. Foldr itself isn't affected. Not fixed yet.
+- Two Rust tests of the settings lock now wait for it to be free. Programs that other tests start can briefly hold a copy of it, which made `a_second_copy_changes_nothing` fail on a busy computer. Foldr itself wasn't affected.
 - FLD-38 has only automated tests. Not tested: Finder's real timeout, and the theme of a real native menu after a failed save.
 - The CI rule, by running the job's own script on 10 merged pull requests and 15 made-up changes in a temporary clone. Not tested yet: a real pull request that skips the Mac job because of it.
 - Asking Finder, by the owner in a test copy signed with the same entitlement: a disposable app that belonged to `root` went to the Trash, and canceling left another one in place. Not tested: a real App Store app, refusing the permission to control Finder, and the installed app's own signature.
@@ -69,6 +69,6 @@ Review and merge FLD-38, then install 0.14.1 when the owner says so. The owner u
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 56. The agent didn't check it for PR 44. Not known yet for FLD-38.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 57. The agent didn't check it for PR 44. PR 57 passed before its last commit, which changes only tests and this document.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.
