@@ -22,6 +22,7 @@ zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate
 block2 = "=0.6.2"
 objc2 = "=0.6.5"
 objc2-app-kit = "=0.3.2"
+objc2-core-services = { version = "=0.3.2", default-features = false, features = ["std", "Metadata", "MDItem"] }
 objc2-foundation = { version = "=0.3.2", features = ["objc2-core-services"] }
 objc2-quick-look-thumbnailing = { version = "=0.3.2", default-features = false, features = [
   "std",

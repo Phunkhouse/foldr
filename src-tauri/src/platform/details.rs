@@ -1,7 +1,8 @@
 //! Dates and tags that macOS keeps apart from an item's basic information. This only reads them.
-use objc2::{rc::Retained, AnyThread};
+use objc2::{rc::Retained, runtime::AnyObject, AnyThread};
+use objc2_core_services::{MDItemsCopyAttributes, MDItemsCreateWithURLs};
 use objc2_foundation::{
-    NSArray, NSData, NSDate, NSMetadataItem, NSMetadataItemLastUsedDateKey,
+    NSArray, NSData, NSDate, NSDictionary, NSMetadataItem, NSMetadataItemLastUsedDateKey, NSNull,
     NSPropertyListReadOptions, NSPropertyListSerialization, NSString, NSURL,
 };
 use serde::Serialize;
@@ -9,7 +10,7 @@ use std::{
     ffi::{c_void, CStr, CString},
     fs::Metadata,
     os::{macos::fs::MetadataExt, unix::ffi::OsStrExt},
-    path::Path,
+    path::{Path, PathBuf},
     ptr::null_mut,
 };
 
@@ -116,31 +117,107 @@ pub fn added(path: &Path) -> Option<i64> {
         .flatten()
 }
 
-/// When the user last opened the item. macOS notes this on files. For folders and apps, only Spotlight knows.
-pub fn last_opened(path: &Path, meta: &Metadata) -> Option<i64> {
-    if let Some(value) = attribute(&text(path)?, LAST_USED) {
-        let part = |i: usize| Some(i64::from_le_bytes(value.get(i..i + 8)?.try_into().ok()?));
-        return millis(part(0)?, part(8)?);
+/// When the user last opened each item. macOS notes this on files. For folders and apps, only Spotlight
+/// knows, and it's asked about all of them at once.
+pub fn last_opened(items: &[(PathBuf, Metadata)]) -> Vec<Option<i64>> {
+    let mut dates = vec![None; items.len()];
+    let mut ask = Vec::new();
+    for (i, (path, meta)) in items.iter().enumerate() {
+        match text(path).and_then(|path| attribute(&path, LAST_USED)) {
+            Some(value) => dates[i] = noted_date(&value),
+            None if meta.is_dir() => ask.push(i),
+            None => {}
+        }
     }
-    if !meta.is_dir() {
-        return None;
+    let paths: Vec<_> = ask.iter().map(|i| items[*i].0.as_path()).collect();
+    for (i, date) in ask.into_iter().zip(spotlight_dates(&paths)) {
+        dates[i] = date.filter(|date| !is_replacement(*date, &items[i].1));
     }
-    let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
-    let item = NSMetadataItem::initWithURL(NSMetadataItem::alloc(), &url)?;
-    // SAFETY: this is a constant from Foundation.
-    let found: Retained<NSDate> = item
-        .valueForAttribute(unsafe { NSMetadataItemLastUsedDateKey })?
-        .downcast()
-        .ok()?;
-    let opened = (found.timeIntervalSince1970() * 1000.0).round() as i64;
-    // For items it hasn't indexed, Spotlight returns one of these dates instead.
+    dates
+}
+
+fn noted_date(value: &[u8]) -> Option<i64> {
+    let part = |i: usize| Some(i64::from_le_bytes(value.get(i..i + 8)?.try_into().ok()?));
+    millis(part(0)?, part(8)?)
+}
+
+/// For items it hasn't indexed, Spotlight returns one of the item's other dates instead.
+fn is_replacement(opened: i64, meta: &Metadata) -> bool {
     let other = [
         millis(meta.st_atime(), meta.st_atime_nsec()),
         millis(meta.st_birthtime(), meta.st_birthtime_nsec()),
         millis(meta.st_mtime(), meta.st_mtime_nsec()),
     ];
-    let same = |date: Option<i64>| date.is_some_and(|d| d.abs_diff(opened) <= 1);
-    (!other.into_iter().any(same)).then_some(opened)
+    let mut other = other.into_iter().flatten();
+    other.any(|date| date.abs_diff(opened) <= 1)
+}
+
+fn spotlight_dates(paths: &[&Path]) -> Vec<Option<i64>> {
+    if paths.is_empty() {
+        return vec![];
+    }
+    all_dates(paths).unwrap_or_else(|| paths.iter().map(|path| one_date(path)).collect())
+}
+
+/// About ten times faster than asking about each item. Apple's header says that each answer is an array,
+/// but it's a dictionary (macOS 27). Returns nothing if macOS answers in any other way.
+fn all_dates(paths: &[&Path]) -> Option<Vec<Option<i64>>> {
+    let urls: Option<Vec<_>> = paths.iter().map(|path| file_url(path)).collect();
+    let urls = NSArray::from_retained_slice(&urls?);
+    // SAFETY: arrays are the same in Foundation and Core Foundation, and this one holds file addresses.
+    let items = unsafe { MDItemsCreateWithURLs(None, Some(&*(&raw const *urls).cast())) }?;
+    // SAFETY: as above.
+    let items = unsafe { &*(&raw const *items).cast::<NSArray>() };
+    if items.len() != paths.len() {
+        return None;
+    }
+    // An item that Spotlight can't find is null.
+    let (known, items): (Vec<_>, Vec<_>) = items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.downcast_ref::<NSNull>().is_none())
+        .unzip();
+    // SAFETY: this is a constant from Foundation.
+    let name = unsafe { NSMetadataItemLastUsedDateKey };
+    let (items, names) = (
+        NSArray::from_retained_slice(&items),
+        NSArray::from_slice(&[name]),
+    );
+    // SAFETY: as above. The items came from Spotlight, and the name is text.
+    let answers = unsafe {
+        MDItemsCopyAttributes(
+            Some(&*(&raw const *items).cast()),
+            Some(&*(&raw const *names).cast()),
+        )
+    }?;
+    // SAFETY: as above.
+    let answers = unsafe { &*(&raw const *answers).cast::<NSArray>() };
+    if answers.len() != known.len() {
+        return None;
+    }
+    let mut dates = vec![None; paths.len()];
+    for (i, answer) in known.into_iter().zip(answers.iter()) {
+        if answer.downcast_ref::<NSNull>().is_none() {
+            let answer = answer.downcast::<NSDictionary>().ok()?;
+            dates[i] = answer.objectForKey(name).and_then(date_value);
+        }
+    }
+    Some(dates)
+}
+
+fn one_date(path: &Path) -> Option<i64> {
+    let item = NSMetadataItem::initWithURL(NSMetadataItem::alloc(), &*file_url(path)?)?;
+    // SAFETY: this is a constant from Foundation.
+    date_value(item.valueForAttribute(unsafe { NSMetadataItemLastUsedDateKey })?)
+}
+
+fn date_value(value: Retained<AnyObject>) -> Option<i64> {
+    let date: Retained<NSDate> = value.downcast().ok()?;
+    Some((date.timeIntervalSince1970() * 1000.0).round() as i64)
+}
+
+fn file_url(path: &Path) -> Option<Retained<NSURL>> {
+    Some(NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?)))
 }
 
 /// Disks without a date often return zero.
@@ -188,7 +265,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.txt");
         fs::write(&file, "").unwrap();
-        let opened = |path: &Path| last_opened(path, &fs::symlink_metadata(path).unwrap());
+        let opened =
+            |path: &Path| last_opened(&[(path.into(), fs::symlink_metadata(path).unwrap())])[0];
         assert!(added(&file).is_some_and(|ms| ms > 1_600_000_000_000));
         assert_eq!(added(&dir.path().join("gone")), None);
 
@@ -207,5 +285,43 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(changed.join("new"), "").unwrap();
         assert_eq!(opened(&changed), None);
+    }
+
+    #[test]
+    fn asking_about_all_items_gives_the_same_dates() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths: Vec<PathBuf> = ["/Applications", "/System/Applications"]
+            .iter()
+            .flat_map(|folder| fs::read_dir(folder).unwrap())
+            .map(|item| item.unwrap().path())
+            .collect();
+        // An item that is gone must not move the dates of the others.
+        paths.insert(1, dir.path().join("gone"));
+        paths.push(dir.path().into());
+        let paths: Vec<_> = paths.iter().map(PathBuf::as_path).collect();
+        let one_by_one: Vec<_> = paths.iter().map(|path| one_date(path)).collect();
+        assert_eq!(all_dates(&paths), Some(one_by_one));
+    }
+
+    #[test]
+    fn keeps_the_order_of_files_and_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut items = vec![];
+        for (i, name) in ["a", "b.txt", "c", "d.txt"].iter().enumerate() {
+            let path = dir.path().join(name);
+            if i % 2 == 0 {
+                fs::create_dir(&path).unwrap();
+            } else {
+                fs::write(&path, "").unwrap();
+                let seconds = 1_700_000_000 + i as i64;
+                let date = [seconds.to_le_bytes(), 0i64.to_le_bytes()].concat();
+                set(&path, LAST_USED, &date);
+            }
+            let meta = fs::symlink_metadata(&path).unwrap();
+            items.push((path, meta));
+        }
+        let expected = [None, Some(1_700_000_001_000), None, Some(1_700_000_003_000)];
+        assert_eq!(last_opened(&items), expected);
+        assert_eq!(last_opened(&[]), []);
     }
 }
