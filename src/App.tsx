@@ -132,7 +132,8 @@ export function App({ start }: { start: Start }) {
 
   const trashing = useRef(false)
   const trashEntries = async (slot: 0 | 1, entries: Entry[], next: string | null) => {
-    if (trashing.current) return
+    // Finder can wait for the user's password for minutes.
+    if (trashing.current) return fail({ code: 'busy' }, true)
     trashing.current = true
     const [pane, dispatch] = panes[slot]
     dispatch({ type: 'keep' })
@@ -160,6 +161,7 @@ export function App({ start }: { start: Start }) {
       dispatch({ type: 'refresh' })
     } finally {
       trashing.current = false
+      setMessages((all) => all.filter((m) => m.text !== t.errors.busy))
     }
   }
 

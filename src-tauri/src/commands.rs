@@ -89,6 +89,7 @@ impl Foldr {
         self.library.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// What the user chose last, even if it couldn't be saved. Use this instead of the saved settings.
     fn choices(&self) -> Choices {
         let chosen = *self.chosen.lock().unwrap_or_else(|e| e.into_inner());
         chosen.unwrap_or_else(|| self.library().prefs().into())
@@ -579,7 +580,7 @@ pub async fn show_menu<R: Runtime>(
     }
     let foldr = foldr.inner().clone();
     background(move || {
-        let theme = foldr.library().prefs().theme;
+        let theme = foldr.choices().theme;
         *foldr.open_with() = None;
         // Finding apps can take a moment, so don't do it on the main thread. Only one item can have them.
         let mut file = None;
@@ -629,7 +630,7 @@ pub async fn open_with<R: Runtime>(
     let foldr = foldr.inner().clone();
     background(move || {
         let chosen = foldr.open_with().take().ok_or(AppError::Changed)?;
-        let theme = foldr.library().prefs().theme;
+        let theme = foldr.choices().theme;
         let program = match chosen.app {
             Some(program) => program,
             None => {
@@ -693,7 +694,7 @@ impl Foldr {
 
     fn info(&self, path: &Path) -> Result<Info> {
         let found = browse::find(path)?;
-        let hidden = self.library().prefs().show_hidden;
+        let hidden = self.choices().show_hidden;
         let count = |all: Vec<Found>| all.iter().filter(|f| hidden || !f.hidden).count();
         let items = match found.kind {
             Kind::Folder => browse::read_folder(path, SortKey::Name, None)
@@ -1778,6 +1779,14 @@ mod tests {
         // Changing only the theme doesn't rebuild the menu.
         assert_eq!(*languages.lock().unwrap(), [Language::Cs]);
         assert_eq!(foldr.language(), Language::Cs);
+
+        // Get Info counts what the list shows.
+        let shown = home.path().join("shown");
+        fs::create_dir(&shown).unwrap();
+        for name in [".hidden", "plain"] {
+            fs::write(shown.join(name), "").unwrap();
+        }
+        assert_eq!(foldr.info(&shown).unwrap().items, Some(2));
     }
 
     #[test]

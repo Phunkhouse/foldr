@@ -101,6 +101,8 @@ fn finder_error(code: isize) -> AppError {
     match code {
         // userCanceledErr
         -128 => AppError::Cancelled,
+        // errAETimeout
+        -1712 => AppError::FinderWaiting,
         // errAEEventNotPermitted, errAEEventWouldRequireUserConsent
         -1743 | -1744 => AppError::FinderDenied,
         _ => AppError::NotAllowed,
@@ -287,4 +289,22 @@ pub fn set_attribute(path: &Path, name: &[u8], value: &[u8]) -> io::Result<()> {
             flag,
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explains_why_finder_did_not_move_an_app() {
+        for (code, error) in [
+            (-128, AppError::Cancelled),
+            (-1712, AppError::FinderWaiting),
+            (-1743, AppError::FinderDenied),
+            (-1744, AppError::FinderDenied),
+            (-5000, AppError::NotAllowed),
+        ] {
+            assert_eq!(finder_error(code), error, "{code}");
+        }
+    }
 }
