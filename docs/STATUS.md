@@ -10,11 +10,12 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## State
 
-- `fix/tolerate-newer-settings` is waiting for the owner's review (FLD-40), as part of 0.14.2: a choice from a newer Foldr no longer resets a whole settings file (`known` in `library.rs`). The runbook says what each version does with newer settings ([Roll back](runbook.md#roll-back)).
+- `fix/refresh-rust-cache` is waiting for the owner's review (FLD-41): `rust-cache.yml` compiles the Rust packages on `main` when they change, so a new pull request's first Mac job doesn't have to. The task stays in Review until the first Mac jobs of three pull requests compile only a few packages.
+- FLD-40 is finished (PR 59), as part of 0.14.2: a choice from a newer Foldr no longer resets a whole settings file (`known` in `library.rs`). The runbook says what each version does with newer settings ([Roll back](runbook.md#roll-back)).
 - FLD-39 is finished (PR 58): pnpm 12.30.1 and `serde_json` 1.0.157, and Dependabot alerts are on. The only alert is the expected one for `glib` ([runbook](runbook.md#vulnerable-packages)).
 - FLD-38 is finished (PR 57). Menus, the app chooser and Get Info use settings that couldn't be saved. Foldr says that it's busy if Trash is used again too early, and explains when Finder doesn't answer in 10 minutes.
 - A pull request that changes only the interface and the version number skips the Mac job again (FLD-37, PR 56). The task stays in Review until the first such pull request passes.
-- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-41 is in the Backlog and needs the owner's decision.
+- The second audit, on 2026-12-29, found nothing that blocks using Foldr. Its tasks are FLD-37 to FLD-41. FLD-37 and FLD-41 wait for later pull requests to show that they work.
 - Foldr asks Finder to move apps that belong to the system to the Trash (FLD-36, PR 55, D-20, [decision 0005](decisions/0005-ask-finder-to-trash-system-apps.md)). It needs an entitlement and a permission text, so the installer signs with `src-tauri/Entitlements.plist`.
 - Selecting by typing is merged (PR 54, D-19, `src/typing.ts`).
 - The size of thumbnails can be changed (PR 53), so FLD-35 is finished. Each tab saves its own size (`size` in `pane.ts`, `ThumbnailSize` in `library.rs`, which allows only the slider's sizes). Pictures are made in three widths (112, 160 and 224), and the earlier picture stays until a sharper one loads (`src/pictures.ts`). The owner confirmed it in the installed app on 2026-12-29.
@@ -40,7 +41,7 @@ Stage 4, personal acceptance (FLD-15): check the installed app against the MVP r
 
 ## Next step
 
-Review and merge FLD-40. Then install 0.14.2 when the owner says so. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
+Review and merge FLD-41. After that, check that Actions → Rust cache passes. The owner approved installing 0.14.2 from `537e492` on 2026-12-30: check the installed version before building on it. The owner uses Foldr daily and goes through the list in [acceptance.md](acceptance.md#to-check-once). Fix what the owner reports in small PRs. On 2027-01-04, record the result with the owner. FTP and SFTP come after the trial (FLD-21).
 
 ## Blockers and open questions
 
@@ -52,6 +53,7 @@ Review and merge FLD-40. Then install 0.14.2 when the owner says so. The owner u
 
 - Revision: the commit that contains this file. `pnpm verify:web` passed with 203 UI tests, and `pnpm verify:rust` with 170 Rust tests.
 - Two Rust tests of the settings lock now wait for it to be free. Programs that other tests start can briefly hold a copy of it, which made `a_second_copy_changes_nothing` fail on a busy computer. Foldr itself wasn't affected.
+- The commands of `rust-cache.yml`, in a disposable copy on the owner's Mac. Not tested: the workflow on GitHub, which can run only after merging.
 - FLD-40 has only automated tests, which load each settings file with one unknown choice. Not tested: going back to an earlier installed version.
 - FLD-38 has only automated tests. Not tested: Finder's real timeout, and the theme of a real native menu after a failed save.
 - The CI rule, by running the job's own script on 10 merged pull requests and 15 made-up changes in a temporary clone. Not tested yet: a real pull request that skips the Mac job because of it.
@@ -72,6 +74,6 @@ Review and merge FLD-40. Then install 0.14.2 when the owner says so. The owner u
 - The 0.3.0 install: right version and commit, valid signature, same identity as before, and the installed app equals the built one. For 0.2.0, in a disposable copy, the installer refused uncommitted changes and a changed app with the same version. Not tested: the version in the About window.
 - PR 35, in a test copy with temporary settings: a second copy shows the message in Czech, changes nothing in the settings folder, and closes with OK or Quit. After the first one closes, or is stopped by force, Foldr opens normally.
 - FLD-23 was tested only with interface tests, and the second part of FLD-24 only with Rust tests. FLD-25 and FLD-26 were tested with both, and FLD-25 with archives made by `ditto`. None was tested in the app window.
-- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 58. The agent didn't check it for PR 44. Not known yet for FLD-40.
+- Hosted CI: passed for PRs 42, 43 and 45 to 50, with every job, and for PRs 51 to 59. The agent didn't check it for PR 44. Not known yet for FLD-41.
 - File safety tests use only temporary files and disk images (APFS, case-sensitive APFS, HFS+ and exFAT). They include stopping a separate process by force during copies and moves.
 - **Not tested:** VoiceOver, real external disks, files over 4 GB, cloud files that aren't downloaded, power cuts, a disk with no Trash, and speed against the owner's current file manager. For archives also: ones made on Windows, and compressing or extracting on real external disks.
